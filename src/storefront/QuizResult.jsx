@@ -15,6 +15,17 @@ export function Rich({ text }) {
 
 const Img = ({ src, alt = '', className }) => src ? <img className={className} src={src} alt={alt} loading="lazy" onError={e => { e.currentTarget.hidden = true; }} /> : null;
 
+// The result VSL starts on its own. After the quiz the visitor has already interacted, so it
+// usually plays with sound; if the browser refuses, it starts muted and the controls unmute it.
+function Vsl({ src, label }) {
+  const player = useRef(null);
+  useEffect(() => {
+    const element = player.current;
+    element?.play()?.catch(() => { element.muted = true; element.play()?.catch(() => {}); });
+  }, [src]);
+  return <video ref={player} controls autoPlay playsInline preload="auto" src={src} aria-label={label} />;
+}
+
 // Answer labels for a step, empty when it was skipped.
 function answerText(stepId, context, suffix = '') {
   const value = resolveRef(`answer:${stepId}`, context);
@@ -206,7 +217,7 @@ export function QuizBlocks({ blocks = [], context, view, onCheckout, busy }) {
       {b.type === 'rating' && <Rating block={b} t={t} />}
       {b.type === 'beforeAfter' && <><BeforeAfter block={b} t={t} />{b.text && <p className="quiz-disclaimer">{t(b.text)}</p>}</>}
       {b.type === 'image' && <Img src={b.imageUrl} alt={t(b.alt)} className="quiz-image" />}
-      {b.type === 'video' && b.videoUrl && <video controls playsInline preload="metadata" src={b.videoUrl} aria-label={t(b.title) || 'Video'} />}
+      {b.type === 'video' && b.videoUrl && <Vsl src={b.videoUrl} label={t(b.title) || 'Video'} />}
       {b.type === 'answers' && <dl>{context.quiz.steps.filter(s => context.answers[s.id] != null && s.type !== 'contact').map(s => <div key={s.id}><dt>{t(s.title)}</dt><dd>{displayRef(`answer:${s.id}`, context)}</dd></div>)}</dl>}
       {['metric', 'scale'].includes(b.type) && <><strong className="quiz-metric">{displayRef(b.ref, context)} {t(b.suffix)}</strong>{b.type === 'scale' && typeof value === 'number' && <meter min={b.min} max={b.max} value={value} aria-label={t(b.title)} />}</>}
       {b.type === 'comparison' && <dl className="quiz-comparison">{data.map((p, i) => <div key={i}><dt>{p.label}</dt><dd>{p.value ?? '—'}</dd></div>)}</dl>}

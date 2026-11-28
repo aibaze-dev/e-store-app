@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "vite build && node scripts/keep-old-assets.mjs",
     "backend": "convex dev",
     "deploy": "node scripts/deploy.mjs",
     "deploy:convex": "static-hosting deploy && node scripts/verify-deploy.mjs",

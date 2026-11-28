@@ -5,6 +5,9 @@ import { resolveSubdomain } from './lib/site.js';
 import { Button } from './components/ui/button';
 import { InternalThemeProvider } from './components/InternalTheme.jsx';
 import { PageSkeleton } from './components/Field.jsx';
+import { reloadOnStaleBuild } from './lib/stale-build.js';
+
+reloadOnStaleBuild();
 
 // Public landings ship in the first download; the panel, the access page and the artifacts
 // are fetched only when their route is opened.

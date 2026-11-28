@@ -54,7 +54,9 @@ export function postPurchaseContent(content = {}) {
 }
 
 // Never embed arbitrary HTML/iframes. Accept known video players or direct video files.
-export function videoSource(value, { autoPlay = false } = {}) {
+// `autoPlay` asks the player to start on its own; `muted` starts it silent, which browsers
+// always allow (with sound they may block it until the visitor interacts with the page).
+export function videoSource(value, { autoPlay = false, muted = false } = {}) {
   try {
     const url = new URL(value);
     if (url.protocol !== 'https:' || url.username || url.password || url.port) return null;
@@ -63,7 +65,7 @@ export function videoSource(value, { autoPlay = false } = {}) {
     if (['youtube.com', 'www.youtube.com', 'm.youtube.com', 'youtube-nocookie.com', 'www.youtube-nocookie.com', 'youtu.be'].includes(host)) {
       const id = host === 'youtu.be' ? parts[0] : parts[0] === 'watch' ? url.searchParams.get('v') : ['embed', 'shorts', 'live'].includes(parts[0]) ? parts[1] : '';
       return /^[a-zA-Z0-9_-]{11}$/.test(id || '') ? {
-        kind: 'embed', src: `https://www.youtube-nocookie.com/embed/${id}${autoPlay ? '?autoplay=1&mute=0&playsinline=1' : ''}`,
+        kind: 'embed', src: `https://www.youtube-nocookie.com/embed/${id}${autoPlay ? `?autoplay=1&mute=${muted ? 1 : 0}&playsinline=1` : ''}`,
         ...(parts[0] === 'shorts' && { format: 'reel' }),
       } : null;
     }
@@ -75,7 +77,7 @@ export function videoSource(value, { autoPlay = false } = {}) {
       if (hash) player.searchParams.set('h', hash);
       if (autoPlay) {
         player.searchParams.set('autoplay', '1');
-        player.searchParams.set('muted', '0');
+        player.searchParams.set('muted', muted ? '1' : '0');
       }
       return { kind: 'embed', src: player.href };
     }

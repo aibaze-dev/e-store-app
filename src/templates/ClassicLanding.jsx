@@ -112,7 +112,9 @@ function BonusFlow({ bonuses, labels }) {
   </div>;
 }
 
-// Kit and showcase videos start muted; one tap turns the sound on and shows the controls.
+// Kit and showcase videos start on their own, muted; one tap turns the sound on and shows the
+// controls (YouTube/Vimeo use their own player to turn it on).
+const SECTION_AUTOPLAY = { autoPlay: true, muted: true };
 function SectionVideo({ source, section, labels, label, className = '' }) {
   const [sound, setSound] = useState(false);
   const video = useRef(null);
@@ -125,7 +127,7 @@ function SectionVideo({ source, section, labels, label, className = '' }) {
 }
 
 function KitMedia({ section, preview, labels }) {
-  const source = section.videoUrl ? videoSource(section.videoUrl) : null;
+  const source = section.videoUrl ? videoSource(section.videoUrl, SECTION_AUTOPLAY) : null;
   if (source) return <SectionVideo source={source} section={section} labels={labels} label="Kit overview video" />;
   if (!section.imageUrl) return preview ? <PhotoSlot className="cl-kit-slot" ratio="4 / 3" title="Foto o video del kit" hint="Opcional · horizontal, 880 × 660 px" /> : null;
   return <div className="cl-kit-media"><Picture src={section.imageUrl} alt={section.imageAlt || section.title} /></div>;
@@ -236,7 +238,7 @@ export default function ClassicLanding({ view, onCta }) {
   const number = value => value.toLocaleString('en-US', { maximumFractionDigits: 1 });
   // A photo section is its photo (or video): the public page waits for it, the editor preview asks for it.
   const photoSection = section => section.enabled && (section.imageUrl || section.videoUrl || (preview && section.title));
-  const showcaseVideo = content.showcase.videoUrl ? videoSource(content.showcase.videoUrl) : null;
+  const showcaseVideo = content.showcase.videoUrl ? videoSource(content.showcase.videoUrl, SECTION_AUTOPLAY) : null;
   const photo = (section, slot) => section.imageUrl
     ? <Picture className="cl-figure" src={section.imageUrl} alt={section.imageAlt || section.title} />
     : <PhotoSlot {...slot} />;

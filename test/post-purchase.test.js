@@ -35,6 +35,9 @@ describe('post-purchase presentation', () => {
     expect(videoSource('https://www.youtube.com/watch?v=dQw4w9WgXcQ')).toEqual(videoSource('https://youtu.be/dQw4w9WgXcQ'));
     expect(videoSource('https://vimeo.com/123456789/abc123')).toEqual({ kind: 'embed', src: 'https://player.vimeo.com/video/123456789?h=abc123' });
     expect(videoSource('https://player.vimeo.com/video/123456789?h=abc123')).toEqual(videoSource('https://vimeo.com/123456789/abc123'));
+    expect(videoSource('https://youtu.be/dQw4w9WgXcQ', { autoPlay: true, muted: true }).src).toBe('https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?autoplay=1&mute=1&playsinline=1');
+    expect(videoSource('https://vimeo.com/123456789', { autoPlay: true, muted: true }).src).toBe('https://player.vimeo.com/video/123456789?autoplay=1&muted=1');
+    expect(videoSource('https://vimeo.com/123456789', { autoPlay: true }).src).toBe('https://player.vimeo.com/video/123456789?autoplay=1&muted=0');
     expect(videoSource('https://cdn.example.com/video.MP4?token=test')).toEqual({ kind: 'video', src: 'https://cdn.example.com/video.MP4?token=test' });
     for (const url of ['', 'javascript:alert(1)', 'data:text/html,a', 'http://example.com/a.mp4', 'https://user:pass@example.com/a.mp4', 'https://youtube.com.evil.example/watch?v=dQw4w9WgXcQ', 'https://example.com/embed', 'https://youtube.com/watch?v=invalid']) expect(videoSource(url)).toBeNull();
   });
