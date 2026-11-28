@@ -21,6 +21,20 @@ function presetRange(days) {
   const to = dateKey(Date.now(), business.timeZone);
   return { from: shiftDate(to, 1 - days), to };
 }
+// Business days are YYYY-MM-DD keys already in business.timeZone; noon UTC keeps the same date.
+const dayFormat = new Intl.DateTimeFormat(business.locale, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+const dayLabel = day => dayFormat.format(new Date(`${day}T12:00:00Z`));
+const rangeLabel = (from, to) => from === to ? dayLabel(from) : `${dayLabel(from)} — ${dayLabel(to)}`;
+
+// One line under the buttons so each period says exactly which dates it covers.
+function periodNote(preset, custom, valid) {
+  if (preset === '12h') return 'Las 12 horas anteriores a este momento, hora por hora. Se actualiza cada minuto.';
+  if (preset === '1') return `${dayLabel(presetRange(1).to)}, desde las 00:00. Se actualiza cada minuto.`;
+  if (preset === 'all') return 'Desde el día en que se creó la tienda hasta hoy. Es el único período que usa el gasto histórico guardado para calcular el ROAS.';
+  if (preset === 'custom') return valid ? `Del ${dayLabel(custom.from)} al ${dayLabel(custom.to)}, ambos incluidos.` : '';
+  const { from, to } = presetRange(Number(preset));
+  return `Del ${dayLabel(from)} al ${dayLabel(to)}, hoy incluido.`;
+}
 
 export function AnalyticsResults({ data, currency, investment }) {
   const { total } = data;
@@ -67,8 +81,10 @@ export function AnalyticsResults({ data, currency, investment }) {
 }
 
 const periods = [
-  ['12h', 'Últimas 12 horas'], ['1', 'Hoy'], ['7', '7 días'], ['30', '30 días'], ['custom', 'Personalizado'],
+  ['12h', 'Últimas 12 horas'], ['1', 'Hoy'], ['7', 'Últimos 7 días'], ['30', 'Últimos 30 días'], ['all', 'Todo el historial'], ['custom', 'Personalizado'],
 ];
+// The global report has no 12-hour view and no store to take a start date from.
+const globalPeriods = periods.filter(([key]) => key !== '12h' && key !== 'all');
 
 function PeriodReport({ store, globalView, preset, from, to, showLifetime }) {
   const saveSpend = useMutation(api.stores.saveLifetimeAdSpend);
@@ -115,7 +131,7 @@ function PeriodReport({ store, globalView, preset, from, to, showLifetime }) {
     {error ? <div className="space-y-3"><ErrorAlert>{error}</ErrorAlert><Button variant="outline" onClick={() => setRetry(value => value + 1)}>Volver a intentar</Button></div>
       : data ? <>
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="text-lg font-semibold tracking-tight">{lifetime ? 'Todo el historial de la tienda' : hourly ? 'Últimas 12 horas' : data.day ?? (data.days[0].day + ' — ' + data.days.at(-1).day)}</h2>
+          <h2 className="text-lg font-semibold tracking-tight">{hourly ? 'Últimas 12 horas' : data.day ? dayLabel(data.day) : (lifetime ? 'Todo el historial · ' : '') + rangeLabel(data.days[0].day, data.days.at(-1).day)}</h2>
           <p className="text-xs text-muted-foreground">Actualizado {formatDate(data.asOf)} · {business.timeZone}</p>
         </div>
         {globalView ? <GlobalAnalyticsResults data={data} /> : <AnalyticsResults data={data} currency={store.currency} investment={{
@@ -132,14 +148,15 @@ function PeriodReport({ store, globalView, preset, from, to, showLifetime }) {
 export default function StoreAnalyticsPage({ globalView = false }) {
   const { store } = useStoreWorkspace();
   const { isAuthenticated } = useConvexAuth();
-  const [preset, setPreset] = useState(globalView ? '7' : store?.lifetimeAdSpend ? 'all' : '12h');
+  const [preset, setPreset] = useState('7');
   const [custom, setCustom] = useState(() => presetRange(7));
   const [refresh, setRefresh] = useState(0);
   const historical = preset === 'custom';
   const valid = !historical || validRange(custom.from, custom.to);
   const from = historical ? custom.from : undefined;
   const to = historical ? custom.to : undefined;
-  const availablePeriods = globalView ? periods.filter(([key]) => key !== '12h') : [...periods, ['all', 'Todo el historial']];
+  const availablePeriods = globalView ? globalPeriods : periods;
+  const note = periodNote(preset, custom, valid);
   if (!globalView && !store) return <EmptyState title="Seleccioná una tienda para ver sus analíticas" />;
   return <div className="space-y-5">
     <header className="space-y-2"><p className="flex items-center gap-2 text-xs font-semibold tracking-wider text-primary uppercase"><BarChart3 className="size-4" aria-hidden="true" />{globalView ? 'Recursos globales' : store.name}</p>
@@ -154,6 +171,7 @@ export default function StoreAnalyticsPage({ globalView = false }) {
         )}</div>
         <Button className="ms-auto h-11" variant="ghost" disabled={!valid} onClick={() => setRefresh(value => value + 1)} aria-label="Actualizar período"><RefreshCw size={16} aria-hidden="true" /></Button>
       </div>
+      {note && <p className="text-sm text-muted-foreground">{note}</p>}
       {historical && <div className="grid gap-3 border-t pt-3 sm:grid-cols-2">
         <Field label="Desde">{props => <Input {...props} type="date" required value={custom.from} onChange={e => setCustom({ ...custom, from: e.target.value })} />}</Field>
         <Field label="Hasta">{props => <Input {...props} type="date" required value={custom.to} onChange={e => setCustom({ ...custom, to: e.target.value })} />}</Field>

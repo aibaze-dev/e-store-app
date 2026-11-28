@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { amountHint, errorText, formatDate, formatMoney, fromMinor, toMinor } from '@/lib/format.js';
-import { funnelMetrics } from '@/lib/funnel-metrics.js';
+import { funnelMetrics, toggleLifetimeTotal } from '@/lib/funnel-metrics.js';
 import { groupSources } from '../../shared/attribution.js';
 
 const percent = new Intl.NumberFormat('es-AR', { style: 'percent', maximumFractionDigits: 2 });
@@ -195,11 +195,10 @@ export default function ConversionSummary({ total, sources = [], currencies, inv
     {saved && !campaign && <SavedInvestment saved={saved} />}
     {open && <form id={id} onSubmit={calculate} className="space-y-3" aria-busy={busy}>
       <Field label={`Gasto publicitario ${editor.total ? 'histórico de la tienda' : campaign ? 'de esta campaña' : 'total del período'} (${code})`} hint={editor.value && !validEdit ? 'Ingresá un importe válido. ' + amountHint(code) : amountHint(code)} className="max-w-md">
-        {props => <Input {...props} autoFocus disabled={busy} inputMode="decimal" value={editor.value} aria-invalid={Boolean(editor.value && !validEdit)} onChange={e => setEditor({ ...editor, value: e.target.value })} />}
+        {props => <Input {...props} autoFocus disabled={busy} inputMode="decimal" value={editor.value} aria-invalid={Boolean(editor.value && !validEdit)} onChange={e => setEditor({ ...editor, value: e.target.value, restore: undefined })} />}
       </Field>
       {investment && !campaign && <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm">
-        <input type="checkbox" className="size-5" checked={editor.total} disabled={busy} onChange={e => setEditor({ ...editor, total: e.target.checked,
-          value: e.target.checked && !editor.value ? savedValue : editor.value })} />
+        <input type="checkbox" className="size-5" checked={editor.total} disabled={busy} onChange={e => setEditor(toggleLifetimeTotal(editor, e.target.checked, savedValue))} />
         Este importe es el total invertido en esta tienda desde el inicio.
       </label>}
       {editor.total && <p className="text-sm text-muted-foreground">Al calcular, se guardará este total en la tienda y se usará con las ventas y visitas de todo su historial.</p>}

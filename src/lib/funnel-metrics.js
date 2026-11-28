@@ -17,3 +17,11 @@ export function funnelMetrics({ landingViews, checkoutViews, purchases, revenue,
     maxVisitCost: singleCurrency && purchases > 0 ? incomePerVisit : null,
   };
 }
+
+// Ticking "total since the start" fills the saved total when the field is empty. Unticking it
+// right away puts back what was there, so a lifetime total never becomes the period's spend
+// by accident. Once the amount is edited, the edit stays.
+export function toggleLifetimeTotal(editor, total, savedValue) {
+  if (total) return { ...editor, total, value: editor.value || savedValue, restore: editor.value };
+  return { ...editor, total, value: editor.restore ?? editor.value, restore: undefined };
+}
