@@ -1,4 +1,5 @@
 import type { Doc, QueryCtx } from './functions';
+import { ARTIFACT_LANGUAGE_CODES } from '../../shared/languages.js';
 
 type Delivery = { productName: string; title: string; url: string; kind?: 'file' | 'link'; coverUrl?: string; role?: Doc<'orders'>['items'][number]['role'] };
 
@@ -8,7 +9,7 @@ type StoreLanguage = Doc<'stores'>['language'];
 export function deliveryLink(link: Link, type: string | undefined, name: string, language: StoreLanguage) {
   if (type !== 'artifact' || !language) return link;
   const url = new URL(link.url);
-  url.searchParams.set('lang', language);
+  if ((ARTIFACT_LANGUAGE_CODES as readonly string[]).includes(language)) url.searchParams.set('lang', language);
   return { ...link, title: name, url: url.href };
 }
 

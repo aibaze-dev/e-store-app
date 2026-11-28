@@ -505,6 +505,79 @@ export const POST_LABEL_TRANSLATIONS = {
     "supportSentText": "Obrigado! Vamos responder para {email} o quanto antes.",
     "supportError": "Não conseguimos enviar sua mensagem. Confira os campos e tente novamente.",
     "supportBack": "Voltar para a loja"
+  },
+  "lt": {
+    "paidEyebrow": "Pirkimas patvirtintas",
+    "paidTitle": "Ačiū, kad pirkote!",
+    "emailedText": "Jūsų prieigos nuorodos pateiktos žemiau. Jas taip pat išsiuntėme jūsų el. paštu.",
+    "savedText": "Jūsų prieigos nuorodos pateiktos žemiau. Išsisaugokite šį puslapį, kad vėl jas rastumėte.",
+    "celebrationTitle": "Sveikiname!",
+    "celebrationText": "Ką tik įsigijote: {producto}",
+    "linksTitle": "Jūsų prieigos nuorodos",
+    "linksEyebrow": "Jūsų užsakymas",
+    "linksSubtitle": "",
+    "groupMain": "Jūsų produktas",
+    "groupBonus": "Nemokamos dovanos",
+    "groupExtras": "Pridėta prie jūsų užsakymo",
+    "free": "Nemokamai",
+    "open": "Atidaryti",
+    "download": "Atsisiųsti",
+    "downloading": "Atsisiunčiama…",
+    "webBadge": "Interneto portalas",
+    "openSite": "Eiti į svetainę",
+    "seeLinks": "Visos jūsų prieigos nuorodos",
+    "summaryTitle": "Užsakymo suvestinė",
+    "summaryTotal": "Iš viso sumokėta",
+    "emptyLinks": "Šiam užsakymui prieigos nuorodų nėra. Susisiekite su pardavėju.",
+    "discount": "Sutaupykite {porcentaje}%",
+    "offerDescription": "Specialus pasiūlymas jūsų užsakymui",
+    "benefitsTitle": "Ką apima šis pasiūlymas",
+    "preparing": "Ruošiamas mokėjimas…",
+    "startError": "Nepavyko pradėti mokėjimo. Bandykite dar kartą.",
+    "access": "Prieiga iš karto",
+    "secure": "Saugus mokėjimas",
+    "paymentNote": "Tai atskiras mokėjimas. Jūsų pradinis užsakymas nesikeičia.",
+    "close": "Uždaryti",
+    "videoTitle": "Pasiūlymo vaizdo įrašas",
+    "videoError": "Nepavyko įkelti vaizdo įrašo. Atidarykite jį naujame skirtuke arba tęskite su pasiūlymu.",
+    "videoUnsupported": "Jūsų naršyklė negali paleisti šio vaizdo įrašo.",
+    "videoOpen": "Atidaryti vaizdo įrašą naujame skirtuke",
+    "loadingTitle": "Ieškome jūsų užsakymo",
+    "missingTitle": "Neradome jūsų užsakymo",
+    "missingText": "Atidarykite visą nuorodą, kurią gavote po apmokėjimo. Jei problema išlieka, susisiekite su pardavėju.",
+    "pendingTitle": "Tvirtiname jūsų mokėjimą",
+    "pendingText": "Paprastai tai užtrunka kelias sekundes. Neuždarykite šio puslapio: nuorodas pamatysite, kai mokėjimas bus patvirtintas.",
+    "reviewTitle": "Tikriname jūsų mokėjimą",
+    "reviewText": "Gavome jūsų mokėjimą ir turime jį patikrinti prieš pateikdami nuorodas. Susisieksime su jumis el. pašto adresu, kurį nurodėte apmokėdami.",
+    "refundedTitle": "Už jūsų užsakymą pinigai grąžinti",
+    "refundedText": "Šio užsakymo prieigos nuorodos nebegalioja.",
+    "failedTitle": "Jūsų mokėjimas neįvyko",
+    "failedText": "Jūsų bankas atmetė mokėjimą. Pinigai nebuvo nuskaičiuoti. Pabandykite kitą mokėjimo būdą.",
+    "expiredText": "Pinigai nebuvo nuskaičiuoti. Galite bandyti dar kartą.",
+    "back": "Grįžti į pasiūlymą",
+    "rights": "Visos teisės saugomos.",
+    "terms": "Taisyklės ir sąlygos",
+    "privacy": "Privatumo politika",
+    "legal": "Teisinė informacija",
+    "emailSubject": "Jūsų prieiga – {tienda}",
+    "emailPreheader": "Jūsų mokėjimas patvirtintas. Čia rasite prieigos nuorodas ir užsakymo suvestinę.",
+    "emailGreeting": "Sveiki, {nombre},",
+    "emailIntro": "Jūsų mokėjimas patvirtintas. Dėkojame, kad pasirinkote „{tienda}“.",
+    "emailKeep": "Išsaugokite šį laišką: tai paprasčiausias būdas vėl pasiekti savo nuorodas.",
+    "supportTitle": "Reikia pagalbos?",
+    "supportText": "Mūsų komanda pasiruošusi padėti. Parašykite mums, ir atsakysime el. paštu.",
+    "supportLink": "Susisiekti su pagalba",
+    "supportPageTitle": "Kuo galime padėti?",
+    "supportPageText": "Parašykite, ko jums reikia. Nurodykite el. paštą, kurį naudojote pirkdami, kad greitai rastume jūsų užsakymą.",
+    "supportEmail": "Pirkimo el. paštas",
+    "supportMessage": "Jūsų žinutė",
+    "supportPlaceholder": "Parašykite, kas nutiko arba ko jums reikia…",
+    "supportSend": "Siųsti žinutę",
+    "supportSending": "Siunčiama…",
+    "supportSentTitle": "Žinutė išsiųsta",
+    "supportSentText": "Ačiū! Atsakysime adresu {email} kuo greičiau.",
+    "supportError": "Nepavyko išsiųsti žinutės. Patikrinkite laukus ir bandykite dar kartą.",
+    "supportBack": "Grįžti į parduotuvę"
   }
 };
 // Not editable: the note under the support band on /gracias. **text** is shown in bold.
@@ -512,6 +585,7 @@ export const SPAM_NOTICE_COPY = {
   en: 'Can’t find your email? Check your **spam** or **promotions** folder for a message from **{email}**.',
   es: '¿No encuentras el email? Revisa tu carpeta de **spam** o **promociones**: busca un mensaje de **{email}**.',
   pt: 'Não encontrou o e-mail? Confira sua pasta de **spam** ou **promoções** procurando uma mensagem de **{email}**.',
+  lt: 'Neradote laiško? Patikrinkite **šlamšto** arba **reklamų** aplanką ir ieškokite laiško nuo **{email}**.',
 };
 export const spamNotice = (language, email) => formatLandingText(SPAM_NOTICE_COPY[language] ?? SPAM_NOTICE_COPY.en, { email });
 // Fixed texts of the buyer's support chat on /soporte, in the store's language. The form
@@ -520,6 +594,7 @@ export const SUPPORT_CHAT_COPY = {
   en: { you: 'You', note: 'We’ll answer here and also by email to {email}.', closed: 'This conversation was marked as resolved. Write again if you still need help.', placeholder: 'Write a message…', send: 'Send', sending: 'Sending…', error: 'We couldn’t send your message. Try again in a few minutes.', newChat: 'Start a new conversation', label: 'Conversation with {tienda}', waiting: 'Message sent. We’ll answer as soon as possible.', hint: 'Enter to send · Shift + Enter for a new line', statusOpen: 'Open', statusClosed: 'Resolved', bandTitle: 'Your conversation with support', bandReplied: '{tienda} answered you.', bandWaiting: 'We got your message and will answer soon.', openChat: 'See your conversation', emailPlaceholder: 'you@example.com', loading: 'Loading', unavailableTitle: 'This page is unavailable', unavailableText: 'This store could not be found. It may no longer be available.' },
   es: { you: 'Tú', note: 'Te responderemos aquí y también por email a {email}.', closed: 'Esta conversación se marcó como resuelta. Escríbenos de nuevo si todavía necesitas ayuda.', placeholder: 'Escribe un mensaje…', send: 'Enviar', sending: 'Enviando…', error: 'No pudimos enviar tu mensaje. Inténtalo de nuevo en unos minutos.', newChat: 'Empezar una conversación nueva', label: 'Conversación con {tienda}', waiting: 'Mensaje enviado. Te responderemos lo antes posible.', hint: 'Enter para enviar · Shift + Enter para una línea nueva', statusOpen: 'Abierta', statusClosed: 'Resuelta', bandTitle: 'Tu conversación con soporte', bandReplied: '{tienda} te respondió.', bandWaiting: 'Recibimos tu mensaje y te responderemos pronto.', openChat: 'Ver tu conversación', emailPlaceholder: 'tu@email.com', loading: 'Cargando', unavailableTitle: 'Esta página no está disponible', unavailableText: 'No encontramos esta tienda. Es posible que ya no esté disponible.' },
   pt: { you: 'Você', note: 'Vamos responder aqui e também por e-mail para {email}.', closed: 'Esta conversa foi marcada como resolvida. Escreva de novo se ainda precisar de ajuda.', placeholder: 'Escreva uma mensagem…', send: 'Enviar', sending: 'Enviando…', error: 'Não conseguimos enviar sua mensagem. Tente novamente em alguns minutos.', newChat: 'Começar uma nova conversa', label: 'Conversa com {tienda}', waiting: 'Mensagem enviada. Vamos responder o quanto antes.', hint: 'Enter para enviar · Shift + Enter para uma nova linha', statusOpen: 'Aberta', statusClosed: 'Resolvida', bandTitle: 'Sua conversa com o suporte', bandReplied: '{tienda} respondeu você.', bandWaiting: 'Recebemos sua mensagem e vamos responder em breve.', openChat: 'Ver sua conversa', emailPlaceholder: 'voce@email.com', loading: 'Carregando', unavailableTitle: 'Esta página não está disponível', unavailableText: 'Não encontramos esta loja. Talvez ela não esteja mais disponível.' },
+  lt: { you: 'Jūs', note: 'Atsakysime čia ir el. paštu adresu {email}.', closed: 'Šis pokalbis pažymėtas kaip išspręstas. Jei vis dar reikia pagalbos, parašykite dar kartą.', placeholder: 'Rašykite žinutę…', send: 'Siųsti', sending: 'Siunčiama…', error: 'Nepavyko išsiųsti žinutės. Bandykite dar kartą po kelių minučių.', newChat: 'Pradėti naują pokalbį', label: 'Pokalbis su „{tienda}“', waiting: 'Žinutė išsiųsta. Atsakysime kuo greičiau.', hint: 'Enter – siųsti · Shift + Enter – nauja eilutė', statusOpen: 'Atviras', statusClosed: 'Išspręstas', bandTitle: 'Jūsų pokalbis su pagalbos komanda', bandReplied: '„{tienda}“ jums atsakė.', bandWaiting: 'Gavome jūsų žinutę ir netrukus atsakysime.', openChat: 'Peržiūrėti pokalbį', emailPlaceholder: 'jus@pavyzdys.lt', loading: 'Įkeliama', unavailableTitle: 'Šis puslapis nepasiekiamas', unavailableText: 'Šios parduotuvės nepavyko rasti. Galbūt ji nebeveikia.' },
 };
 export const supportChatCopy = language => SUPPORT_CHAT_COPY[language] ?? SUPPORT_CHAT_COPY.en;
 // Fixed texts of the landing's floating notice for someone who already bought in this browser.
@@ -527,6 +602,7 @@ export const RETURN_PURCHASE_COPY = {
   en: { title: 'Your purchase is ready!', text: 'You already bought in this store. Your access links are waiting for you.', button: 'See your purchase', dismiss: 'Keep browsing', close: 'Close' },
   es: { title: '¡Tu compra te espera!', text: 'Ya compraste en esta tienda. Tus accesos te están esperando.', button: 'Ver tu compra', dismiss: 'Seguir en la página', close: 'Cerrar' },
   pt: { title: 'Sua compra está pronta!', text: 'Você já comprou nesta loja. Seus acessos estão esperando por você.', button: 'Ver sua compra', dismiss: 'Continuar na página', close: 'Fechar' },
+  lt: { title: 'Jūsų pirkinys paruoštas!', text: 'Šioje parduotuvėje jau pirkote. Jūsų prieigos nuorodos jūsų laukia.', button: 'Peržiūrėti pirkinį', dismiss: 'Toliau naršyti', close: 'Uždaryti' },
 };
 export const returnPurchaseCopy = language => RETURN_PURCHASE_COPY[language] ?? RETURN_PURCHASE_COPY.en;
 // Fixed texts of the email that answers a support message, in the store's language
@@ -536,6 +612,7 @@ export const SUPPORT_REPLY_COPY = {
   en: { subject: 'Re: your message to {tienda}', quote: 'Your message', title: 'Please don’t reply to this email', note: 'To write back to us, use the button below.', button: 'Reply here' },
   es: { subject: 'Re: tu consulta en {tienda}', quote: 'Tu mensaje', title: 'Por favor, no respondas a este email', note: 'Para volver a escribirnos, usa el botón de abajo.', button: 'Responder aquí' },
   pt: { subject: 'Re: sua mensagem para {tienda}', quote: 'Sua mensagem', title: 'Por favor, não responda a este e-mail', note: 'Para falar conosco novamente, use o botão abaixo.', button: 'Responder aqui' },
+  lt: { subject: 'Re: jūsų žinutė – {tienda}', quote: 'Jūsų žinutė', title: 'Prašome neatsakyti į šį laišką', note: 'Norėdami mums parašyti dar kartą, naudokite mygtuką žemiau.', button: 'Atsakyti čia' },
 };
 export const supportReplyCopy = language => SUPPORT_REPLY_COPY[language] ?? SUPPORT_REPLY_COPY.en;
 export const BACK_POPUP_FIELDS = {

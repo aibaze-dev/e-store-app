@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { deliveryLink } from '../convex/lib/deliveries';
 import { api } from './api';
 import { backend, signedIn, product, content, mockStripe, stripeEvent, sendWebhook, WEBHOOK_SECRET } from './helpers';
 
@@ -137,5 +138,14 @@ describe('artifact commercial records', () => {
       });
     }
     expect(receipt.deliveries.find(link => link.role === 'main')).toMatchObject({ productName: 'Livro digital', title: 'PDF', url: 'https://files.example.com/livro.pdf' });
+  });
+});
+
+describe('artifact links for stores in a language the artifacts lack', () => {
+  it('opens in the store language when the artifact has it, otherwise lets the artifact ask', () => {
+    const link = { title: 'App', url: 'https://example.com/a/prompt-builder' };
+    expect(deliveryLink(link, 'artifact', 'Oficina', 'pt').url).toBe('https://example.com/a/prompt-builder?lang=pt');
+    expect(deliveryLink(link, 'artifact', 'Prompt Builder', 'lt')).toEqual({ title: 'Prompt Builder', url: 'https://example.com/a/prompt-builder' });
+    expect(deliveryLink(link, 'ebook', 'Ebook', 'lt')).toBe(link);
   });
 });

@@ -91,7 +91,8 @@ describe('sales template content', () => {
     expect(localizedDefault('Verified purchase', undefined)).toBe('Verified purchase');
     expect(localizedDefault('Compra confirmada ✔', 'pt')).toBe('Compra confirmada ✔');
     // Placeholders survive in every localized default.
-    for (const language of ['es', 'pt']) for (const text of ['{minutos} min ago', '{nombre} purchased the e-book', 'from {ciudad}']) {
+    expect(localizedDefault('from {ciudad}', 'lt')).toBe('({ciudad})');
+    for (const language of ['es', 'pt', 'lt']) for (const text of ['{minutos} min ago', '{nombre} purchased the e-book', 'from {ciudad}']) {
       expect(localizedDefault(text, language).match(/\{[^}]+\}/)[0]).toBe(text.match(/\{[^}]+\}/)[0]);
     }
     expect(viewLanguage({ store: { language: 'pt' }, content: { checkout: { paymentLocale: 'en' } } })).toBe('pt');

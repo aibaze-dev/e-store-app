@@ -46,12 +46,31 @@ export const NOTICE_REGIONS = {
     names: ['Emma', 'James', 'Sophie', 'Oliver', 'Charlotte', 'Henry', 'Amelia', 'Noah', 'Grace', 'Daniel', 'Alice', 'Leo'],
     places: ['New York, USA', 'Chicago, USA', 'Los Angeles, USA', 'Boston, USA', 'Seattle, USA', 'Austin, USA', 'London, UK', 'Paris, France', 'Munich, Germany', 'Rome, Italy', 'Vienna, Austria', 'Lisbon, Portugal'],
   },
+  en: {
+    label: 'Países de habla inglesa',
+    names: ['Emily', 'Jack', 'Olivia', 'Liam', 'Chloe', 'Ethan', 'Grace', 'Harry', 'Ava', 'Mason', 'Mia', 'Noah'],
+    places: ['New York, USA', 'Chicago, USA', 'Los Angeles, USA', 'Austin, USA', 'London, UK', 'Manchester, UK', 'Toronto, Canada', 'Vancouver, Canada', 'Sydney, Australia', 'Melbourne, Australia', 'Dublin, Ireland', 'Auckland, New Zealand'],
+  },
+  es: {
+    label: 'Países hispanohablantes',
+    names: ['Lucía', 'Mateo', 'Valentina', 'Santiago', 'Sofía', 'Diego', 'Camila', 'Martín', 'Isabella', 'Javier', 'Daniela', 'Andrés'],
+    places: ['Madrid, España', 'Barcelona, España', 'Valencia, España', 'Ciudad de México, México', 'Guadalajara, México', 'Monterrey, México', 'Buenos Aires, Argentina', 'Bogotá, Colombia', 'Medellín, Colombia', 'Santiago, Chile', 'Lima, Perú', 'Montevideo, Uruguay'],
+  },
   br: {
     label: 'Brasil',
     names: ['Ana', 'Lucas', 'Mariana', 'Gabriel', 'Juliana', 'Pedro', 'Camila', 'Rafael', 'Beatriz', 'Thiago', 'Larissa', 'Matheus'],
     places: ['São Paulo, SP', 'Rio de Janeiro, RJ', 'Belo Horizonte, MG', 'Curitiba, PR', 'Porto Alegre, RS', 'Salvador, BA', 'Brasília, DF', 'Fortaleza, CE', 'Recife, PE', 'Florianópolis, SC', 'Goiânia, GO', 'Campinas, SP'],
   },
+  lt: {
+    label: 'Lituania',
+    names: ['Rūta', 'Lukas', 'Gabija', 'Matas', 'Ieva', 'Jonas', 'Austėja', 'Domantas', 'Emilija', 'Nojus', 'Kamilė', 'Tomas'],
+    places: ['Vilnius', 'Kaunas', 'Klaipėda', 'Šiauliai', 'Panevėžys', 'Alytus', 'Marijampolė', 'Mažeikiai', 'Jonava', 'Utena', 'Kėdainiai', 'Telšiai'],
+  },
 };
+// Translating a landing moves its purchase notices to names and cities of the target
+// language (convex/translations.ts). Every translator language needs a region here.
+export const NOTICE_REGION_BY_LANGUAGE = { en: 'en', es: 'es', pt: 'br', lt: 'lt' };
+export const NOTICE_REGION_CODES = Object.keys(NOTICE_REGIONS);
 export const noticeRegion = value => Object.hasOwn(NOTICE_REGIONS, value ?? '') ? value : ACTIVITY_DEFAULTS.noticeRegion;
 
 // The verified seal and the purchase notice follow the store's language while their text is
@@ -59,6 +78,8 @@ export const noticeRegion = value => Object.hasOwn(NOTICE_REGIONS, value ?? '') 
 const LOCALIZED_DEFAULTS = {
   es: { 'Verified purchase': 'Compra verificada', '{minutos} min ago': 'hace {minutos} min', '{nombre} purchased the e-book': '{nombre} compró el e-book', 'from {ciudad}': 'desde {ciudad}', 'Close purchase notification': 'Cerrar aviso de compra' },
   pt: { 'Verified purchase': 'Compra verificada', '{minutos} min ago': 'há {minutos} min', '{nombre} purchased the e-book': '{nombre} comprou o e-book', 'from {ciudad}': 'de {ciudad}', 'Close purchase notification': 'Fechar aviso de compra' },
+  // Lithuanian declines city names after «iš» (iš Vilniaus): the city goes in brackets, as written.
+  lt: { 'Verified purchase': 'Patvirtintas pirkimas', '{minutos} min ago': 'prieš {minutos} min.', '{nombre} purchased the e-book': '{nombre} įsigijo el. knygą', 'from {ciudad}': '({ciudad})', 'Close purchase notification': 'Uždaryti pranešimą apie pirkimą' },
 };
 export const localizedDefault = (text, language) => LOCALIZED_DEFAULTS[language]?.[text] ?? text;
 // A store saved before languages existed falls back to the language chosen for the payment form.

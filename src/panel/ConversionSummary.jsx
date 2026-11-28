@@ -1,12 +1,13 @@
-import { useEffect, useId, useState } from 'react';
-import { Calculator, Info } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { CalendarRange, Info } from 'lucide-react';
 import { Popover } from 'radix-ui';
-import { ErrorAlert, Field } from '@/components/Field.jsx';
+import { Field } from '@/components/Field.jsx';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
-import { amountHint, errorText, formatDate, formatMoney, fromMinor, toMinor } from '@/lib/format.js';
-import { funnelMetrics, toggleLifetimeTotal } from '@/lib/funnel-metrics.js';
+import { amountHint, formatDate, formatMoney } from '@/lib/format.js';
+import { funnelMetrics } from '@/lib/funnel-metrics.js';
+import { adDraftFrom, emptyAdDraft, parseAdDraft } from '@/lib/ad-totals.js';
 import { groupSources } from '../../shared/attribution.js';
 
 const percent = new Intl.NumberFormat('es-AR', { style: 'percent', maximumFractionDigits: 2 });
@@ -32,47 +33,6 @@ function Metric({ label, value, formula, children, featured = false }) {
   </div>;
 }
 
-const metaFields = [
-  ['impressions', 'Impresiones'],
-  ['clicks', 'Clics en el enlace'],
-  ['views', 'Visitas a la página de destino'],
-];
-
-function metaCount(raw) {
-  if (!/^\d+$/.test(raw ?? '')) return null;
-  const count = Number(raw);
-  return Number.isSafeInteger(count) ? count : null;
-}
-
-function MetaTraffic({ scope }) {
-  const [drafts, setDrafts] = useState({});
-  const draft = drafts[scope] ?? {};
-  const impressions = metaCount(draft.impressions);
-  const clicks = metaCount(draft.clicks);
-  const views = metaCount(draft.views);
-  return <details className="border-t pt-3">
-    <summary className="w-fit cursor-pointer py-3 text-base font-semibold">Datos de Meta Ads (opcional)</summary>
-    <div className="space-y-4 py-2">
-      <p className="text-sm leading-6 text-muted-foreground">En el Administrador de anuncios, copiá las columnas que tengas para las mismas fechas y campañas. Podés dejar cualquiera en blanco.</p>
-      <div className="grid gap-4 sm:grid-cols-3">{metaFields.map(([key, label]) => {
-        const raw = draft[key] ?? '';
-        const invalid = raw !== '' && metaCount(raw) == null;
-        return <Field key={key} label={label} hint={invalid ? 'Usá un número entero, sin signos ni separadores.' : undefined}>
-          {props => <Input {...props} inputMode="numeric" value={raw} aria-invalid={invalid}
-            onChange={event => {
-              const value = event.target.value;
-              setDrafts(previous => ({ ...previous, [scope]: { ...previous[scope], [key]: value } }));
-            }} />}
-        </Field>;
-      })}</div>
-      <dl className="grid gap-x-5 sm:grid-cols-2">
-        <Metric label="CTR del enlace" value={clicks != null && impressions > 0 ? percent.format(clicks / impressions) : '—'} formula="Clics en el enlace ÷ impresiones × 100">Indica cuántos clics recibió el enlace por cada 100 impresiones. Compará anuncios de la misma campaña para ver cuál invita mejor a entrar.</Metric>
-        <Metric label="Visitas de destino por clic" value={views != null && clicks > 0 ? percent.format(views / clicks) : '—'} formula="Visitas a la página de destino en Meta ÷ clics en el enlace × 100">Compara los dos conteos de Meta. Si hay muchos clics y pocas visitas registradas, comprobá el enlace, la carga en móvil y la medición de la página.</Metric>
-      </dl>
-    </div>
-  </details>;
-}
-
 function BreakEven({ metrics, money, spend, mixed, purchases }) {
   const { cpa, ticket, targetConversion, requiredSales, maxVisitCost } = metrics;
   return <section className="space-y-3" aria-label="Metas para cubrir publicidad">
@@ -96,126 +56,138 @@ function BreakEven({ metrics, money, spend, mixed, purchases }) {
   </section>;
 }
 
-function SavedInvestment({ saved }) {
+function useNow() {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 30_000);
     return () => window.clearInterval(timer);
   }, []);
-  const minutes = Math.max(0, Math.floor((now - saved.updatedAt) / 60_000));
+  return now;
+}
+
+function relativeTime(now, at) {
+  const minutes = Math.max(0, Math.floor((now - at) / 60_000));
+  if (minutes === 0) return 'ahora mismo';
   const unit = minutes < 60 ? 'minute' : minutes < 1440 ? 'hour' : 'day';
   const elapsed = unit === 'day' ? Math.floor(minutes / 1440) : unit === 'hour' ? Math.floor(minutes / 60) : minutes;
-  const relative = minutes === 0 ? 'Ahora mismo' : new Intl.RelativeTimeFormat('es').format(-elapsed, unit);
+  return new Intl.RelativeTimeFormat('es').format(-elapsed, unit);
+}
+
+const adFields = [
+  ['impressions', 'Impresiones'],
+  ['clicks', 'Clics en el enlace'],
+  ['landingPageViews', 'Visitas a la página de destino'],
+];
+
+// Saved totals of the current scope, so the last save is visible from every period.
+function SavedTotals({ row, label }) {
+  const now = useNow();
+  const parts = [row.spend && formatMoney(row.spend.amount, row.spend.currency), ...adFields.map(([field, name]) => row[field] != null && `${number.format(row[field])} ${name.toLowerCase()}`)].filter(Boolean);
   return <div className="rounded-xl border p-4">
-    <p className="text-sm font-medium">Última actualización de la inversión histórica</p>
-    <time className="my-1 block text-3xl font-semibold tracking-tight sm:text-4xl" dateTime={new Date(saved.updatedAt).toISOString()}>{relative}</time>
-    <p className="text-sm text-muted-foreground">{formatMoney(saved.amount, saved.currency)} guardados · {formatDate(saved.updatedAt)}</p>
+    <p className="text-sm font-medium">Datos de Meta guardados · {label}</p>
+    <time className="my-1 block text-2xl font-semibold tracking-tight first-letter:uppercase sm:text-3xl" dateTime={new Date(row.updatedAt).toISOString()}>{relativeTime(now, row.updatedAt)}</time>
+    <p className="text-sm text-muted-foreground">{parts.join(' · ')} · {formatDate(row.updatedAt)}</p>
   </div>;
 }
 
+// Spend, impressions, clicks and landing page views from Ads Manager. In «Todo el historial»
+// they are the saved totals of the store or campaign (the floating bar saves them); in any
+// other period they only feed the calculations on screen.
+function AdTotalsForm({ draft, spendCurrency, currencyOptions, invalid, disabled, lifetime, saveable, onChange, onSpendCurrency, onShowLifetime, scopeLabel }) {
+  return <section className="space-y-4 rounded-xl border p-4 sm:p-5" aria-label="Datos de Meta Ads">
+    <div className="space-y-1">
+      <h3 className="text-base font-semibold">Datos de Meta Ads · {scopeLabel}</h3>
+      <p className="text-sm leading-6 text-muted-foreground">{lifetime
+        ? 'Copiá del Administrador de anuncios los totales desde que empezó la tienda (o la campaña). Se guardan con el botón flotante «Guardar» y quedan para la próxima vez.'
+        : 'Copiá del Administrador de anuncios las columnas de las mismas fechas. En este período se usan solo para calcular y no se guardan.'}</p>
+      {!lifetime && saveable && <Button variant="link" className="h-auto px-0" onClick={onShowLifetime}><CalendarRange aria-hidden="true" />Cargar y guardar los totales en «Todo el historial»</Button>}
+    </div>
+    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <Field label={`Gasto publicitario (${spendCurrency})`} hint={invalid.includes('spend') ? 'Ingresá un importe válido. ' + amountHint(spendCurrency) : amountHint(spendCurrency)}>
+        {props => <Input {...props} inputMode="decimal" disabled={disabled} value={draft.spend} aria-invalid={invalid.includes('spend')} onChange={e => onChange('spend', e.target.value)} />}
+      </Field>
+      {adFields.map(([field, label]) => <Field key={field} label={label} hint={invalid.includes(field) ? 'Usá un número entero, sin signos ni separadores.' : undefined}>
+        {props => <Input {...props} inputMode="numeric" disabled={disabled} value={draft[field]} aria-invalid={invalid.includes(field)} onChange={e => onChange(field, e.target.value)} />}
+      </Field>)}
+    </div>
+    {lifetime && currencyOptions.length > 1 && <Field label="Moneda del gasto" className="max-w-48">{props =>
+      <NativeSelect {...props} disabled={disabled} value={spendCurrency} onChange={e => onSpendCurrency(e.target.value)}>{currencyOptions.map(c => <option key={c}>{c}</option>)}</NativeSelect>}
+    </Field>}
+  </section>;
+}
+
 export default function ConversionSummary({ total, sources = [], currencies, investment }) {
-  const id = useId();
-  const [editor, setEditor] = useState(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
   const [scope, setScope] = useState('');
   const [selectedCode, setSelectedCode] = useState('');
-  const [inputs, setInputs] = useState({});
+  // Period-only values (any period but «Todo el historial»), per campaign. Never saved.
+  const [temporary, setTemporary] = useState({});
   const campaigns = groupSources(sources, 'campaign').filter(row => row.key);
   const campaign = campaigns.find(row => row.key === scope);
+  const scopeKey = campaign?.key ?? '';
+  const scopeLabel = campaign ? campaign.name : 'toda la tienda';
   const { landingViews, checkoutViews, revenue } = campaign ?? total;
   const purchases = campaign ? campaign.purchases : total.checkoutPurchases;
   const codes = Object.keys(revenue).sort();
-  const saved = investment?.saved;
-  const options = [...new Set([...(codes.length ? codes : currencies), ...(!campaign && investment ? [investment.currency, ...(saved ? [saved.currency] : [])] : [])])];
-  const preferred = !campaign && investment?.lifetime && saved ? saved.currency : options[0];
-  const code = options.includes(selectedCode) ? selectedCode : preferred;
-  const inputKey = JSON.stringify([campaign?.key ?? '', code]);
-  const useSaved = !campaign && investment?.lifetime && saved?.currency === code;
-  const savedValue = saved?.currency === code ? fromMinor(saved.amount, code) || '0' : '';
-  const baseSpend = inputs[inputKey] ?? (useSaved ? savedValue : '');
-  const open = editor?.key === inputKey;
-  const rawSpend = open && !editor.total ? editor.value : baseSpend;
-  const parsed = toMinor(rawSpend, code);
-  const spend = Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : null;
-  const editAmount = open ? toMinor(editor.value, code) : NaN;
-  const validEdit = Number.isSafeInteger(editAmount) && editAmount >= 0;
+  const lifetime = Boolean(investment?.lifetime);
+  const totals = investment?.totals;
+  const saved = totals?.find(row => row.campaign === scopeKey) ?? null;
+  const stored = lifetime ? investment.drafts[scopeKey] : null;
+  const baseOptions = codes.length ? codes : currencies;
+  const options = [...new Set([...baseOptions, ...(investment ? [investment.currency] : []), ...(lifetime && saved?.spend ? [saved.spend.currency] : []), ...(stored ? [stored.currency] : [])])];
+  const savedCurrency = stored?.currency ?? saved?.spend?.currency;
+  const code = options.includes(selectedCode) ? selectedCode : lifetime && savedCurrency && options.includes(savedCurrency) ? savedCurrency : options[0];
+  const spendCurrency = lifetime ? savedCurrency ?? code : code;
+  const draft = lifetime ? stored?.draft ?? adDraftFrom(saved) : temporary[scopeKey] ?? emptyAdDraft();
+  const { invalid, values } = parseAdDraft(draft, spendCurrency);
+  const spend = values.spend && spendCurrency === code ? values.spend.amount : null;
+
+  function change(field, value) {
+    const next = { ...draft, [field]: value };
+    if (lifetime) investment.setDraft(scopeKey, { draft: next, currency: spendCurrency, label: scopeLabel, base: stored?.base ?? saved?.updatedAt ?? null });
+    else setTemporary(previous => ({ ...previous, [scopeKey]: next }));
+  }
+
+  function changeSpendCurrency(currency) {
+    investment.setDraft(scopeKey, { draft, currency, label: scopeLabel, base: stored?.base ?? saved?.updatedAt ?? null });
+    setSelectedCode(currency);
+  }
+
   const amount = revenue[code] ?? 0;
   const mixed = codes.some(currency => currency !== code);
   const m = funnelMetrics({ landingViews, checkoutViews, purchases, revenue: amount, spend, singleCurrency: !mixed });
   const money = value => value == null ? '—' : formatMoney(value, code);
   const rate = (value, formatter = stagePercent) => value == null ? '—' : formatter.format(value);
   const visits = number.format(landingViews), checkouts = number.format(checkoutViews), orders = number.format(purchases);
-
-  function edit() {
-    setError('');
-    setEditor({ key: inputKey, value: baseSpend, total: Boolean(useSaved && inputs[inputKey] == null), updatedAt: saved?.updatedAt ?? null });
-  }
-
-  function leaveScope() {
-    if (open && !editor.total) setInputs(previous => ({ ...previous, [inputKey]: editor.value }));
-    setEditor(null);
-  }
-
-  async function calculate(event) {
-    event.preventDefault();
-    if (!validEdit || busy) return;
-    setError('');
-    if (editor.total) {
-      setBusy(true);
-      try {
-        await investment.save(editAmount, code, editor.updatedAt);
-        setInputs(previous => ({ ...previous, [inputKey]: undefined }));
-      } catch (cause) {
-        setError(errorText(cause, 'No se pudo guardar el gasto. Volvé a intentar.'));
-        return;
-      } finally { setBusy(false); }
-    } else {
-      setInputs(previous => ({ ...previous, [inputKey]: editor.value }));
-    }
-    setEditor(null);
-  }
+  const { impressions, clicks, landingPageViews: metaViews } = values;
 
   return <section className="dashboard-card space-y-6 p-5 sm:p-6" aria-label="Rendimiento del embudo">
     <header className="flex flex-wrap items-end justify-between gap-3">
       <h2 className="text-xl font-semibold tracking-tight">Rendimiento del embudo</h2>
       <div className="flex max-w-full flex-wrap items-end gap-3">
         {campaigns.length > 0 && <Field label="Campaña" className="min-w-0 max-w-full">{props =>
-          <NativeSelect {...props} disabled={busy} value={campaign?.key ?? ''} onChange={e => { leaveScope(); setScope(e.target.value); }}>
-            <option value="">Todo el período</option>
+          <NativeSelect {...props} value={scopeKey} onChange={e => setScope(e.target.value)}>
+            <option value="">Toda la tienda</option>
             {campaigns.map(row => <option key={row.key} value={row.key}>{row.name}{row.id && row.id !== row.name ? ' · ' + row.id : ''}</option>)}
           </NativeSelect>}
         </Field>}
         {options.length > 1 && <Field label="Moneda">{props =>
-          <NativeSelect {...props} disabled={busy} value={code} onChange={e => { leaveScope(); setSelectedCode(e.target.value); }}>{options.map(c => <option key={c}>{c}</option>)}</NativeSelect>}
+          <NativeSelect {...props} value={code} onChange={e => setSelectedCode(e.target.value)}>{options.map(c => <option key={c}>{c}</option>)}</NativeSelect>}
         </Field>}
-        {!open && <Button variant="outline" aria-expanded={false} aria-controls={id} onClick={edit}><Calculator aria-hidden="true" />Calcular ROAS</Button>}
       </div>
     </header>
-    {saved && !campaign && <SavedInvestment saved={saved} />}
-    {open && <form id={id} onSubmit={calculate} className="space-y-3" aria-busy={busy}>
-      <Field label={`Gasto publicitario ${editor.total ? 'histórico de la tienda' : campaign ? 'de esta campaña' : 'total del período'} (${code})`} hint={editor.value && !validEdit ? 'Ingresá un importe válido. ' + amountHint(code) : amountHint(code)} className="max-w-md">
-        {props => <Input {...props} autoFocus disabled={busy} inputMode="decimal" value={editor.value} aria-invalid={Boolean(editor.value && !validEdit)} onChange={e => setEditor({ ...editor, value: e.target.value, restore: undefined })} />}
-      </Field>
-      {investment && !campaign && <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm">
-        <input type="checkbox" className="size-5" checked={editor.total} disabled={busy} onChange={e => setEditor(toggleLifetimeTotal(editor, e.target.checked, savedValue))} />
-        Este importe es el total invertido en esta tienda desde el inicio.
-      </label>}
-      {editor.total && <p className="text-sm text-muted-foreground">Al calcular, se guardará este total en la tienda y se usará con las ventas y visitas de todo su historial.</p>}
-      <ErrorAlert>{error}</ErrorAlert>
-      <div className="flex flex-wrap gap-2">
-        <Button type="submit" disabled={busy || !validEdit}><Calculator aria-hidden="true" />{busy ? 'Guardando…' : 'Calcular ROAS'}</Button>
-        <Button type="button" variant="ghost" disabled={busy} onClick={() => setEditor(null)}>Cancelar</Button>
-      </div>
-    </form>}
+    {saved && <SavedTotals row={saved} label={scopeLabel} />}
+    <AdTotalsForm draft={draft} spendCurrency={spendCurrency} currencyOptions={options} invalid={invalid} lifetime={lifetime}
+      disabled={lifetime && totals === undefined} saveable={Boolean(investment)} scopeLabel={scopeLabel}
+      onChange={change} onSpendCurrency={changeSpendCurrency} onShowLifetime={investment?.showLifetime} />
     <div className="space-y-3">
       <dl className="grid gap-3 sm:grid-cols-3">
         <Metric featured label="Costo por visita a la landing" value={money(m.costPerVisit)} formula={`Gasto (${money(spend)}) ÷ visitas a la landing (${visits})`}>Cuánto gastaste en publicidad por cada visita registrada. Comparalo con el ingreso por visita para ver si esa visita cubre su costo.</Metric>
         <Metric featured label="Ingreso por visita a la landing" value={money(m.incomePerVisit)} formula={`Facturación (${money(amount)}) ÷ visitas a la landing (${visits})`}>Cuánto generó en promedio cada visita, contando pedidos principales y ofertas post-compra.</Metric>
         <Metric featured label="Conversión de visita a compra" value={rate(m.conversion, percent)} formula={`Compras principales (${orders}) ÷ visitas a la landing (${visits}) × 100`}>Cuántas compras pagas hubo por cada 100 visitas, contando el quiz como parte de la landing.</Metric>
       </dl>
-      <p className="text-sm leading-6 text-muted-foreground">{visits} visitas a la landing · {checkouts} visitas al checkout · {orders} compras principales · {money(amount)} facturados en {code}.</p>
-      {spend == null && <p className="text-sm">Ingresá el gasto en «Calcular ROAS» para ver los costos y el retorno.</p>}
+      <p className="text-sm leading-6 text-muted-foreground">{visits} visitas a la landing (landing y quiz de esta tienda) · {checkouts} visitas al checkout · {orders} compras principales · {money(amount)} facturados en {code}.</p>
+      {values.spend && spendCurrency !== code && <p className="text-sm">El gasto está en {spendCurrency}. Elegí {spendCurrency} en «Moneda» para calcular los costos y el retorno.</p>}
+      {!values.spend && <p className="text-sm">Ingresá el gasto en «Datos de Meta Ads» para ver los costos y el retorno.</p>}
       {spend === 0 && <p className="text-sm">El gasto es cero. El ROAS se puede calcular cuando hay inversión publicitaria.</p>}
       {mixed && <p className="text-sm">Los importes de facturación y retorno consideran solo los cobros en {code}. Las visitas y compras abarcan todas las monedas.</p>}
     </div>
@@ -227,8 +199,12 @@ export default function ConversionSummary({ total, sources = [], currencies, inv
       <Metric label="Paso de checkout a compra" value={rate(m.purchaseRate)} formula={`Compras principales (${orders}) ÷ visitas al checkout (${checkouts}) × 100`}>Si llegan al checkout y pocas personas compran, revisá cuántas intentan pagar y qué pagos se aprueban.</Metric>
     </dl>
     <p className="text-xs leading-5 text-muted-foreground">Los porcentajes comparan volúmenes del período. El checkout admite accesos directos. {campaign ? 'Esta vista usa las visitas y ventas atribuidas a la campaña seleccionada.' : 'El total incluye ventas de todos los canales.'}</p>
+    <dl className="grid gap-x-5 sm:grid-cols-2 lg:grid-cols-3">
+      <Metric label="CTR del enlace" value={clicks != null && impressions > 0 ? percent.format(clicks / impressions) : '—'} formula="Clics en el enlace ÷ impresiones × 100">Indica cuántos clics recibió el enlace por cada 100 impresiones. Compará anuncios de la misma campaña para ver cuál invita mejor a entrar.</Metric>
+      <Metric label="Visitas de destino por clic" value={metaViews != null && clicks > 0 ? percent.format(metaViews / clicks) : '—'} formula="Visitas a la página de destino en Meta ÷ clics en el enlace × 100">Compara los dos conteos de Meta. Si hay muchos clics y pocas visitas registradas, comprobá el enlace, la carga en móvil y la medición de la página.</Metric>
+      <Metric label="Visitas medidas por visita de Meta" value={metaViews > 0 ? percent.format(landingViews / metaViews) : '—'} formula={`Visitas a la landing (${visits}) ÷ visitas a la página de destino en Meta × 100`}>Compara las visitas que midió la tienda (landing y quiz) con las que informa Meta. Incluye visitas que no vienen de anuncios, así que puede superar el 100 %.</Metric>
+    </dl>
     <BreakEven metrics={m} money={money} spend={spend} mixed={mixed} purchases={purchases} />
-    <MetaTraffic scope={campaign?.key ?? ''} />
     <div className="space-y-2 border-t pt-4 text-sm leading-6">
       <h3 className="text-base font-semibold">Qué revisar en tus campañas</h3>
       <p>Compará el gasto, las visitas a la landing, las visitas al checkout y las compras de cada campaña en las mismas fechas.</p>

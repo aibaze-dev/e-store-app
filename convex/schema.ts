@@ -1,8 +1,8 @@
 import { POST_LABEL_FIELDS, POST_OPTION_FIELDS, LANDING_EXIT_FIELDS, BACK_POPUP_FIELDS, POPUP_OPTION_FIELDS } from '../shared/purchase-copy.js';
 import { CHECKOUT_FIELDS, CHECKOUT_FLAGS } from '../shared/checkout-copy.js';
-import { LANDING_LABEL_DEFAULTS } from '../shared/landing-copy.js';
+import { LANDING_LABEL_DEFAULTS, NOTICE_REGION_CODES } from '../shared/landing-copy.js';
 import { ATTRIBUTION_FIELDS } from '../shared/attribution.js';
-import { STORE_LANGUAGE_CODES } from '../shared/languages.js';
+import { PAYMENT_LOCALES, STORE_LANGUAGE_CODES } from '../shared/languages.js';
 import { defineSchema, defineTable } from 'convex/server';
 import { v } from 'convex/values';
 
@@ -29,7 +29,7 @@ const optionalFlags = (fields: Record<string, unknown>) => v.optional(v.object(O
 export const storeLanguage = v.union(...STORE_LANGUAGE_CODES.map(code => v.literal(code)));
 // Titles for the languages the catalog translates; the product name is the base title.
 export const artifactTitles = v.object({ es: v.optional(v.string()), pt: v.optional(v.string()) });
-const paymentLocale = v.union(v.literal('es'), v.literal('en'), v.literal('pt'), v.literal('auto'));
+export const paymentLocale = v.union(...PAYMENT_LOCALES.map(code => v.literal(code)));
 // Support-reply texts were editable in one published version (commit 7f53990). A landing saved
 // then may still hold them; accepting them keeps that document valid. Saves drop them
 // (landings.ts only keeps POST_LABEL_FIELDS) and the reply email no longer reads them.
@@ -79,7 +79,7 @@ export const landingContent = v.object({
   closing: v.optional(v.object({ enabled: v.boolean(), title: v.string(), ctaText: v.string(), stickyEnabled: v.boolean(), text: v.optional(v.string()), note: v.optional(v.string()) })),
   footer: v.optional(v.object({ brandName: v.string(), termsUrl: v.string(), privacyUrl: v.string() })),
   // Sales counts come from paid orders; labels are editable presentation text.
-  activity: v.optional(v.object({ viewersText: v.optional(v.string()), salesText: v.optional(v.string()), purchaseText: v.optional(v.string()), purchaseLocationText: v.optional(v.string()), viewers: v.optional(v.boolean()), notifications: v.boolean(), salesCount: v.boolean(), noticeRegion: v.optional(v.union(v.literal('intl'), v.literal('br'))) })),
+  activity: v.optional(v.object({ viewersText: v.optional(v.string()), salesText: v.optional(v.string()), purchaseText: v.optional(v.string()), purchaseLocationText: v.optional(v.string()), viewers: v.optional(v.boolean()), notifications: v.boolean(), salesCount: v.boolean(), noticeRegion: v.optional(v.union(...NOTICE_REGION_CODES.map(code => v.literal(code)))) })),
 });
 
 export const storeOffer = v.object({
@@ -175,8 +175,22 @@ export default defineSchema({
     deliverables: v.array(deliverable),
   }).index('by_artifact_slug', ['artifactSlug']),
 
+  // Meta Ads totals since the store started, typed by an admin from Ads Manager. One row for the
+  // whole store (campaign '') and one per campaign, keyed like groupSources(rows, 'campaign').
+  // Only "Todo el historial" uses them. Spend is in the minor unit of its currency.
+  adTotals: defineTable({
+    storeId: v.id('stores'),
+    campaign: v.string(),
+    spend: v.optional(v.object({ amount: v.number(), currency: v.string() })),
+    impressions: v.optional(v.number()),
+    clicks: v.optional(v.number()),
+    landingPageViews: v.optional(v.number()),
+    updatedAt: v.number(),
+  }).index('by_store_campaign', ['storeId', 'campaign']),
+
   // A store is one campaign selling one main resource; the commercial offer lives here.
   stores: defineTable({
+    // Legacy: first version of the store-wide spend. ad_totals reads it until a save replaces it.
     lifetimeAdSpend: v.optional(v.object({ amount: v.number(), currency: v.string(), updatedAt: v.number() })),
     language: v.optional(storeLanguage),
     name: v.string(),

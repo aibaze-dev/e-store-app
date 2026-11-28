@@ -2,6 +2,9 @@
 import Anthropic from '@anthropic-ai/sdk';
 
 export const DEFAULT_MODEL = 'claude-sonnet-5-5';
+// Translations get the most careful model: the text goes to buyers as written.
+// ANTHROPIC_TRANSLATION_MODEL overrides it; ANTHROPIC_MODEL only affects the writing assistants.
+export const TRANSLATION_MODEL = 'claude-opus-5-5';
 type Effort = 'low' | 'medium' | 'high';
 
 // Asks for a JSON document that follows `schema` (structured outputs).

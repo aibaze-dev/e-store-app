@@ -226,7 +226,7 @@ export function cleanContent(content: typeof landingContent.type) {
       viewers: content.activity?.viewers ?? ACTIVITY_DEFAULTS.viewers,
       notifications: content.activity?.notifications ?? ACTIVITY_DEFAULTS.notifications,
       salesCount: content.activity?.salesCount ?? ACTIVITY_DEFAULTS.salesCount,
-      noticeRegion: noticeRegion(content.activity?.noticeRegion) as 'intl' | 'br',
+      noticeRegion: noticeRegion(content.activity?.noticeRegion),
     },
   };
 }

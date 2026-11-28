@@ -6,19 +6,20 @@ import { api } from '@/lib/api.js';
 import { PageSkeleton } from '@/components/Field.jsx';
 import { PurchaseLanding } from '@/templates/PostPurchaseContent.jsx';
 import { postLabels, purchaseText, supportChatCopy } from '../../shared/purchase-copy.js';
+import { STORE_LANGUAGE_CODES } from '../../shared/languages.js';
 import { forgetChat, isChatKey, readChat, readEmail, saveChat, saveEmail } from './support-chat.js';
 
 const MESSAGE_MIN = 10;
 const MESSAGE_MAX = 2000;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-const LOCALES = { es: 'es', pt: 'pt-BR', en: 'en-US' };
+const LOCALES = { es: 'es', pt: 'pt-BR', en: 'en-US', lt: 'lt-LT' };
 
 // Before the store answers (or when it does not exist) its language is unknown: the visitor's
 // browser language picks between the store languages, English otherwise.
 function browserLanguage() {
   const code = typeof navigator === 'undefined' ? '' : (navigator.language || '').slice(0, 2).toLowerCase();
-  return ['es', 'pt'].includes(code) ? code : 'en';
+  return STORE_LANGUAGE_CODES.includes(code) ? code : 'en';
 }
 
 // Public support page of a store, linked from the purchase email and the thank-you page.

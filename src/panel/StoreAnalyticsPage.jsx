@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { useAction, useConvexAuth, useMutation } from 'convex/react';
-import { BarChart3, CalendarDays, RefreshCw } from 'lucide-react';
+import { useAction, useConvexAuth, useMutation, useQuery } from 'convex/react';
+import { BarChart3, CalendarDays, LoaderCircle, RefreshCw, Save } from 'lucide-react';
 import GlobalAnalyticsResults from './GlobalAnalyticsResults.jsx';
 import LiveAnalytics from './LiveAnalytics.jsx';
 import PeriodAnalytics from './PeriodAnalytics.jsx';
@@ -10,6 +10,7 @@ import { api } from '@/lib/api.js';
 import { errorText, formatDate } from '@/lib/format.js';
 import business from '@/config/businessData.json';
 import { dateKey, shiftDate, validRange } from '../../shared/analytics.js';
+import { parseAdDraft, sameAsSaved } from '@/lib/ad-totals.js';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -30,7 +31,7 @@ const rangeLabel = (from, to) => from === to ? dayLabel(from) : `${dayLabel(from
 function periodNote(preset, custom, valid) {
   if (preset === '12h') return 'Las 12 horas anteriores a este momento, hora por hora. Se actualiza cada minuto.';
   if (preset === '1') return `${dayLabel(presetRange(1).to)}, desde las 00:00. Se actualiza cada minuto.`;
-  if (preset === 'all') return 'Desde el día en que se creó la tienda hasta hoy. Es el único período que usa el gasto histórico guardado para calcular el ROAS.';
+  if (preset === 'all') return 'Desde el día en que se creó la tienda hasta hoy. Es el único período que usa los datos de Meta guardados (gasto, impresiones, clics y visitas).';
   if (preset === 'custom') return valid ? `Del ${dayLabel(custom.from)} al ${dayLabel(custom.to)}, ambos incluidos.` : '';
   const { from, to } = presetRange(Number(preset));
   return `Del ${dayLabel(from)} al ${dayLabel(to)}, hoy incluido.`;
@@ -86,8 +87,7 @@ const periods = [
 // The global report has no 12-hour view and no store to take a start date from.
 const globalPeriods = periods.filter(([key]) => key !== '12h' && key !== 'all');
 
-function PeriodReport({ store, globalView, preset, from, to, showLifetime }) {
-  const saveSpend = useMutation(api.stores.saveLifetimeAdSpend);
+function PeriodReport({ store, globalView, preset, from, to, adTotals }) {
   const lifetime = preset === 'all';
   const globalReport = useAction(api.analytics.globalReport);
   const storeId = store?._id;
@@ -134,15 +134,44 @@ function PeriodReport({ store, globalView, preset, from, to, showLifetime }) {
           <h2 className="text-lg font-semibold tracking-tight">{hourly ? 'Últimas 12 horas' : data.day ? dayLabel(data.day) : (lifetime ? 'Todo el historial · ' : '') + rangeLabel(data.days[0].day, data.days.at(-1).day)}</h2>
           <p className="text-xs text-muted-foreground">Actualizado {formatDate(data.asOf)} · {business.timeZone}</p>
         </div>
-        {globalView ? <GlobalAnalyticsResults data={data} /> : <AnalyticsResults data={data} currency={store.currency} investment={{
-          saved: store.lifetimeAdSpend, lifetime, currency: store.currency,
-          async save(amount, currency, expectedUpdatedAt) {
-            await saveSpend({ id: storeId, amount, currency, expectedUpdatedAt });
-            showLifetime();
-          },
-        }} />}
+        {globalView ? <GlobalAnalyticsResults data={data} /> : <AnalyticsResults data={data} currency={store.currency} investment={{ ...adTotals, lifetime, currency: store.currency }} />}
       </> : <PageSkeleton label="Calculando las métricas del período" />}
   </>;
+}
+
+// Floating bar shown while the Meta totals of «Todo el historial» have unsaved changes. It
+// stays across periods, so changing the period never drops what was typed.
+function AdTotalsSaveBar({ drafts, totals, storeId, onSaved, onDiscard }) {
+  const save = useMutation(api.adTotals.save);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const entries = Object.entries(drafts);
+  const parsed = entries.map(([campaign, entry]) => ({ campaign, entry, ...parseAdDraft(entry.draft, entry.currency) }));
+  const invalid = parsed.some(row => row.invalid.length);
+  async function saveAll() {
+    if (busy || invalid) return;
+    setBusy(true);
+    setError('');
+    try {
+      for (const { campaign, entry, values } of parsed) {
+        await save({ storeId, campaign, ...values, expectedUpdatedAt: entry.base });
+        onSaved(campaign);
+      }
+    } catch (cause) {
+      setError(errorText(cause, 'No se pudieron guardar los datos de Meta. Volvé a intentar.'));
+    } finally { setBusy(false); }
+  }
+  const names = entries.map(([, entry]) => entry.label).join(', ');
+  return <div className="analytics-save-bar" role="region" aria-label="Datos de Meta sin guardar">
+    <p className="min-w-0 flex-1 text-sm leading-5" role="status">{error
+      ? <span className="text-destructive">{error}</span>
+      : invalid ? 'Corregí los campos marcados en «Datos de Meta Ads» para guardar.'
+        : <>Cambios sin guardar en los datos de Meta: <strong>{names}</strong>.</>}</p>
+    <div className="flex gap-2">
+      <Button variant="ghost" disabled={busy} onClick={() => { setError(''); onDiscard(); }}>Descartar</Button>
+      <Button disabled={busy || invalid || totals === undefined} onClick={saveAll}>{busy ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <Save aria-hidden="true" />}{busy ? 'Guardando…' : 'Guardar'}</Button>
+    </div>
+  </div>;
 }
 
 export default function StoreAnalyticsPage({ globalView = false }) {
@@ -151,6 +180,30 @@ export default function StoreAnalyticsPage({ globalView = false }) {
   const [preset, setPreset] = useState('7');
   const [custom, setCustom] = useState(() => presetRange(7));
   const [refresh, setRefresh] = useState(0);
+  const totals = useQuery(api.adTotals.list, !globalView && store && isAuthenticated ? { storeId: store._id } : 'skip');
+  // Unsaved Meta totals of «Todo el historial», per campaign ('' = toda la tienda).
+  const [adDrafts, setAdDrafts] = useState({});
+  const pendingDrafts = Object.fromEntries(Object.entries(adDrafts).filter(([campaign, entry]) => {
+    const { invalid, values } = parseAdDraft(entry.draft, entry.currency);
+    return invalid.length || !sameAsSaved(values, totals?.find(row => row.campaign === campaign));
+  }));
+  const unsaved = Object.keys(pendingDrafts).length > 0;
+  useEffect(() => {
+    if (!unsaved) return;
+    const warn = event => event.preventDefault();
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [unsaved]);
+  const adTotals = {
+    totals, drafts: adDrafts, showLifetime: () => setPreset('all'),
+    // Typing the saved values back drops the draft, so the bar only counts real changes.
+    setDraft: (campaign, entry) => setAdDrafts(previous => {
+      const { invalid, values } = parseAdDraft(entry.draft, entry.currency);
+      if (invalid.length || !sameAsSaved(values, totals?.find(row => row.campaign === campaign))) return { ...previous, [campaign]: entry };
+      const { [campaign]: _same, ...rest } = previous;
+      return rest;
+    }),
+  };
   const historical = preset === 'custom';
   const valid = !historical || validRange(custom.from, custom.to);
   const from = historical ? custom.from : undefined;
@@ -158,7 +211,7 @@ export default function StoreAnalyticsPage({ globalView = false }) {
   const availablePeriods = globalView ? globalPeriods : periods;
   const note = periodNote(preset, custom, valid);
   if (!globalView && !store) return <EmptyState title="Seleccioná una tienda para ver sus analíticas" />;
-  return <div className="space-y-5">
+  return <div className={unsaved ? 'space-y-5 pb-28' : 'space-y-5'}>
     <header className="space-y-2"><p className="flex items-center gap-2 text-xs font-semibold tracking-wider text-primary uppercase"><BarChart3 className="size-4" aria-hidden="true" />{globalView ? 'Recursos globales' : store.name}</p>
       <h1 className="text-3xl font-semibold tracking-tight">{globalView ? 'Analíticas generales' : 'Analíticas'}</h1>
       {globalView && <p className="text-sm leading-6 text-muted-foreground">Visitas y ventas de todas tus tiendas, con la facturación en la moneda original de cada pago.</p>}
@@ -178,6 +231,8 @@ export default function StoreAnalyticsPage({ globalView = false }) {
       </div>}
       {!valid && <p role="alert" className="text-sm text-destructive">Elegí fechas válidas, en orden, con un máximo de 366 días.</p>}
     </section>
-    {valid && (isAuthenticated ? <PeriodReport key={[store?._id, preset, from, to, refresh].join('/')} store={store} globalView={globalView} preset={preset} from={from} to={to} showLifetime={() => setPreset('all')} /> : <PageSkeleton label="Conectando con las analíticas" />)}
+    {valid && (isAuthenticated ? <PeriodReport key={[store?._id, preset, from, to, refresh].join('/')} store={store} globalView={globalView} preset={preset} from={from} to={to} adTotals={adTotals} /> : <PageSkeleton label="Conectando con las analíticas" />)}
+    {unsaved && <AdTotalsSaveBar drafts={pendingDrafts} totals={totals} storeId={store._id}
+      onSaved={campaign => setAdDrafts(({ [campaign]: _saved, ...rest }) => rest)} onDiscard={() => setAdDrafts({})} />}
   </div>;
 }

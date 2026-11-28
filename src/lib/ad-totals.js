@@ -1,0 +1,44 @@
+import { fromMinor, toMinor } from './format.js';
+
+// Form of the Meta Ads totals saved per store and campaign (convex/ad_totals.ts).
+// Every field is the text the admin typed; '' means "not entered".
+export const AD_COUNT_FIELDS = ['impressions', 'clicks', 'landingPageViews'];
+export const emptyAdDraft = () => ({ spend: '', impressions: '', clicks: '', landingPageViews: '' });
+
+export function adCount(raw) {
+  if (!/^\d+$/.test(String(raw ?? '').trim())) return null;
+  const value = Number(String(raw).trim());
+  return Number.isSafeInteger(value) ? value : null;
+}
+
+// Text fields for a saved row. The spend is written in the row's own currency.
+export function adDraftFrom(row) {
+  if (!row) return emptyAdDraft();
+  return {
+    spend: row.spend ? fromMinor(row.spend.amount, row.spend.currency) || '0' : '',
+    ...Object.fromEntries(AD_COUNT_FIELDS.map(field => [field, row[field] == null ? '' : String(row[field])])),
+  };
+}
+
+// Values to send to ad_totals:save, or the fields that are not valid yet.
+export function parseAdDraft(draft, currency) {
+  const invalid = [];
+  const spendText = draft.spend.trim();
+  const amount = spendText ? toMinor(spendText, currency) : null;
+  if (spendText && !(Number.isSafeInteger(amount) && amount >= 0)) invalid.push('spend');
+  const counts = Object.fromEntries(AD_COUNT_FIELDS.map(field => {
+    const text = draft[field].trim();
+    const value = text ? adCount(text) : null;
+    if (text && value == null) invalid.push(field);
+    return [field, value];
+  }));
+  return { invalid, values: { spend: amount == null || invalid.includes('spend') ? null : { amount, currency }, ...counts } };
+}
+
+// True when the typed values say the same as the saved row (or nothing, without a row).
+export function sameAsSaved(values, row) {
+  const spend = row?.spend ?? null;
+  const sameSpend = values.spend === null ? spend === null
+    : spend !== null && spend.amount === values.spend.amount && spend.currency === values.spend.currency;
+  return sameSpend && AD_COUNT_FIELDS.every(field => (values[field] ?? null) === (row?.[field] ?? null));
+}

@@ -188,30 +188,54 @@ describe('minimal visit history', () => {
 });
 
 describe('private reports', () => {
-  it('saves an admin-confirmed lifetime total per store and rejects stale edits', async () => {
+  it('saves Meta totals per store and campaign, admin only, and rejects stale edits', async () => {
     const { t, admin, storeId, store } = await campaign();
     const otherId = await admin.mutation(api.stores.create, store);
-    const args = { id: storeId, amount: 25300, currency: 'USD', expectedUpdatedAt: null };
-    const save = api.stores.saveLifetimeAdSpend;
+    const empty = { impressions: null, clicks: null, landingPageViews: null };
+    const args = { storeId, campaign: '', spend: { amount: 25300, currency: 'USD' }, ...empty, impressions: 12000, clicks: 340, expectedUpdatedAt: null };
+    const save = api.ad_totals.save;
     await expect(t.mutation(save, args)).rejects.toThrow();
     const stranger = await signedIn(t, 'no-spend-access@example.com');
     await expect(stranger.mutation(save, args)).rejects.toThrow();
+    await expect(stranger.query(api.ad_totals.list, { storeId })).rejects.toThrow();
     for (const amount of [-1, 1.5, Number.MAX_SAFE_INTEGER + 1]) {
-      await expect(admin.mutation(save, { ...args, amount })).rejects.toThrow();
+      await expect(admin.mutation(save, { ...args, spend: { amount, currency: 'USD' } })).rejects.toThrow();
     }
-    await expect(admin.mutation(save, { ...args, currency: 'QQQ' })).rejects.toThrow();
+    await expect(admin.mutation(save, { ...args, clicks: -3 })).rejects.toThrow(/enteros/);
+    await expect(admin.mutation(save, { ...args, spend: { amount: 1, currency: 'QQQ' } })).rejects.toThrow();
+    await expect(admin.mutation(save, { ...args, campaign: 'x'.repeat(401) })).rejects.toThrow();
     await admin.mutation(save, args);
-    const stores = await admin.query(api.stores.list, {});
-    const saved = stores.find(item => item._id === storeId).lifetimeAdSpend;
-    expect(saved).toMatchObject({ amount: 25300, currency: 'USD', updatedAt: expect.any(Number) });
-    expect(stores.find(item => item._id === otherId).lifetimeAdSpend).toBeUndefined();
-    await expect(admin.mutation(save, { ...args, amount: 100 })).rejects.toThrow(/cambió/);
-    await admin.mutation(save, { ...args, amount: 0, expectedUpdatedAt: saved.updatedAt });
-    const updated = (await admin.query(api.stores.get, { id: storeId })).lifetimeAdSpend;
-    expect(updated.amount).toBe(0);
-    expect(updated.updatedAt).toBeGreaterThan(saved.updatedAt);
+    const key = JSON.stringify(['120200']);
+    await admin.mutation(save, { ...args, campaign: key, spend: null, clicks: 90, impressions: null, landingPageViews: 70 });
+    const rows = await admin.query(api.ad_totals.list, { storeId });
+    const whole = rows.find(row => row.campaign === '');
+    expect(whole).toMatchObject({ spend: { amount: 25300, currency: 'USD' }, impressions: 12000, clicks: 340, updatedAt: expect.any(Number) });
+    expect(whole.landingPageViews).toBeUndefined();
+    expect(rows.find(row => row.campaign === key)).toMatchObject({ clicks: 90, landingPageViews: 70 });
+    expect(rows.find(row => row.campaign === key).spend).toBeUndefined();
+    expect(await admin.query(api.ad_totals.list, { storeId: otherId })).toEqual([]);
+    // A form opened before the last save cannot overwrite it.
+    await expect(admin.mutation(save, { ...args, clicks: 1 })).rejects.toThrow(/cambiaron/);
+    await admin.mutation(save, { ...args, spend: { amount: 0, currency: 'USD' }, expectedUpdatedAt: whole.updatedAt });
+    const updated = (await admin.query(api.ad_totals.list, { storeId })).find(row => row.campaign === '');
+    expect(updated.spend.amount).toBe(0);
+    expect(updated.updatedAt).toBeGreaterThan(whole.updatedAt);
+    // Saving every field empty removes the row.
+    await admin.mutation(save, { ...args, campaign: key, spend: null, ...empty, expectedUpdatedAt: rows.find(row => row.campaign === key).updatedAt });
+    expect((await admin.query(api.ad_totals.list, { storeId })).map(row => row.campaign)).toEqual(['']);
     const landing = await t.query(api.storefront.getLanding, { subdomain: 'analytics' });
-    expect(JSON.stringify(landing)).not.toContain('lifetimeAdSpend');
+    expect(JSON.stringify(landing)).not.toMatch(/adTotals|impressions|25300/);
+  });
+
+  it('keeps the spend saved by the first version as the store total until it is replaced', async () => {
+    const { t, admin, storeId } = await campaign();
+    await t.run(ctx => ctx.db.patch(storeId, { lifetimeAdSpend: { amount: 9900, currency: 'USD', updatedAt: 1000 } }));
+    expect(await admin.query(api.ad_totals.list, { storeId })).toEqual([{ campaign: '', spend: { amount: 9900, currency: 'USD' }, updatedAt: 1000 }]);
+    const args = { storeId, campaign: '', spend: { amount: 12000, currency: 'USD' }, impressions: 5000, clicks: null, landingPageViews: null };
+    await expect(admin.mutation(api.ad_totals.save, { ...args, expectedUpdatedAt: null })).rejects.toThrow(/cambiaron/);
+    await admin.mutation(api.ad_totals.save, { ...args, expectedUpdatedAt: 1000 });
+    expect(await t.run(ctx => ctx.db.get(storeId))).not.toHaveProperty('lifetimeAdSpend');
+    expect(await admin.query(api.ad_totals.list, { storeId })).toEqual([expect.objectContaining({ spend: { amount: 12000, currency: 'USD' }, impressions: 5000 })]);
   });
 
   it('uses the full measured history for lifetime metrics, including stores older than a year', async () => {

@@ -250,6 +250,20 @@ describe('checkout', () => {
     expect(stripe.requests.map(request => request.body.locale)).toEqual(['en', 'en', 'pt']);
   });
 
+  it('sells a Lithuanian store in euros: Stripe in Lithuanian, EUR amounts, order in the store language', async () => {
+    const { t, admin, storeId, store } = await campaign();
+    await admin.mutation(api.stores.update, { id: storeId, ...store, currency: 'eur', language: 'lt' });
+    await admin.mutation(api.landings.saveDraft, { storeId, subdomain: 'inversion', template: 'classic', draft: { ...content, checkout: { paymentLocale: 'lt' } } });
+    await admin.mutation(api.landings.publish, { storeId });
+    const stripe = mockStripe();
+    await t.action(api.checkout.start, { subdomain: 'inversion', upsellProductIds: [], attemptId: attempt(), via: 'path', elements: true });
+    expect(stripe.requests[0].body).toMatchObject({ locale: 'lt', 'line_items[0][price_data][currency]': 'eur', 'line_items[0][price_data][unit_amount]': '2700' });
+    const [order] = await rows(t, 'orders');
+    expect(order).toMatchObject({ storeLanguage: 'lt', currency: 'EUR', total: 2700 });
+    const [transaction] = await rows(t, 'transactions');
+    expect(transaction).toMatchObject({ paymentLocale: 'lt', currency: 'EUR' });
+  });
+
   it('builds the return address on the landing subdomain when the visit came through it', async () => {
     const { t } = await campaign();
     const stripe = mockStripe();

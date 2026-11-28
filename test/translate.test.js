@@ -3,7 +3,8 @@ import { api } from './api';
 import { normalizeContent, EMPTY_CONTENT } from '../src/templates/content.js';
 import { checkoutConfig } from '../shared/checkout-copy.js';
 import { createAdvancedQuizTemplate, validateQuiz } from '../shared/quiz.js';
-import { applyTexts, collectTexts } from '../shared/translate.js';
+import { applyTexts, collectTexts, LANGUAGES, LANGUAGE_VARIANTS } from '../shared/translate.js';
+import { NOTICE_REGIONS, NOTICE_REGION_BY_LANGUAGE } from '../shared/landing-copy.js';
 import { backend, signedIn, product, content, claudeReply } from './helpers';
 
 const ADMIN = 'owner@example.com';
@@ -57,9 +58,12 @@ describe('translating a landing', () => {
     expect(translated.faq.items[0]).toEqual({ question: 'EN ¿Es digital?', answer: 'EN Sí.' });
     expect(translated.hero.imageUrl).toBe('https://cdn.example.com/hero.png');
     expect(translated.style.accentColor).toBe('#c15f3c');
-    // The region of the purchase notices is an option, not copy.
-    expect(translated.activity.noticeRegion).toBe('intl');
-    expect(calls[0].system).toContain('English');
+    // The purchase notices move to names and cities of English-speaking countries.
+    expect(translated.activity.noticeRegion).toBe('en');
+    expect(calls[0].system).toContain('inglés de Estados Unidos');
+    // Translations run on Opus; the writing assistants' ANTHROPIC_MODEL doesn't change it.
+    expect(calls[0].model).toBe('claude-opus-5-5');
+    expect(calls[0].output_config.effort).toBe('medium');
     expect(await admin.query(api.landings.getForStore, { storeId })).toBeNull();
     // The translated landing saves through the usual draft path.
     await admin.mutation(api.landings.saveDraft, { storeId, subdomain: 'tienda', template: 'classic', draft: translated });
@@ -74,6 +78,47 @@ describe('translating a landing', () => {
     await expect(admin.action(api.translations.landing, { storeId, language: 'pt', content: form })).rejects.toThrow(/ANTHROPIC_API_KEY/);
     const stranger = await signedIn(t, 'stranger@example.com');
     await expect(stranger.action(api.translations.landing, { storeId, language: 'en', content: form })).rejects.toThrow();
+  });
+
+  it('translates to Lithuanian and moves the Stripe form to Lithuanian too', async () => {
+    const { admin, storeId } = await fixture();
+    vi.stubEnv('ANTHROPIC_MODEL', 'claude-sonnet-5-5');
+    const calls = mockClaude({ translate: text => `LT ${text}` });
+    const form = normalizeContent({ ...EMPTY_CONTENT, ...content, checkout: { ...checkoutConfig({ content: {}, checkout: undefined }), paymentLocale: 'es' } });
+    const { content: translated } = await admin.action(api.translations.landing, { storeId, language: 'lt', content: form });
+    expect(translated.hero.title).toBe('LT Aprendé a invertir');
+    expect(translated.checkout.paymentLocale).toBe('lt');
+    expect(translated.activity.noticeRegion).toBe('lt');
+    expect(calls[0].system).toContain('lituano');
+    expect(calls[0].system).toContain('nominativo');
+    expect(calls.every(call => call.model === 'claude-opus-5-5')).toBe(true);
+    vi.stubEnv('ANTHROPIC_TRANSLATION_MODEL', 'claude-fable-5-2');
+    const again = mockClaude();
+    await admin.action(api.translations.landing, { storeId, language: 'en', content: form });
+    expect(again[0].model).toBe('claude-fable-5-2');
+  });
+});
+
+describe('purchase notices follow the translation language', () => {
+  it('has names and cities for every language the translator offers', () => {
+    expect(Object.keys(LANGUAGE_VARIANTS).sort()).toEqual(Object.keys(LANGUAGES).sort());
+    expect(Object.keys(NOTICE_REGION_BY_LANGUAGE).sort()).toEqual(Object.keys(LANGUAGES).sort());
+    for (const region of Object.values(NOTICE_REGION_BY_LANGUAGE)) {
+      expect(NOTICE_REGIONS[region].names.length).toBeGreaterThan(1);
+      expect(NOTICE_REGIONS[region].places.length).toBeGreaterThan(1);
+    }
+    expect(NOTICE_REGION_BY_LANGUAGE).toEqual({ en: 'en', es: 'es', pt: 'br', lt: 'lt' });
+  });
+
+  it('switches the region when translating, whatever the seller had picked', async () => {
+    const { admin, storeId } = await fixture();
+    mockClaude();
+    const form = normalizeContent({ ...EMPTY_CONTENT, ...content, checkout: checkoutConfig({ content: {}, checkout: undefined }) });
+    form.activity.noticeRegion = 'br';
+    for (const [language, region] of [['es', 'es'], ['pt', 'br'], ['en', 'en']]) {
+      const { content: translated } = await admin.action(api.translations.landing, { storeId, language, content: form });
+      expect(translated.activity.noticeRegion, language).toBe(region);
+    }
   });
 });
 

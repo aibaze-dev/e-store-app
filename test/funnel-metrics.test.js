@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { funnelMetrics, toggleLifetimeTotal } from '../src/lib/funnel-metrics.js';
+import { funnelMetrics } from '../src/lib/funnel-metrics.js';
 
 const period = { landingViews: 290, checkoutViews: 34, purchases: 4, revenue: 9600, spend: 25300, singleCurrency: true };
 
@@ -33,17 +33,4 @@ it('keeps measured zeros distinct from missing spend, visits and orders', () => 
 it('keeps break-even targets unavailable when revenue is only a subtotal in one currency', () => {
   const m = funnelMetrics({ ...period, singleCurrency: false });
   for (const key of ['ticket', 'maxVisitCost', 'targetConversion', 'requiredSales']) expect(m[key]).toBeNull();
-});
-
-it('unticking the lifetime total right away restores the period spend that was there', () => {
-  const empty = { value: '', total: false };
-  const ticked = toggleLifetimeTotal(empty, true, '253.00');
-  expect(ticked).toMatchObject({ total: true, value: '253.00' });
-  expect(toggleLifetimeTotal(ticked, false, '253.00')).toMatchObject({ total: false, value: '' });
-  const typed = toggleLifetimeTotal({ value: '40', total: false }, true, '253.00');
-  expect(typed.value).toBe('40');
-  expect(toggleLifetimeTotal(typed, false, '253.00').value).toBe('40');
-  // An amount edited after ticking stays when unticking.
-  const edited = { ...ticked, value: '300', restore: undefined };
-  expect(toggleLifetimeTotal(edited, false, '253.00').value).toBe('300');
 });

@@ -194,6 +194,7 @@ describe('thank-you texts in the store’s language', () => {
   it('uses the store language as default and keeps what the admin edited', () => {
     expect(postLabels({}, 'es')).toMatchObject({ celebrationTitle: '¡Felicidades!', paidEyebrow: 'Compra confirmada', supportLink: 'Contactar a soporte' });
     expect(postLabels({ language: 'pt' }).paidTitle).toBe('Obrigado pela sua compra!');
+    expect(postLabels({ language: 'lt' })).toMatchObject({ paidTitle: 'Ačiū, kad pirkote!', celebrationText: 'Ką tik įsigijote: {producto}' });
     expect(postLabels({ language: 'es', postLabels: { paidTitle: 'Listo, ya es tuyo' } })).toMatchObject({ paidTitle: 'Listo, ya es tuyo', celebrationTitle: '¡Felicidades!' });
     // An emptied required text falls back to the store language, not to English.
     expect(postLabels({ language: 'es', postLabels: { open: '  ' } }).open).toBe('Abrir');
