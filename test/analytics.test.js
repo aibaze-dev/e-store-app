@@ -76,10 +76,10 @@ describe('rolling 12-hour activity', () => {
     await t.run(async ctx => {
       const landing = await ctx.db.query('landings').withIndex('by_store', q => q.eq('storeId', storeId)).first();
       for (let i = 0; i < 252; i++) {
-        await ctx.db.insert('pageViews', { storeId: i === 251 ? other : storeId, day: '2026-01-01', page: i < 42 ? 'checkout' : 'landing', eventId: String(i) });
+        await ctx.db.insert('pageViews', { storeId: i === 251 ? other : storeId, deviceType: 'desktop', day: '2026-01-01', page: i < 42 ? 'checkout' : 'landing', eventId: String(i) });
       }
       const payment = async (paidAt, owner = storeId, status = 'paid', currency = 'USD') => {
-        const orderId = await ctx.db.insert('orders', { storeId: owner, landingId: landing._id, attemptId: crypto.randomUUID(), currency: 'USD', status, total: 1900, items: [] });
+        const orderId = await ctx.db.insert('orders', { storeId: owner, landingId: landing._id, attemptId: crypto.randomUUID(), deviceType: 'tablet', currency: 'USD', status, total: 1900, items: [] });
         await ctx.db.insert('transactions', { orderId, paidAt, status: 'paid', amount: 1900, currency, deliveries: [] });
       };
       for (const at of [start - 1, start, start + hour, end - 1, end]) await payment(at);
@@ -93,6 +93,7 @@ describe('rolling 12-hour activity', () => {
     expect(result.hours.map(h => h.visits)).toEqual([...Array(11).fill(0), 251]);
     expect(result.hours.map(h => h.purchases)).toEqual([1, 2, ...Array(9).fill(0), 1]);
     expect(result.total).toMatchObject({ landingViews: 209, checkoutViews: 42, purchases: 4, checkoutPurchases: 4, revenue: { USD: 5700, ARS: 1900 } });
+    expect(result.devices).toMatchObject({ desktop: { views: 251, purchases: 0 }, tablet: { views: 0, purchases: 4 } });
     expect(result.hours[1].revenue).toEqual({ USD: 1900, ARS: 1900 });
     const day = dateKey(end - 60_000, business.timeZone);
     const today = await admin.action(api.analytics.rollingActivity, { storeId, day });
@@ -119,6 +120,14 @@ describe('minimal visit history', () => {
     expect(history[0]._creationTime).toBeGreaterThan(0);
     expect(history.every(row => row.ip === '192.0.2.1')).toBe(true);
     expect(Object.keys(history[0]).sort()).toEqual(['_creationTime', '_id', 'day', 'eventId', 'ip', 'ipHash', 'origin', 'page', 'storeId'].sort());
+  });
+
+  it('keeps the device of the first view when an event is retried', async () => {
+    const { t } = await campaign();
+    const args = { subdomain: 'analytics', page: 'landing', eventId: crypto.randomUUID() };
+    await t.mutation(api.analytics.recordView, { ...args, deviceType: 'tablet' });
+    await t.mutation(api.analytics.recordView, { ...args, deviceType: 'desktop' });
+    expect((await rows(t)).map(view => view.deviceType)).toEqual(['tablet']);
   });
 
   it('deduplicates browser reloads and a lost ACK end-to-end with confirmed server responses', async () => {
@@ -179,6 +188,45 @@ describe('minimal visit history', () => {
 });
 
 describe('private reports', () => {
+  it('saves an admin-confirmed lifetime total per store and rejects stale edits', async () => {
+    const { t, admin, storeId, store } = await campaign();
+    const otherId = await admin.mutation(api.stores.create, store);
+    const args = { id: storeId, amount: 25300, currency: 'USD', expectedUpdatedAt: null };
+    const save = api.stores.saveLifetimeAdSpend;
+    await expect(t.mutation(save, args)).rejects.toThrow();
+    const stranger = await signedIn(t, 'no-spend-access@example.com');
+    await expect(stranger.mutation(save, args)).rejects.toThrow();
+    for (const amount of [-1, 1.5, Number.MAX_SAFE_INTEGER + 1]) {
+      await expect(admin.mutation(save, { ...args, amount })).rejects.toThrow();
+    }
+    await expect(admin.mutation(save, { ...args, currency: 'QQQ' })).rejects.toThrow();
+    await admin.mutation(save, args);
+    const stores = await admin.query(api.stores.list, {});
+    const saved = stores.find(item => item._id === storeId).lifetimeAdSpend;
+    expect(saved).toMatchObject({ amount: 25300, currency: 'USD', updatedAt: expect.any(Number) });
+    expect(stores.find(item => item._id === otherId).lifetimeAdSpend).toBeUndefined();
+    await expect(admin.mutation(save, { ...args, amount: 100 })).rejects.toThrow(/cambió/);
+    await admin.mutation(save, { ...args, amount: 0, expectedUpdatedAt: saved.updatedAt });
+    const updated = (await admin.query(api.stores.get, { id: storeId })).lifetimeAdSpend;
+    expect(updated.amount).toBe(0);
+    expect(updated.updatedAt).toBeGreaterThan(saved.updatedAt);
+    const landing = await t.query(api.storefront.getLanding, { subdomain: 'analytics' });
+    expect(JSON.stringify(landing)).not.toContain('lifetimeAdSpend');
+  });
+
+  it('uses the full measured history for lifetime metrics, including stores older than a year', async () => {
+    const { t, admin, storeId } = await campaign();
+    const start = (await admin.query(api.stores.get, { id: storeId }))._creationTime;
+    const firstDay = dateKey(start, business.timeZone);
+    await t.run(ctx => ctx.db.insert('pageViews', { storeId, page: 'landing', day: firstDay, ipHash: 'visit', eventId: 'first' }));
+    vi.spyOn(Date, 'now').mockReturnValue(start + 400 * 86_400_000);
+    const report = await admin.action(api.analytics.report, { storeId });
+    expect(report.days).toHaveLength(401);
+    expect(report.days[0].day).toBe(firstDay);
+    expect(report.total.landingViews).toBe(1);
+    await expect(admin.action(api.analytics.report, { storeId, to: firstDay })).rejects.toThrow(/rango/);
+  });
+
   it('checks access, validates dates and includes all pages of the selected store/range', async () => {
     const { t, admin, storeId, store } = await campaign();
     const stranger = await signedIn(t, 'no-access@example.com');
@@ -189,7 +237,7 @@ describe('private reports', () => {
     await expect(admin.action(api.analytics.report, { ...args, from: '2026-02-30' })).rejects.toThrow();
     const otherStoreId = await admin.mutation(api.stores.create, store);
     await t.run(async ctx => {
-      for (let i = 0; i < 1005; i++) await ctx.db.insert('pageViews', { storeId, page: i % 2 ? 'checkout' : 'landing', day: i < 1000 ? '2026-01-01' : '2026-01-03', ipHash: `ip-${i % 3}`, eventId: `seed-${i}` });
+      for (let i = 0; i < 1005; i++) await ctx.db.insert('pageViews', { storeId, page: i % 2 ? 'checkout' : 'landing', day: i < 1000 ? '2026-01-01' : '2026-01-03', deviceType: i < 1000 ? 'mobile' : undefined, ipHash: `ip-${i % 3}`, eventId: `seed-${i}` });
       await ctx.db.insert('pageViews', { storeId, page: 'landing', day: '2025-12-31', ipHash: 'excluded', eventId: 'before-range' });
       await ctx.db.insert('pageViews', { storeId: otherStoreId, page: 'landing', day: '2026-01-01', ipHash: 'other-store', eventId: 'other-store' });
     });
@@ -197,6 +245,8 @@ describe('private reports', () => {
     await new Promise(resolve => setTimeout(resolve, 5));
     const report = await admin.action(api.analytics.report, args);
     expect(report.total).toMatchObject({ views: 1005, uniques: 3, landingViews: 503, checkoutViews: 502, landingUniques: 3, checkoutUniques: 3 });
+    expect(report.devices.mobile.views).toBe(1000);
+    expect(report.devices.unknown.views).toBe(5);
     expect(report.days.map(day => day.views)).toEqual([1000, 0, 5]);
     expect(report.recent).toHaveLength(20);
     expect(report.timeZone).toBe(business.timeZone);
@@ -220,7 +270,7 @@ describe('paid purchases in visit reports', () => {
       };
       const parentOrderId = await insert('paid');
       for (let i = 0; i < 104; i++) await insert('paid');
-      await insert('paid', paidAt, storeId, { parentOrderId });
+      await insert('paid', paidAt, storeId, { parentOrderId, deviceType: 'tablet' });
       for (const status of ['pending', 'failed', 'expired', 'refunded', 'needs_review']) await insert(status);
       await insert('paid', Date.parse('2025-12-31T12:00:00Z'));
       await insert('paid', Date.parse('2026-01-04T12:00:00Z'));
@@ -232,6 +282,8 @@ describe('paid purchases in visit reports', () => {
     await new Promise(resolve => setTimeout(resolve, 5));
     const report = await admin.action(api.analytics.report, { storeId, from: '2026-01-01', to: '2026-01-03' });
     expect(report.total).toMatchObject({ views: 0, purchases: 106, checkoutPurchases: 105, revenue: { USD: 106 * 1900 } });
+    expect(report.devices.tablet.purchases).toBe(1);
+    expect(report.devices.unknown.purchases).toBe(105);
     expect(report.days.map(day => day.purchases)).toEqual([0, 106, 0]);
     expect((await import('../convex/analytics')).readPurchases.isInternal).toBe(true);
   });
@@ -297,7 +349,7 @@ describe('global analytics', () => {
     await t.run(async ctx => {
       const landing = await ctx.db.query('landings').withIndex('by_store', q => q.eq('storeId', storeId)).first();
       for (let i = 0; i < 252; i++) {
-        await ctx.db.insert('pageViews', { storeId: i < 250 ? storeId : secondStore, page: i < 250 ? 'landing' : 'checkout', day: today, eventId: String(i) });
+        await ctx.db.insert('pageViews', { storeId: i < 250 ? storeId : secondStore, page: i < 250 ? 'landing' : 'checkout', deviceType: i < 250 ? 'mobile' : 'desktop', day: today, eventId: String(i) });
       }
       const pay = async (owner, at, amount, currency, extra = {}, status = 'paid') => {
         const orderId = await ctx.db.insert('orders', { landingId: landing._id, attemptId: crypto.randomUUID(), storeId: owner, status, total: amount, currency, items: [], ...extra });
@@ -305,8 +357,8 @@ describe('global analytics', () => {
         return orderId;
       };
       const parentOrderId = await pay(storeId, cutoff - 1, 1050, 'USD');
-      await pay(storeId, cutoff, 50, 'USD', { parentOrderId });
-      await pay(secondStore, cutoff, 2000, 'CLP');
+      await pay(storeId, cutoff, 50, 'USD', { parentOrderId, deviceType: 'mobile' });
+      await pay(secondStore, cutoff, 2000, 'CLP', { deviceType: 'tablet' });
       await pay(secondStore, cutoff, 200, 'USD');
       await pay(secondStore, cutoff, 500, 'CLP', {}, 'refunded');
       await pay(storeId, cutoff, 100, 'USD', {}, 'pending');
@@ -315,6 +367,10 @@ describe('global analytics', () => {
     // Include the sub-millisecond creation times of the test fixture.
     vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 1000);
     const report = await admin.action(api.analytics.globalReport, range);
+    expect(report.devices).toEqual({
+      mobile: { views: 250, purchases: 1 }, desktop: { views: 2, purchases: 0 },
+      tablet: { views: 0, purchases: 1 }, unknown: { views: 0, purchases: 2 },
+    });
     expect(report.total).toEqual({ views: 252, landingViews: 250, checkoutViews: 2, purchases: 4, checkoutPurchases: 3, revenue: { USD: 1300, CLP: 2000 } });
     expect(report.days).toEqual([
       expect.objectContaining({ day: yesterday, views: 0, purchases: 1, revenue: { USD: 1050 } }),

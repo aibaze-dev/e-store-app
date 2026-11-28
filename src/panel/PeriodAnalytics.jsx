@@ -2,6 +2,8 @@ import { Banknote, ListFilter, ShoppingBag, TrendingUp } from 'lucide-react';
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { formatMoney } from '@/lib/format.js';
 import business from '@/config/businessData.json';
+import DeviceBreakdown from './DeviceBreakdown.jsx';
+import ConversionSummary from './ConversionSummary.jsx';
 
 const number = new Intl.NumberFormat(business.locale);
 const percent = new Intl.NumberFormat('es-AR', { style: 'percent', maximumFractionDigits: 1 });
@@ -56,7 +58,7 @@ function Funnel({ total }) {
   </section>;
 }
 
-export default function PeriodAnalytics({ data, currency }) {
+export default function PeriodAnalytics({ data, currency, investment }) {
   const { total } = data;
   const hourly = Boolean(data.hours);
   const unit = hourly ? 'Por hora' : 'Por día';
@@ -67,6 +69,7 @@ export default function PeriodAnalytics({ data, currency }) {
   const currencies = Object.keys(total.revenue).sort();
   if (!currencies.length && currency) currencies.push(currency);
   return <>
+    <ConversionSummary investment={investment} total={total} sources={data.sources} currencies={currencies.length ? currencies : [business.currency]} />
     <div className="grid gap-4 lg:grid-cols-2">
       <Trend title="Ventas pagas" icon={ShoppingBag} value={total.purchases} series={[sales]} points={points} unit={unit} />
       {currencies.map(code => <Trend key={code} title={'Total facturado · ' + code} icon={Banknote} value={total.revenue[code] ?? 0}
@@ -74,6 +77,7 @@ export default function PeriodAnalytics({ data, currency }) {
         points={points.map(row => ({ ...row, amount: row.revenue[code] ?? 0 }))} unit={unit} />)}
     </div>
     <Funnel total={total} />
+    {data.devices && <DeviceBreakdown devices={data.devices} total={total} />}
     <Trend title={'Visitas y compras ' + unit.toLowerCase()} icon={TrendingUp} totals={total} points={points} series={[visits, { ...sales, dash: '6 3' }]} />
   </>;
 }

@@ -31,6 +31,7 @@ import { useStorePresence } from './useStorePresence.js';
 import { useViewTracking } from './useViewTracking.js';
 import { useQuizContact } from './useQuizContact.js';
 import { attributionArgs } from './attribution.js';
+import { detectDeviceType } from './deviceType.js';
 
 // Everything after the landing: checkout, downsell offer and thank-you page. Storefront.jsx
 // loads this file on demand, so a landing visit does not download the payment screens.
@@ -234,7 +235,7 @@ export function DownsellOffer({ view, via }) {
     if (fresh) setPayment(null);
     const attempt = attemptFor(final ? 'final' : 'downsell', fresh);
     try {
-      const result = await start({ subdomain: view.subdomain, upsellProductIds: [], ...attemptArgs(attempt), via, downsell: true, finalDownsell: final, elements: true, origin, ...attributionArgs(view.subdomain), ...(origin==='quiz'?{quizToken:readQuizToken(view.subdomain)}:{}) });
+      const result = await start({ subdomain: view.subdomain, upsellProductIds: [], ...attemptArgs(attempt), via, downsell: true, finalDownsell: final, elements: true, origin, deviceType: detectDeviceType(), ...attributionArgs(view.subdomain), ...(origin==='quiz'?{quizToken:readQuizToken(view.subdomain)}:{}) });
       trackPixel(store.metaPixelIds, 'InitiateCheckout', { value: majorAmount(final ? downsell.finalPrice : downsell.price, store.currency), currency: store.currency });
       setPayment(result);
     } catch (failure) { attempt.failed = true; setError(postLabels(view.content, view.store?.language).startError); }

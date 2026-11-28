@@ -10,6 +10,7 @@ import PostPurchaseOfferCard from '@/templates/PostPurchaseOfferCard.jsx';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { SessionPayment, stripeKey } from './CheckoutPayment.jsx';
 import { sessionEnded } from '../../shared/checkout-session.js';
+import { detectDeviceType } from './deviceType.js';
 import { claimExitIntent, leftDocument } from './exitIntent.js';
 import { afterDecline, claimReopen, funnelStore, nextStage, postOfferDeadline } from './postPurchaseFunnel.js';
 
@@ -86,7 +87,7 @@ export default function PostPurchaseModal({ offer, currency, sessionId, via, acc
     if (!attempt) { attempt = { id: crypto.randomUUID(), failed: false }; attempts.current.set(stage, attempt); }
     try {
       const result = await start({
-        parentSessionId: sessionId, attemptId: attempt.id, via, elements: true,
+        parentSessionId: sessionId, attemptId: attempt.id, deviceType: detectDeviceType(), via, elements: true,
         ...(stage !== 'offer' ? { downsell: true } : {}), ...(stage === 'final' ? { finalDownsell: true } : {}),
         ...(attempt.failed ? { retry: true } : {}),
       });

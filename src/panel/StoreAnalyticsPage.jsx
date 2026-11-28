@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useAction, useConvexAuth } from 'convex/react';
+import { useAction, useConvexAuth, useMutation } from 'convex/react';
 import { BarChart3, CalendarDays, RefreshCw } from 'lucide-react';
 import GlobalAnalyticsResults from './GlobalAnalyticsResults.jsx';
 import LiveAnalytics from './LiveAnalytics.jsx';
@@ -22,7 +22,7 @@ function presetRange(days) {
   return { from: shiftDate(to, 1 - days), to };
 }
 
-export function AnalyticsResults({ data, currency }) {
+export function AnalyticsResults({ data, currency, investment }) {
   const { total } = data;
   const count = (uniques, views) => views > 0 && uniques === 0 ? '—' : number(uniques);
   const cards = [
@@ -31,7 +31,7 @@ export function AnalyticsResults({ data, currency }) {
     { label: 'Llegaron al checkout', value: count(total.checkoutUniques, total.checkoutViews), note: 'Personas que abrieron el checkout' },
   ];
   return <div className="space-y-6">
-    <PeriodAnalytics data={data} currency={currency} />
+    <PeriodAnalytics data={data} currency={currency} investment={investment} />
     <CampaignAnalytics sources={data.sources} currency={currency} />
     <div className="space-y-3">
       <h2 className="text-lg font-semibold">Audiencia del período</h2>
@@ -70,7 +70,9 @@ const periods = [
   ['12h', 'Últimas 12 horas'], ['1', 'Hoy'], ['7', '7 días'], ['30', '30 días'], ['custom', 'Personalizado'],
 ];
 
-function PeriodReport({ store, globalView, preset, from, to }) {
+function PeriodReport({ store, globalView, preset, from, to, showLifetime }) {
+  const saveSpend = useMutation(api.stores.saveLifetimeAdSpend);
+  const lifetime = preset === 'all';
   const globalReport = useAction(api.analytics.globalReport);
   const storeId = store?._id;
   const daily = useAction(api.analytics.report);
@@ -85,7 +87,7 @@ function PeriodReport({ store, globalView, preset, from, to }) {
       if (pending || document.hidden) return;
       pending = true;
       try {
-        const range = preset === 'custom' ? { from, to } : hourly ? null : presetRange(Number(preset));
+        const range = preset === 'custom' ? { from, to } : hourly || lifetime ? null : presetRange(Number(preset));
         const singleDay = range && range.from === range.to;
         let data;
         if (globalView) data = await globalReport(range);
@@ -106,17 +108,23 @@ function PeriodReport({ store, globalView, preset, from, to }) {
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', load);
     };
-  }, [globalView, globalReport, daily, rolling, storeId, hourly, preset, from, to, retry]);
+  }, [globalView, globalReport, daily, rolling, storeId, hourly, lifetime, preset, from, to, retry]);
   const { data, error } = result;
   return <>
     {hourly && <LiveAnalytics storeId={storeId} />}
     {error ? <div className="space-y-3"><ErrorAlert>{error}</ErrorAlert><Button variant="outline" onClick={() => setRetry(value => value + 1)}>Volver a intentar</Button></div>
       : data ? <>
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="text-lg font-semibold tracking-tight">{hourly ? 'Últimas 12 horas' : data.day ?? (data.days[0].day + ' — ' + data.days.at(-1).day)}</h2>
+          <h2 className="text-lg font-semibold tracking-tight">{lifetime ? 'Todo el historial de la tienda' : hourly ? 'Últimas 12 horas' : data.day ?? (data.days[0].day + ' — ' + data.days.at(-1).day)}</h2>
           <p className="text-xs text-muted-foreground">Actualizado {formatDate(data.asOf)} · {business.timeZone}</p>
         </div>
-        {globalView ? <GlobalAnalyticsResults data={data} /> : <AnalyticsResults data={data} currency={store.currency} />}
+        {globalView ? <GlobalAnalyticsResults data={data} /> : <AnalyticsResults data={data} currency={store.currency} investment={{
+          saved: store.lifetimeAdSpend, lifetime, currency: store.currency,
+          async save(amount, currency, expectedUpdatedAt) {
+            await saveSpend({ id: storeId, amount, currency, expectedUpdatedAt });
+            showLifetime();
+          },
+        }} />}
       </> : <PageSkeleton label="Calculando las métricas del período" />}
   </>;
 }
@@ -124,14 +132,14 @@ function PeriodReport({ store, globalView, preset, from, to }) {
 export default function StoreAnalyticsPage({ globalView = false }) {
   const { store } = useStoreWorkspace();
   const { isAuthenticated } = useConvexAuth();
-  const [preset, setPreset] = useState(globalView ? '7' : '12h');
+  const [preset, setPreset] = useState(globalView ? '7' : store?.lifetimeAdSpend ? 'all' : '12h');
   const [custom, setCustom] = useState(() => presetRange(7));
   const [refresh, setRefresh] = useState(0);
   const historical = preset === 'custom';
   const valid = !historical || validRange(custom.from, custom.to);
   const from = historical ? custom.from : undefined;
   const to = historical ? custom.to : undefined;
-  const availablePeriods = globalView ? periods.filter(([key]) => key !== '12h') : periods;
+  const availablePeriods = globalView ? periods.filter(([key]) => key !== '12h') : [...periods, ['all', 'Todo el historial']];
   if (!globalView && !store) return <EmptyState title="Seleccioná una tienda para ver sus analíticas" />;
   return <div className="space-y-5">
     <header className="space-y-2"><p className="flex items-center gap-2 text-xs font-semibold tracking-wider text-primary uppercase"><BarChart3 className="size-4" aria-hidden="true" />{globalView ? 'Recursos globales' : store.name}</p>
@@ -152,6 +160,6 @@ export default function StoreAnalyticsPage({ globalView = false }) {
       </div>}
       {!valid && <p role="alert" className="text-sm text-destructive">Elegí fechas válidas, en orden, con un máximo de 366 días.</p>}
     </section>
-    {valid && (isAuthenticated ? <PeriodReport key={[store?._id, preset, from, to, refresh].join('/')} store={store} globalView={globalView} preset={preset} from={from} to={to} /> : <PageSkeleton label="Conectando con las analíticas" />)}
+    {valid && (isAuthenticated ? <PeriodReport key={[store?._id, preset, from, to, refresh].join('/')} store={store} globalView={globalView} preset={preset} from={from} to={to} showLifetime={() => setPreset('all')} /> : <PageSkeleton label="Conectando con las analíticas" />)}
   </div>;
 }

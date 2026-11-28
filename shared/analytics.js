@@ -43,9 +43,15 @@ export function createReport(from, to) {
   } };
 }
 
+export function createDeviceCounts() {
+  const counts = () => ({ views: 0, purchases: 0 });
+  return { mobile: counts(), desktop: counts(), tablet: counts(), unknown: counts() };
+}
+
 export function createIntervalReport(keys, viewKey, paymentKey) {
   const bucket = () => ({ views: 0, landingViews: 0, checkoutViews: 0, unknownIpViews: 0, purchases: 0, checkoutPurchases: 0, revenue: {}, ips: new Set(), landingIps: new Set(), checkoutIps: new Set() });
   const total = bucket();
+  const devices = createDeviceCounts();
   const buckets = new Map(keys.map(key => [key, bucket()]));
   const recent = [];
   // Visits and purchases of the whole range by ad link; '' gathers those without campaign.
@@ -70,6 +76,7 @@ export function createIntervalReport(keys, viewKey, paymentKey) {
       for (const row of rows) {
         const interval = buckets.get(viewKey(row));
         if (!interval) continue;
+        devices[row.deviceType ?? 'unknown'].views++;
         addTo(total, row); addTo(interval, row);
         sourceOf(row)[`${row.page}Views`]++;
         recent.push({ id: row._id, at: row._creationTime, page: row.page, ipCode: row.ipHash?.slice(0, 12) ?? null });
@@ -81,6 +88,7 @@ export function createIntervalReport(keys, viewKey, paymentKey) {
       for (const row of rows) {
         const interval = buckets.get(paymentKey(row));
         if (!interval) continue;
+        devices[row.deviceType ?? 'unknown'].purchases++;
         for (const target of [interval, total]) {
           target.purchases++;
           if (!row.postPurchase) target.checkoutPurchases++;
@@ -93,7 +101,7 @@ export function createIntervalReport(keys, viewKey, paymentKey) {
       }
     },
     finish() {
-      return { total: serialize(total), buckets: [...buckets].map(([key, value]) => ({ key, ...serialize(value) })), recent, sources: [...sources.values()] };
+      return { devices, total: serialize(total), buckets: [...buckets].map(([key, value]) => ({ key, ...serialize(value) })), recent, sources: [...sources.values()] };
     },
   };
 }

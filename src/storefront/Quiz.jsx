@@ -11,6 +11,7 @@ import QuizResult from './QuizResult.jsx';
 import './quiz.css';
 import { quizTokenKey, readQuizToken } from './quiz-session.js';
 import { attributionArgs } from './attribution.js';
+import { detectDeviceType } from './deviceType.js';
 import { trackPageView } from '@/lib/pixel.js';
 
 export { QuizBlocks } from './QuizResult.jsx';
@@ -117,7 +118,7 @@ export default function Quiz({ subdomain, view }) {
     const token = config && readQuizToken(subdomain);
     if (!token) return;
     crypto.subtle.digest('SHA-256', new TextEncoder().encode(`quiz-visit:${token}`))
-      .then(bytes => recordView({ subdomain, page: 'landing', origin: 'quiz', ...attributionArgs(subdomain), eventId: Array.from(new Uint8Array(bytes), n => n.toString(16).padStart(2, '0')).join('').slice(0, 32) })).catch(() => {});
+      .then(bytes => recordView({ subdomain, page: 'landing', origin: 'quiz', deviceType: detectDeviceType(), ...attributionArgs(subdomain), eventId: Array.from(new Uint8Array(bytes), n => n.toString(16).padStart(2, '0')).join('').slice(0, 32) })).catch(() => {});
   }, [subdomain, Boolean(config), retry, recordView]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!data) return;

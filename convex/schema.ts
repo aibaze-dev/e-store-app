@@ -6,6 +6,8 @@ import { STORE_LANGUAGE_CODES } from '../shared/languages.js';
 import { defineSchema, defineTable } from 'convex/server';
 import { v } from 'convex/values';
 
+export const deviceType = v.optional(v.union(v.literal('desktop'), v.literal('tablet'), v.literal('mobile')));
+
 export const presencePage = v.union(v.literal('landing'), v.literal('checkout'), v.literal('offer'), v.literal('thanks'));
 
 // Campaign parameters of the ad link (UTM and Meta IDs). Always stored through cleanAttribution.
@@ -140,6 +142,7 @@ export default defineSchema({
   // `ip` is the visitor's address as Convex saw it, kept to look up city/region later.
   // `ipHash` stays the store-scoped identity used for unique counts and rate limits.
   pageViews: defineTable({
+    deviceType,
     storeId: v.id('stores'),
     page: v.union(v.literal('landing'), v.literal('checkout')),
     origin: v.optional(v.union(v.literal('classic'),v.literal('quiz'),v.literal('direct'))),
@@ -174,6 +177,7 @@ export default defineSchema({
 
   // A store is one campaign selling one main resource; the commercial offer lives here.
   stores: defineTable({
+    lifetimeAdSpend: v.optional(v.object({ amount: v.number(), currency: v.string(), updatedAt: v.number() })),
     language: v.optional(storeLanguage),
     name: v.string(),
     status: v.union(v.literal('draft'), v.literal('active')),
@@ -202,6 +206,7 @@ export default defineSchema({
 
   // Items are a copy of what was sold; never rebuild a purchase from the current store.
   orders: defineTable({
+    deviceType,
     storeLanguage: v.optional(storeLanguage),
     storeId: v.id('stores'),
     landingId: v.id('landings'),

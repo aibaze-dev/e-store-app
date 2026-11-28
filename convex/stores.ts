@@ -109,6 +109,7 @@ export const list = query({
         name: store.name,
         status: store.status,
         currency: store.currency,
+        lifetimeAdSpend: store.lifetimeAdSpend,
         price: store.offer.price,
         mainProductName: storeProductName(main, store.language) ?? '',
         subdomain: landing?.subdomain ?? '',
@@ -135,6 +136,21 @@ export const create = mutation({
     const id = await ctx.db.insert('stores', await clean(ctx, args));
     if (subdomain?.trim()) await setAddress(ctx, id, subdomain);
     return id;
+  },
+});
+
+export const saveLifetimeAdSpend = mutation({
+  args: { id: v.id('stores'), amount: v.number(), currency: v.string(), expectedUpdatedAt: v.union(v.null(), v.number()) },
+  handler: async (ctx, { id, amount, currency, expectedUpdatedAt }) => {
+    await requireAdmin(ctx);
+    const store = await ctx.db.get(id);
+    if (!store) fail('La tienda ya no existe.');
+    if (!Number.isSafeInteger(amount) || amount < 0) fail('Ingresá un gasto válido.');
+    if ((store.lifetimeAdSpend?.updatedAt ?? null) !== expectedUpdatedAt) {
+      fail('El total guardado cambió mientras lo editabas. Cancelá la edición y abrí el cálculo de nuevo para ver el último importe.');
+    }
+    const updatedAt = Math.max(Date.now(), (expectedUpdatedAt ?? 0) + 1);
+    await ctx.db.patch(id, { lifetimeAdSpend: { amount, currency: cleanCurrency(currency), updatedAt } });
   },
 });
 

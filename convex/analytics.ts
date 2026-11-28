@@ -4,14 +4,14 @@ import { makeFunctionReference, paginationOptsValidator } from 'convex/server';
 import { action, internalQuery, mutation, query } from './lib/functions';
 import { requireAdmin } from './lib/permissions';
 import { hashIp, normalizeIp, requestIp } from './lib/analytics_ip';
-import { createIntervalReport, createReport, dateKey, shiftDate, startOfDate, validRange, PRESENCE_WINDOW_MS } from '../shared/analytics';
+import { createDeviceCounts, createIntervalReport, createReport, dateKey, shiftDate, startOfDate, validRange, PRESENCE_WINDOW_MS } from '../shared/analytics';
 import business from '../src/config/businessData.json';
 import { cleanAttribution } from '../shared/attribution.js';
-import { attribution as attributionArg } from './schema';
+import { attribution as attributionArg, deviceType } from './schema';
 
 export const recordView = mutation({
-  args: { subdomain: v.string(), page: v.union(v.literal('landing'), v.literal('checkout')), eventId: v.string(), origin:v.optional(v.union(v.literal('classic'),v.literal('quiz'),v.literal('direct'))), attribution: v.optional(attributionArg) },
-  handler: async (ctx, { subdomain, page, eventId, origin, attribution }) => {
+  args: { subdomain: v.string(), page: v.union(v.literal('landing'), v.literal('checkout')), eventId: v.string(), deviceType, origin:v.optional(v.union(v.literal('classic'),v.literal('quiz'),v.literal('direct'))), attribution: v.optional(attributionArg) },
+  handler: async (ctx, { subdomain, page, eventId, deviceType, origin, attribution }) => {
     if (!/^[a-z0-9-]{1,63}$/.test(subdomain) || !/^[a-zA-Z0-9-]{16,64}$/.test(eventId)) return null;
     const store=(await checkoutRecord(ctx,subdomain))?.store;
     if(!store)return null;
@@ -29,7 +29,7 @@ export const recordView = mutation({
     if (recent.length >= 120) return null;
     const day = dateKey(now, business.timeZone);
     const campaign = cleanAttribution(attribution);
-    await ctx.db.insert('pageViews', { storeId: store._id, page, day, ipHash, ...(ip ? { ip } : {}), eventId, origin:origin ?? (page==='landing'?'classic':'direct'), ...(campaign ? { attribution: campaign } : {}) });
+    await ctx.db.insert('pageViews', { storeId: store._id, page, deviceType, day, ipHash, ...(ip ? { ip } : {}), eventId, origin:origin ?? (page==='landing'?'classic':'direct'), ...(campaign ? { attribution: campaign } : {}) });
     return { status: 'recorded' as const, day };
   },
 });
@@ -72,19 +72,27 @@ export const readPurchases = internalQuery({
       const transaction = await ctx.db.query('transactions').withIndex('by_order', q => q.eq('orderId', order._id)).first();
       if (transaction?.status !== 'paid' || transaction.paidAt === undefined || transaction.paidAt >= before) return null;
       const day = dateKey(transaction.paidAt, business.timeZone);
-      return day >= from && day <= to ? { day, amount: transaction.amount, currency: transaction.currency, postPurchase: Boolean(order.parentOrderId), attribution: order.attribution } : null;
+      return day >= from && day <= to ? { day, amount: transaction.amount, currency: transaction.currency, postPurchase: Boolean(order.parentOrderId), deviceType: order.deviceType, attribution: order.attribution } : null;
     }));
     return { ...result, page: dates.filter(row => row !== null) };
   },
 });
 
 export const report = action({
-  args: { storeId: v.id('stores'), from: v.string(), to: v.string() },
-  handler: async (ctx, args) => {
+  args: { storeId: v.id('stores'), from: v.optional(v.string()), to: v.optional(v.string()) },
+  handler: async (ctx, { storeId, from, to }) => {
     await requireAdmin(ctx);
-    if (!validRange(args.from, args.to)) throw new ConvexError('Elegí un rango válido de hasta 366 días.');
     const before = Date.now();
-    const report = createReport(args.from, args.to);
+    if (from === undefined && to === undefined) {
+      const store = await ctx.runQuery(makeFunctionReference<'query'>('stores:get'), { id: storeId });
+      if (!store) throw new ConvexError('La tienda ya no está disponible.');
+      from = dateKey(store._creationTime, business.timeZone);
+      to = dateKey(before, business.timeZone);
+    } else if (!from || !to || !validRange(from, to)) {
+      throw new ConvexError('Elegí un rango válido de hasta 366 días.');
+    }
+    const args = { storeId, from, to };
+    const report = createReport(from, to);
     let cursor: string | null = null;
     for (;;) {
       const result = await ctx.runQuery(makeFunctionReference<'query'>('analytics:readPage'), { ...args, before, paginationOpts: { cursor, numItems: 1000 } });
@@ -119,7 +127,7 @@ export const readActivityTimes = internalQuery({
         : views.withIndex('by_creation_time', q => q.gte('_creationTime', start).lt('_creationTime', end));
       const result = await inRange.paginate(paginationOpts);
       if (storeId) return result;
-      return { ...result, page: result.page.map(({ storeId, page, day }) => ({ storeId, page, day })) };
+      return { ...result, page: result.page.map(({ storeId, page, day, deviceType }) => ({ storeId, page, day, deviceType })) };
     }
     const result = await ctx.db.query('transactions')
       .withIndex('by_status_paid_at', q => q.eq('status', 'paid').gte('paidAt', start).lt('paidAt', end))
@@ -127,7 +135,7 @@ export const readActivityTimes = internalQuery({
     const times = await Promise.all(result.page.map(async row => {
       const order = await ctx.db.get(row.orderId);
       return order?.status === 'paid' && (!storeId || order.storeId === storeId)
-        ? { storeId: order.storeId, at: row.paidAt, amount: row.amount, currency: row.currency, postPurchase: Boolean(order.parentOrderId), attribution: order.attribution } : null;
+        ? { storeId: order.storeId, at: row.paidAt, amount: row.amount, currency: row.currency, postPurchase: Boolean(order.parentOrderId), deviceType: order.deviceType, attribution: order.attribution } : null;
     }));
     return { ...result, page: times.filter(row => row !== null) };
   },
@@ -160,9 +168,9 @@ export const rollingActivity = action({
         cursor = result.continueCursor;
       }
     }
-    const { total, buckets, sources } = report.finish();
+    const { total, buckets, sources, devices } = report.finish();
     const hours = buckets.map(({ key, ...counts }) => ({ ...counts, start: key, end: Math.min(end, key + hour), visits: counts.views }));
-    return { asOf, hours, total, sources, day: day ?? null };
+    return { asOf, hours, total, sources, devices, day: day ?? null };
   },
 });
 
@@ -180,6 +188,7 @@ export const globalReport = action({
       revenue: {} as Record<string, number>,
     });
     const total = counts();
+    const devices = createDeviceCounts();
     const days = new Map<string, ReturnType<typeof counts>>();
     const stores = new Map<string, ReturnType<typeof counts>>();
     for (let day = from; day <= to; day = shiftDate(day, 1)) days.set(day, counts());
@@ -192,6 +201,8 @@ export const globalReport = action({
         for (const row of result.page) {
           const day = days.get(series === 'visits' ? row.day : dateKey(row.at, business.timeZone));
           if (!day) continue;
+          const device = row.deviceType ?? 'unknown';
+          devices[device as keyof typeof devices][series === 'visits' ? 'views' : 'purchases']++;
           if (!stores.has(row.storeId)) stores.set(row.storeId, counts());
           for (const target of [total, day, stores.get(row.storeId)!]) {
             if (series === 'visits') {
@@ -210,7 +221,7 @@ export const globalReport = action({
       }
     }
     return {
-      asOf, total,
+      asOf, total, devices,
       days: Array.from(days, ([day, metrics]) => ({ day, ...metrics })),
       stores: Array.from(stores, ([storeId, metrics]) => ({ storeId, ...metrics })),
     };
