@@ -106,8 +106,13 @@ describe('support inbox in the panel', () => {
     expect(open[1].order).toMatchObject({ status: 'paid', total: 1000, buyerName: 'Ana', items: ['Libro'] });
     expect(open[0].order).toBeNull();
     expect(await admin.query(api.contact_requests.counts, { storeId })).toEqual({ open: 2, closed: 0, limit: 100 });
+    expect(await admin.query(api.contact_requests.openByStore, {})).toEqual({ stores: [{ storeId, name: 'Ateneo', open: 2 }], limit: 100 });
 
     await admin.mutation(api.contact_requests.setStatus, { id: open[1]._id, status: 'closed' });
+    expect((await admin.query(api.contact_requests.openByStore, {})).stores).toEqual([{ storeId, name: 'Ateneo', open: 1 }]);
+    await admin.mutation(api.contact_requests.setStatus, { id: open[0]._id, status: 'closed' });
+    expect((await admin.query(api.contact_requests.openByStore, {})).stores).toEqual([]);
+    await admin.mutation(api.contact_requests.setStatus, { id: open[0]._id, status: 'open' });
     expect((await admin.query(api.contact_requests.list, { storeId })).map(row => row.email)).toEqual(['new@example.com']);
     const closed = await admin.query(api.contact_requests.list, { storeId, status: 'closed' });
     expect(closed).toHaveLength(1);
@@ -120,6 +125,7 @@ describe('support inbox in the panel', () => {
     const stranger = await signedIn(t, 'stranger@example.com');
     await expect(stranger.query(api.contact_requests.list, { storeId })).rejects.toThrow(/acceso/);
     await expect(stranger.query(api.contact_requests.counts, { storeId })).rejects.toThrow(/acceso/);
+    await expect(stranger.query(api.contact_requests.openByStore, {})).rejects.toThrow(/acceso/);
     await expect(stranger.mutation(api.contact_requests.setStatus, { id: open[0]._id, status: 'closed' })).rejects.toThrow(/acceso/);
   });
 });

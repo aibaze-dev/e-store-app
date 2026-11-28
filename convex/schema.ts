@@ -29,20 +29,27 @@ const optionalFlags = (fields: Record<string, unknown>) => v.optional(v.object(O
 export const storeLanguage = v.union(...STORE_LANGUAGE_CODES.map(code => v.literal(code)));
 // Titles for the languages the catalog translates; the product name is the base title.
 export const artifactTitles = v.object({ es: v.optional(v.string()), pt: v.optional(v.string()) });
+// Purchase texts of a product per store language. They belong to the product, so every store
+// selling it in that language shows them. description replaces the text shown at purchase.
+const productText = v.object({ name: v.optional(v.string()), description: v.optional(v.string()) });
+// Same codes as STORE_LANGUAGE_CODES.
+export const productTexts = v.object({ es: v.optional(productText), en: v.optional(productText), pt: v.optional(productText), lt: v.optional(productText) });
+// The editor sends the product texts it shows; saveDraft writes them to the products and
+// never stores them in the landing.
+export const offerProductTexts = v.record(v.id('products'), productText);
 export const paymentLocale = v.union(...PAYMENT_LOCALES.map(code => v.literal(code)));
 // Support-reply texts were editable in one published version (commit 7f53990). A landing saved
 // then may still hold them; accepting them keeps that document valid. Saves drop them
 // (landings.ts only keeps POST_LABEL_FIELDS) and the reply email no longer reads them.
 const RETIRED_POST_LABELS = { supportReplySubject: 1, supportReplyQuote: 1, supportReplyTitle: 1, supportReplyNote: 1, supportReplyButton: 1 };
-export const landingContent = v.object({
+export const purchaseFields = {
   postLabels: optionalTexts({ ...POST_LABEL_FIELDS, ...RETIRED_POST_LABELS }), postOptions: optionalFlags(POST_OPTION_FIELDS),
-  landingExit: optionalTexts(LANDING_EXIT_FIELDS), backPopup: optionalTexts(BACK_POPUP_FIELDS), popupOptions: optionalFlags(POPUP_OPTION_FIELDS),
+  backPopup: optionalTexts(BACK_POPUP_FIELDS), popupOptions: optionalFlags(POPUP_OPTION_FIELDS),
   checkout: v.optional(v.object({
     ...Object.fromEntries(Object.keys(CHECKOUT_FIELDS).map(key => [key, v.optional(v.string())])),
     ...Object.fromEntries(Object.keys(CHECKOUT_FLAGS).map(key => [key, v.optional(v.boolean())])),
     paymentLocale: v.optional(paymentLocale),
   })),
-  labels: v.optional(v.object(Object.fromEntries(Object.keys(LANDING_LABEL_DEFAULTS).map(key => [key, v.optional(v.string())])))),
   postPurchase: v.optional(v.object({
     eyebrow: v.string(), title: v.string(), subtitle: v.string(), description: v.string(),
     ctaText: v.string(), declineText: v.string(), downsellTitle: v.string(), downsellText: v.string(), downsellCtaText: v.string(),
@@ -54,6 +61,13 @@ export const landingContent = v.object({
     enabled: v.boolean(), title: v.string(), url: v.string(),
     format: v.optional(v.union(v.literal('auto'), v.literal('reel'), v.literal('landscape'))),
   })),
+};
+
+export const landingContent = v.object({
+  ...purchaseFields,
+  offerProducts: v.optional(offerProductTexts),
+  landingExit: optionalTexts(LANDING_EXIT_FIELDS),
+  labels: v.optional(v.object(Object.fromEntries(Object.keys(LANDING_LABEL_DEFAULTS).map(key => [key, v.optional(v.string())])))),
   hero: v.object({ ctaColor: v.optional(v.string()), chips: v.optional(v.array(v.object({ value: v.string(), label: v.string() }))), title: v.string(), titleAccent: v.optional(v.string()), subtitle: v.string(), imageUrl: v.string(), ctaText: v.string(), eyebrow: v.optional(v.string()), secondaryImageUrl: v.optional(v.string()), note: v.optional(v.string()), headerCtaText: v.optional(v.string()), ratingText: v.optional(v.string()), trustText: v.optional(v.string()), noteTitle: v.optional(v.string()), footnote: v.optional(v.string()) }),
   introduction: v.optional(v.object({ ...storyFields, text: v.string(), badge: v.optional(v.string()) })),
   transformation: v.optional(v.object({ ...storyFields, ...storyImage })),
@@ -163,6 +177,7 @@ export default defineSchema({
     type: v.optional(v.union(v.literal('e-book'), v.literal('artifact'), v.literal('app'))),
     artifactSlug: v.optional(v.string()),
     artifactTitles: v.optional(artifactTitles),
+    texts: v.optional(productTexts),
     shortDescription: v.optional(v.string()),
     featured: v.optional(v.boolean()),
     // Language code from shared/languages.js; absent when not specified.

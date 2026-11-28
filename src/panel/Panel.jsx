@@ -5,7 +5,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Link, Navigate, NavLink, Route, Routes, matchPath, useLocation, useNavigate } from 'react-router-dom';
 import { useConvexAuth, useQuery } from 'convex/react';
 import { DropdownMenu } from 'radix-ui';
-import { ArrowUpRight, BadgePercent, LifeBuoy, BarChart3, BookOpen, Check, ChevronDown, CreditCard, LayoutDashboard, Globe, LayoutGrid, LoaderCircle, LogOut, Menu, PanelTop, Plus, Settings2, ShoppingBag, ShoppingCart, Sparkles, X } from 'lucide-react';
+import { ArrowUpRight, BadgePercent, Bell, LifeBuoy, BarChart3, BookOpen, Check, ChevronDown, CreditCard, LayoutDashboard, Globe, LayoutGrid, LoaderCircle, LogOut, Menu, PanelTop, Plus, Settings2, ShoppingBag, ShoppingCart, Sparkles, X } from 'lucide-react';
 import brand from '@/config/brandData.json';
 import { api } from '@/lib/api.js';
 import { authClient } from '@/lib/auth-client.js';
@@ -74,6 +74,36 @@ function SignOutButton() {
   </>;
 }
 
+// Open support requests across every store, so one pending in another store is not missed.
+function SupportBell() {
+  const navigate = useNavigate();
+  const support = useQuery(api.contactRequests.openByStore, {});
+  // A store's count stops past the limit, so a total that includes one is only a minimum.
+  const capped = count => count > support.limit ? `${support.limit}+` : String(count);
+  const rows = support?.stores || [];
+  const total = rows.reduce((sum, row) => sum + Math.min(row.open, support.limit), 0);
+  const totalText = rows.some(row => row.open > support.limit) ? `${total}+` : String(total);
+  const label = support === undefined ? 'Soporte abierto: cargando'
+    : total ? `Soporte abierto: ${totalText} ${total === 1 ? 'mensaje' : 'mensajes'}` : 'Soporte abierto: sin mensajes';
+  return <DropdownMenu.Root>
+    <DropdownMenu.Trigger asChild>
+      <Button type="button" variant="outline" size="icon" className="relative" aria-label={label} title={label}>
+        <Bell aria-hidden="true" />
+        {total > 0 && <span className="absolute -top-1.5 -right-1.5 min-w-5 rounded-full bg-primary px-1 text-center text-[11px] leading-5 font-semibold text-primary-foreground" aria-hidden="true">{total > 99 ? '99+' : total}</span>}
+      </Button>
+    </DropdownMenu.Trigger>
+    <DropdownMenu.Content className="workspace-store-menu workspace-support-menu" sideOffset={8} align="end" collisionPadding={12}>
+      <DropdownMenu.Label className="px-3 py-2 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">Soporte abierto</DropdownMenu.Label>
+      {support === undefined && <p className="flex items-center gap-2 px-3 py-3 text-sm text-muted-foreground"><LoaderCircle className="size-4 animate-spin" aria-hidden="true" />Cargando…</p>}
+      {support && !total && <p className="px-3 py-3 text-sm text-muted-foreground">No hay mensajes de soporte abiertos en ninguna tienda.</p>}
+      {rows.map(row => <DropdownMenu.Item key={row.storeId} className="workspace-store-item" onSelect={() => navigate(`${storePath(row.storeId)}/soporte`)}>
+        <LifeBuoy className="size-4 shrink-0 text-primary" aria-hidden="true" /><span className="min-w-0 flex-1 truncate">{row.name}</span>
+        <span className="rounded-full bg-primary px-2 py-0.5 text-xs font-semibold text-primary-foreground" aria-label={`${capped(row.open)} abiertos`}>{capped(row.open)}</span>
+      </DropdownMenu.Item>)}
+    </DropdownMenu.Content>
+  </DropdownMenu.Root>;
+}
+
 function StoreSwitcher({ stores, selected, onNavigate, onCloseAutoFocus }) {
   const navigate = useNavigate();
   const { pathname } = useLocation();
@@ -127,13 +157,13 @@ export function WorkspaceLayout({ user, stores, selected, children }) {
   };
   return <InternalTheme className="workspace-theme">
     <div className="workspace-shell">
-      <aside ref={sidebarRef} id="store-navigation" className={cn('workspace-sidebar', mobileOpen && 'is-open')} aria-label="Navegación del panel" onKeyDown={event => { if (event.key === 'Escape' && !event.defaultPrevented) closeMenu(); }}>
+      <aside ref={sidebarRef} id="store-navigation" data-mode={selected ? 'store' : 'global'} className={cn('workspace-sidebar', mobileOpen && 'is-open')} aria-label="Navegación del panel" onKeyDown={event => { if (event.key === 'Escape' && !event.defaultPrevented) closeMenu(); }}>
         <div className="workspace-navigation">
           <nav aria-label="Espacio global" className="mb-4 border-b pb-4">
             <NavLink end to="/panel/global" onClick={closeMenu} className="workspace-global-link">
               <Globe className="size-5 shrink-0" aria-hidden="true" /><span>Recursos globales</span>
             </NavLink>
-            {!selected && globalResources.map(({ path, label, icon: Icon }) => <NavLink key={path} to={path} onClick={closeMenu} className={({ isActive }) => cn('workspace-nav-link', isActive && 'is-active')}>
+            {!selected && globalResources.map(({ path, label, icon: Icon }) => <NavLink key={path} to={path} end={path === '/panel/tiendas' && stores.length === 0} onClick={closeMenu} className={({ isActive }) => cn('workspace-nav-link', isActive && 'is-active')}>
               <Icon className="size-[18px] shrink-0" aria-hidden="true" />{label}
             </NavLink>)}
           </nav>
@@ -160,7 +190,7 @@ export function WorkspaceLayout({ user, stores, selected, children }) {
             <span className="hidden h-5 w-px bg-border sm:block" />
             <div className="min-w-0"><p className="truncate text-sm font-medium">{title}</p><p className={cn('truncate text-xs text-muted-foreground', selected && 'lg:hidden')}>{selected?.name || 'Espacio global'}</p></div>
           </div>
-          <div className="flex shrink-0 items-center gap-1 sm:gap-2"><ThemeToggle /><SignOutButton /></div>
+          <div className="flex shrink-0 items-center gap-1 sm:gap-2"><SupportBell /><ThemeToggle /><SignOutButton /></div>
         </header>
         <main className="workspace-content"><ErrorBoundary key={location.pathname}>{children}</ErrorBoundary></main>
         <footer className="workspace-footer"><span>{brand.shortName} · Tu espacio de campañas</span>{selected && <Link to={`${basePath}/landing`} className="inline-flex items-center gap-1">Diseñar mi landing<ArrowUpRight className="size-3.5" aria-hidden="true" /></Link>}</footer>

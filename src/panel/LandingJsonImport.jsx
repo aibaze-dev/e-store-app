@@ -10,7 +10,7 @@ import { ErrorAlert, Field } from '@/components/Field.jsx';
 
 // Alternative to the AI wizard: copy a prompt into any external chat and paste back its JSON.
 // The JSON is cleaned on the server like the wizard's reply, then saved as a draft by the page.
-export default function LandingJsonImport({ storeId, hasContent, disabled, onApply, variant = 'outline' }) {
+export default function LandingJsonImport({ storeId, content, hasContent, disabled, onApply, variant = 'outline' }) {
   const convex = useConvex();
   const importJson = useAction(api.landingWizard.importJson);
   const [open, setOpen] = useState(false);
@@ -23,9 +23,9 @@ export default function LandingJsonImport({ storeId, hasContent, disabled, onApp
 
   async function show() {
     setOpen(true); setError(''); setCopied(false);
-    if (prompt) return;
+    setPrompt('');
     setLoading(true);
-    try { setPrompt(await convex.query(api.landingWizard.importPrompt, { storeId })); }
+    try { setPrompt(await convex.query(api.landingWizard.importPrompt, { storeId, content })); }
     catch (failure) { setError(errorText(failure, 'No se pudo preparar el prompt. Volvé a intentar.')); }
     finally { setLoading(false); }
   }
@@ -41,7 +41,7 @@ export default function LandingJsonImport({ storeId, hasContent, disabled, onApp
     if (busy || !json.trim()) return;
     setBusy(true); setError('');
     try {
-      await onApply(await importJson({ storeId, json }));
+      await onApply(await importJson({ storeId, content, json }));
       setOpen(false); setJson('');
     } catch (failure) { setError(errorText(failure, 'No se pudo importar el JSON. Revisalo y volvé a intentar.')); }
     finally { setBusy(false); }
@@ -66,12 +66,12 @@ export default function LandingJsonImport({ storeId, hasContent, disabled, onApp
           {loading
             ? <p className="flex items-center gap-2 text-sm text-muted-foreground"><LoaderCircle className="size-4 animate-spin" aria-hidden="true" />Preparando el prompt con los datos de tu tienda…</p>
             : prompt && <Textarea readOnly value={prompt} aria-label="Prompt para el chat de IA" className="h-40 font-mono text-xs leading-5" onFocus={event => event.target.select()} />}
-          <p className="text-xs leading-5 text-muted-foreground">Incluye el producto, los bonos y el post-compra de esta tienda, las reglas de redacción y la estructura exacta del JSON. También pregunta qué secciones opcionales sumar (tarjetas destacadas, oferta con contador, bonos en tarjetas, resumen de valor y sello de riesgo cero): las que elijas llegan activadas.</p>
+          <p className="text-xs leading-5 text-muted-foreground">Incluye los textos actuales de la landing, pop-ups, checkout, /oferta, página de gracias y post-compra, con los nombres del producto y los bonos. Elegí en el chat si querés traducirlos o redactarlos de nuevo.</p>
         </section>
 
         <form className="space-y-3" onSubmit={submit} aria-busy={busy}>
-          <Field label="2. Pegá el JSON de la respuesta" hint={`Se guarda como borrador con el mismo criterio que el asistente: se conservan tus fotos, precios, color, enlaces y opciones.${hasContent ? ' Los textos actuales de esas secciones se reemplazan.' : ''} No se publica hasta que vos lo decidas.`}>
-            {ids => <Textarea {...ids} value={json} onChange={event => setJson(event.target.value)} placeholder={'{\n  "guaranteeDays": 0,\n  "hero": { … }\n}'} className="h-48 font-mono text-xs leading-5" spellCheck={false} disabled={busy} required />}
+          <Field label="2. Pegá el JSON de la respuesta" hint={`Se guarda como borrador. Usá el idioma y las claves de la plantilla.${hasContent ? ' Los textos actuales de esas secciones se reemplazan.' : ''} No se publica hasta que vos lo decidas.`}>
+            {ids => <Textarea {...ids} value={json} onChange={event => setJson(event.target.value)} placeholder={'{\n  "formatVersion": 2,\n  "language": "es",\n  "hero": { … }\n}'} className="h-48 font-mono text-xs leading-5" spellCheck={false} disabled={busy} required />}
           </Field>
           <ErrorAlert>{error}</ErrorAlert>
           <div className="flex flex-wrap justify-end gap-2">

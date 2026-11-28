@@ -1,4 +1,4 @@
-import { storeProductName } from '../../shared/artifact-registry.js';
+import { storeProductCopy } from '../../shared/artifact-registry.js';
 import { mainDiscountPrices } from '../../shared/post-purchase.js';
 import type { Doc, QueryCtx } from './functions';
 import { discounted, finalPostPurchasePercent } from './pricing';
@@ -14,8 +14,9 @@ export async function buildPostPurchaseView(ctx: QueryCtx, store: Doc<'stores'>,
   if (!config.enabled || !config.productId) return null;
   const product = await ctx.db.get(config.productId);
   if (!product) return null;
+  const { name, description } = storeProductCopy(product, store.language);
   return {
-    name: storeProductName(product, store.language), description: product.description, coverUrl: product.coverUrl, price: config.price,
+    name, description, coverUrl: product.coverUrl, price: config.price,
     content: { ...postPurchaseContent(content), language: store.language ?? '', postLabels: content?.postLabels ?? {}, postOptions: content?.postOptions ?? {}, popupOptions: content?.popupOptions ?? {}, checkout: content?.checkout ?? {} },
     ...(config.downsellPercent ? { downsellPercent: config.downsellPercent, downsellPrice: discounted(config.price, config.downsellPercent) } : {}),
     finalPercent: finalPostPurchasePercent(config), finalPrice: discounted(config.price, finalPostPurchasePercent(config)),
@@ -41,14 +42,15 @@ async function buildActivity(ctx: QueryCtx, store: Doc<'stores'>, show: { recent
 
 // Public shape of a landing. It never includes deliverables.
 export async function buildLandingView(ctx: QueryCtx, store: Doc<'stores'>, landing: Doc<'landings'>, content: Content) {
+  // Product texts live on the products; a landing saved before that may still carry a copy.
+  const { offerProducts: _legacyCopy, ...publicContent } = content;
   const card = async (productId: Doc<'products'>['_id'], price?: number, legacyReference?: number) => {
     const product = await ctx.db.get(productId);
     if (!product) return null;
     // Absent means a legacy product; null explicitly removes its reference price.
     const reference = product.referencePrice === undefined ? legacyReference
       : product.referencePrice?.currency.toUpperCase() === store.currency.toUpperCase() ? product.referencePrice.value : undefined;
-    return { productId: product._id, name: storeProductName(product, store.language), description: product.description, coverUrl: product.coverUrl,
-      shortDescription: product.shortDescription ?? '', featured: product.featured ?? false,
+    return { productId: product._id, ...storeProductCopy(product, store.language), coverUrl: product.coverUrl, featured: product.featured ?? false,
       ...(price !== undefined && reference !== undefined && reference > price ? { compareAtPrice: reference } : {}) };
   };
   const main = await card(store.offer.mainProductId, store.offer.price, store.offer.compareAtPrice);
@@ -68,7 +70,7 @@ export async function buildLandingView(ctx: QueryCtx, store: Doc<'stores'>, land
   return {
     subdomain: landing.subdomain,
     template: landing.template,
-    content,
+    content: publicContent,
     store: { id: store._id, name: store.name, currency: store.currency, ...(store.language ? { language: store.language } : {}), metaPixelIds: pixelIds(store.tracking) },
     offer: { main: { ...main, price: store.offer.price }, bonuses, upsells },
     downsell: store.downsell?.enabled ? { ...store.downsell, ...mainDiscountPrices(store.offer.price, store.downsell.percent) } : null,

@@ -36,7 +36,7 @@ describe('starting a landing from another store', () => {
     const post = await admin.mutation(api.products.create, product('Post', 'post'));
     const sourceStore = await t.run(ctx => ctx.db.get(source));
     await t.run(ctx => ctx.db.patch(source, {
-      currency: 'eur',
+      currency: 'eur', language: 'lt',
       offer: { ...sourceStore.offer, price: 4900, compareAtPrice: 9900, bonuses: [{ productId: bonus, referenceValue: 1500 }], upsells: [{ productId: extra, price: 900, displayOrder: 0 }] },
       postPurchase: { enabled: true, productId: post, price: 1900, downsellPercent: 30 },
       downsell: { enabled: true, percent: 20, modalTitle: 'Esperá', modalSubtitle: 'Oferta', acceptText: 'Sí', declineText: 'No', pageTitle: 'Solo hoy', pageSubtitle: 'Último precio' },
@@ -57,10 +57,71 @@ describe('starting a landing from another store', () => {
     expect(saved.published).toBeUndefined();
 
     const [from, to] = await t.run(async ctx => [await ctx.db.get(source), await ctx.db.get(target)]);
-    for (const key of ['currency', 'offer', 'postPurchase', 'downsell', 'checkout']) expect(to[key], key).toEqual(from[key]);
+    for (const key of ['currency', 'language', 'offer', 'postPurchase', 'downsell', 'checkout']) expect(to[key], key).toEqual(from[key]);
     expect(to.purchaseDraft).toEqual(published);
     expect(to).toMatchObject({ name: 'Nueva', subdomain: 'nueva', tracking: { metaPixelIds: [] } });
     expect(to.purchasePublished).toBeUndefined();
+  });
+
+  it('copies the whole published buyer journey, including inherited copy and store-specific product text', async () => {
+    const { t, admin, source, target, save } = await fixture();
+    const { offer } = await t.run(ctx => ctx.db.get(source));
+    const bonus = await admin.mutation(api.products.create, product('Bono', 'bonus'));
+    await t.run(async ctx => {
+      await ctx.db.patch(source, {
+        language: 'pt', offer: { ...offer, bonuses: [{ productId: bonus }] },
+        checkout: { notifications: false, liveVisitors: true, upsellTitle: 'Extras de origem', upsellReferences: [] },
+        postPurchase: { enabled: true, productId: bonus, price: 1200, downsellPercent: 15 },
+      });
+      await ctx.db.patch(target, { language: 'lt', checkout: { notifications: true, upsellTitle: 'Destino', upsellReferences: [] } });
+    });
+    const full = landing('Oferta publicada');
+    full.landingExit = { exitTitle: 'Antes de sair' };
+    full.backPopup = { finalDiscountText: '{producto} com {porcentajeFinal}%', pageDecline: 'Agora não', promoApplied: 'Cupom {codigo}' };
+    full.offerProducts = { [offer.mainProductId]: { name: 'Guia', description: 'Texto principal' }, [bonus]: { name: 'Bônus' } };
+    full.popupOptions = { postOnExit: false };
+    full.postOptions = { showPaymentNote: false };
+    full.checkout = { paymentLocale: 'auto', emailHint: '' };
+    full.postLabels = { paidTitle: 'Obrigado', paymentNote: '' };
+    full.postPurchase.finalText = 'Última oportunidade';
+    full.postPurchaseVideo = { enabled: true, title: 'Apresentação', url: 'https://cdn.example.com/post.mp4', format: 'reel' };
+    await admin.mutation(api.landings.saveDraft, { storeId: source, draft: full });
+    await admin.mutation(api.landings.publish, { storeId: source });
+    await save(target, 'destino', 'Publicación anterior');
+    await admin.mutation(api.landings.publish, { storeId: target });
+    const olderPublication = await t.query(api.storefront.getLanding, { subdomain: 'destino' });
+    // Purchase copy has its own public snapshot, and the source has newer unpublished edits.
+    await t.run(async ctx => {
+      const published = (await ctx.db.get(source)).purchasePublished;
+      await ctx.db.patch(source, { purchasePublished: { ...published, postLabels: { ...published.postLabels, paidTitle: 'Obrigado pela compra' } } });
+    });
+    await save(source, 'origen', 'Borrador privado');
+    const sourceSale = await t.query(api.storefront.getCheckout, { subdomain: 'origen' });
+    const copied = await admin.mutation(api.landings.cloneFrom, { storeId: target, sourceStoreId: source });
+    expect(copied).toEqual(sourceSale.content);
+    expect((await t.query(api.storefront.getLanding, { subdomain: 'destino' })).content).toEqual(olderPublication.content);
+    const preview = await admin.query(api.landings.preview, { storeId: target });
+    expect(preview).toMatchObject({ content: copied, checkout: sourceSale.checkout, offer: sourceSale.offer,
+      postPurchaseOffer: { content: { language: 'pt', postPurchaseVideo: full.postPurchaseVideo, postLabels: copied.postLabels } } });
+    await admin.mutation(api.landings.publish, { storeId: target });
+    const sale = await t.query(api.storefront.getCheckout, { subdomain: 'destino' });
+    expect(sale).toMatchObject({ content: sourceSale.content, offer: sourceSale.offer, store: { name: 'Nueva', language: 'pt' } });
+    // Product texts live on the products, so the copied offer brings them along.
+    expect(sale.offer.main.name).toBe('Guia');
+    expect(sale.offer.bonuses[0].name).toBe('Bônus');
+    expect((await admin.query(api.landings.getForStore, { storeId: source })).draft.hero.title).toBe('Borrador privado');
+  });
+
+  it('copies legacy stores that use the landing publication and have no explicit store language', async () => {
+    const { t, admin, source, target } = await fixture();
+    const { published } = await admin.query(api.landings.getForStore, { storeId: source });
+    await t.run(async ctx => {
+      await ctx.db.patch(source, { purchasePublished: undefined, language: undefined });
+      await ctx.db.patch(target, { language: 'es' });
+    });
+    await admin.mutation(api.stores.setSubdomain, { id: target, subdomain: 'nueva' });
+    expect(await admin.mutation(api.landings.cloneFrom, { storeId: target, sourceStoreId: source })).toEqual(published);
+    expect((await t.run(ctx => ctx.db.get(target))).language).toBeUndefined();
   });
 
   it('refuses stores without a published landing, the same store and non-admins', async () => {

@@ -47,7 +47,7 @@ export default function LandingClone({ storeId, hasContent, disabled, onApply, v
       <DialogContent className="max-w-xl" closeLabel="Cerrar copia de landing">
         <div className="space-y-2 pr-8">
           <DialogTitle className="text-xl">Iniciá desde la landing de otra tienda</DialogTitle>
-          <DialogDescription className="text-sm leading-6">Copiamos todo: la landing publicada (textos, fotos, videos, testimonios, colores, secciones, promoción, avisos, checkout y post-compra) y lo que vende esa tienda: moneda, producto, precio, bonos, extras, oferta post-compra, downsell y ajustes del checkout.</DialogDescription>
+          <DialogDescription className="text-sm leading-6">Copiá la landing publicada con su idioma, diseño, fotos, videos y testimonios. La copia incluye todos los pop-ups, el checkout, /oferta, /gracias y la post-compra, con sus textos personalizados, productos, bonos y descuentos.</DialogDescription>
         </div>
         <form className="space-y-3" onSubmit={submit} aria-busy={busy}>
           {loading
@@ -57,7 +57,7 @@ export default function LandingClone({ storeId, hasContent, disabled, onApply, v
               : sources && <Field label="Tienda de origen">{ids => <NativeSelect {...ids} value={sourceId} disabled={busy} onChange={event => setSourceId(event.target.value)}>
                 {sources.map(item => <option key={item.storeId} value={item.storeId}>{item.name}{item.subdomain ? ` · ${item.subdomain}` : ''}{item.title ? ` · ${item.title.replace(/\s+/g, ' ').slice(0, 60)}` : ''}</option>)}
               </NativeSelect>}</Field>}
-          <p className="text-xs leading-5 text-muted-foreground">Esta tienda conserva su nombre, su subdominio, su estado y sus pixeles de Meta. {hasContent ? 'Se reemplazan la landing actual (incluidos los cambios sin guardar) y la oferta de esta tienda. ' : 'Se reemplaza la oferta actual de esta tienda. '}La oferta se aplica al guardar; la landing queda como borrador y no se publica hasta que vos lo decidas. La otra tienda no cambia.</p>
+          <p className="text-xs leading-5 text-muted-foreground">Al confirmar, esta tienda adopta el idioma, la moneda, la oferta, los precios y los ajustes de checkout de la tienda de origen. Conserva su nombre, subdominio, estado y píxeles de Meta. {hasContent ? 'La copia reemplaza el borrador y los cambios sin guardar. ' : ''}Podés revisar la landing antes de publicarla.</p>
           <ErrorAlert>{error}</ErrorAlert>
           <div className="flex flex-wrap justify-end gap-2">
             <Button type="button" variant="ghost" disabled={busy} onClick={() => setOpen(false)}>Cancelar</Button>

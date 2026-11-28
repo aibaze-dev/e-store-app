@@ -1,9 +1,10 @@
 import { createContext, useContext, useId, useRef, useState } from 'react';
-import { useMutation } from 'convex/react';
-import { FileUp, ImageUp, Video } from 'lucide-react';
+import { useMutation, useQuery } from 'convex/react';
+import { ArrowLeft, FileUp, ImageUp, Library, Store, Video } from 'lucide-react';
 import { api } from '@/lib/api.js';
 import { errorText } from '@/lib/format.js';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { videoSource } from '../../shared/post-purchase.js';
 import { MEDIA, mediaError } from '../../shared/media.js';
 import { compressImage } from './compress-image.js';
@@ -42,7 +43,7 @@ export function FileField(props) { return <MediaField {...props} kind="file" />;
 
 function MediaField({ kind, label = 'Archivo', hint, value, onChange, compact = false, disabled = false, uploadOnly = false }) {
   const upload = useContext(UploadContext), input = useRef(null), lock = useRef(false), id = useId();
-  const [busy, setBusy] = useState(false), [error, setError] = useState(''), [filename, setFilename] = useState('');
+  const [busy, setBusy] = useState(false), [error, setError] = useState(''), [filename, setFilename] = useState(''), [library, setLibrary] = useState(false);
   const rule = MEDIA[kind];
   const noun = kind === 'image' ? 'foto' : kind === 'video' ? 'video' : 'archivo';
   const Icon = kind === 'image' ? ImageUp : kind === 'video' ? Video : FileUp;
@@ -57,14 +58,16 @@ function MediaField({ kind, label = 'Archivo', hint, value, onChange, compact = 
     finally { lock.current = false; setBusy(false); if (input.current) input.current.value = ''; }
   }
   return <div className={`image-field ${compact ? 'is-compact' : ''} ${uploadOnly && !compact ? 'is-large' : ''}`} aria-busy={busy}
-    onDragOver={e => { if (!blocked && e.dataTransfer.types.includes('Files')) e.preventDefault(); }}
-    onDrop={e => { e.preventDefault(); pick(e.dataTransfer.files?.[0]); }}>
+    // The library dialog is portaled but still bubbles here: only drops on the field itself upload.
+    onDragOver={e => { if (!blocked && e.currentTarget.contains(e.target) && e.dataTransfer.types.includes('Files')) e.preventDefault(); }}
+    onDrop={e => { if (!e.currentTarget.contains(e.target)) return; e.preventDefault(); pick(e.dataTransfer.files?.[0]); }}>
     <label className="image-field-label" htmlFor={id}>{label}</label>
     <div className="image-field-row">
       <div className="image-field-thumb">{value && kind === 'image' ? <img src={value} alt={label} /> : <Icon aria-hidden="true" />}</div>
       <div className="image-field-actions">
         <input id={id} ref={input} type="file" accept={rule.types.join(',')} disabled={blocked} hidden onChange={e => pick(e.target.files?.[0])} />
         <Button type="button" variant="outline" size="sm" disabled={blocked} aria-label={`${value ? 'Cambiar' : 'Subir'} ${label.toLowerCase()}`} onClick={() => input.current?.click()}>{busy ? 'Subiendo…' : `${value ? 'Cambiar' : 'Subir'} ${noun}`}</Button>
+        {kind === 'video' && <Button type="button" variant="outline" size="sm" disabled={disabled || busy} aria-label={`Cargar ${label.toLowerCase()} de la librería`} onClick={() => setLibrary(true)}><Library aria-hidden="true" />Cargar de librería</Button>}
         {value && <Button type="button" variant="ghost" size="sm" disabled={disabled || busy} aria-label={`Quitar ${label.toLowerCase()}`} onClick={() => { onChange(''); setFilename(''); setError(''); }}>Quitar</Button>}
       </div>
     </div>
@@ -75,5 +78,45 @@ function MediaField({ kind, label = 'Archivo', hint, value, onChange, compact = 
     {hint && <p className="text-xs leading-5 text-muted-foreground">{hint}</p>}
     {busy && <p role="status" className="text-xs">Subiendo archivo… Esperá a que termine para guardar.</p>}
     {error && <p className="image-field-error" role="alert">{error}</p>}
+    {kind === 'video' && <VideoLibraryDialog open={library} onOpenChange={setLibrary} current={value}
+      onPick={(url, name) => { onChange(url); setFilename(`De la librería: ${name}`); setError(''); setLibrary(false); }} />}
   </div>;
+}
+
+// Reuses a video another store already has: the field gets the same storage URL, so nothing is uploaded again.
+function VideoLibraryDialog({ open, onOpenChange, current, onPick }) {
+  const library = useQuery(api.media.videoLibrary, open ? {} : 'skip');
+  const [storeId, setStoreId] = useState(null);
+  const store = library?.find(item => item.storeId === storeId);
+  // Closing with X, Escape or a pick resets to the store list for the next opening.
+  return <Dialog open={open} onOpenChange={next => { onOpenChange(next); if (!next) setStoreId(null); }}>
+    <DialogContent className="max-w-2xl">
+      <div className="grid gap-2 pr-8">
+        <DialogTitle className="text-xl">{store ? store.name : 'Librería de videos'}</DialogTitle>
+        <DialogDescription className="text-sm leading-6">{store ? 'Elegí el video. Esta tienda y la tuya van a usar el mismo archivo, sin volver a subirlo.' : 'Elegí la tienda que tiene el video que querés reutilizar.'}</DialogDescription>
+      </div>
+      {library === undefined && <p role="status" className="text-sm text-muted-foreground">Cargando librería…</p>}
+      {library?.length === 0 && <p className="text-sm text-muted-foreground">Todavía ninguna tienda tiene videos cargados. Subí uno desde tu computadora con el otro botón.</p>}
+      {library && !store && library.length > 0 && <ul className="video-library-stores">
+        {library.map(item => <li key={item.storeId}><button type="button" className="video-library-store" onClick={() => setStoreId(item.storeId)}>
+          <Store aria-hidden="true" /><span className="min-w-0 flex-1 truncate font-medium">{item.name}</span>
+          <span className="text-xs text-muted-foreground">{item.videos.length} {item.videos.length === 1 ? 'video' : 'videos'}</span>
+        </button></li>)}
+      </ul>}
+      {store && <>
+        <Button type="button" variant="ghost" size="sm" className="justify-self-start" onClick={() => setStoreId(null)}><ArrowLeft aria-hidden="true" />Volver a tiendas</Button>
+        <ul className="video-library-grid">
+          {store.videos.map(video => {
+            const embed = videoSource(video.url)?.kind === 'embed', inUse = video.url === current;
+            return <li key={video.url} className="video-library-item">
+              {embed ? <div className="video-library-embed"><Video aria-hidden="true" /><span className="break-all">{video.url}</span></div>
+                : <video src={video.url} controls playsInline preload="metadata" aria-label={video.label} />}
+              <p className="text-sm font-medium">{video.label}</p>
+              <Button type="button" size="sm" disabled={inUse} onClick={() => { setStoreId(null); onPick(video.url, `${store.name} · ${video.label}`); }}>{inUse ? 'Ya está en uso' : 'Usar este video'}</Button>
+            </li>;
+          })}
+        </ul>
+      </>}
+    </DialogContent>
+  </Dialog>;
 }

@@ -23,7 +23,7 @@ const EMPTY = { audience: '', problem: '', result: '', differentiator: '', about
 const LAST = QUESTIONS.length;
 
 // A few questions that write the landing copy; the page then saves it as a draft.
-export default function LandingWizard({ storeId, hasContent, disabled, onApply, onClone }) {
+export default function LandingWizard({ storeId, content, hasContent, disabled, onApply, onClone }) {
   const generate = useAction(api.landingWizard.generate);
   const [open, setOpen] = useState(!hasContent);
   const [step, setStep] = useState(0);
@@ -54,7 +54,7 @@ export default function LandingWizard({ storeId, hasContent, disabled, onApply, 
     <p>Respondé {LAST + 1} preguntas para crear un borrador que podés revisar antes de publicar.</p>
     <div className="landing-tool-actions">
       <Button type="button" disabled={disabled} onClick={() => { setMoved(true); setOpen(true); }}>{hasContent ? 'Volver a generar' : 'Empezar'}<ArrowRight aria-hidden="true" /></Button>
-      <LandingJsonImport storeId={storeId} hasContent={hasContent} disabled={disabled} onApply={onApply} />
+      <LandingJsonImport storeId={storeId} content={content} hasContent={hasContent} disabled={disabled} onApply={onApply} />
       {onClone && <LandingClone storeId={storeId} hasContent={hasContent} disabled={disabled} onApply={onClone} />}
     </div>
   </section>;
@@ -75,7 +75,7 @@ export default function LandingWizard({ storeId, hasContent, disabled, onApply, 
         <p className="text-xs leading-6 text-muted-foreground">No genera fotos ni videos: “Antes y después” queda escrita y se publica cuando subís su foto; “Qué viene adentro”, cuando subís su foto o su video. Se conservan tus fotos, métricas, cupos, precios, color, enlaces, el video subido y las opciones que activaste o apagaste. {hasContent ? 'Los textos actuales de esas secciones se reemplazan. ' : ''}Al terminar la guardamos como borrador{hasContent ? ', junto con los cambios sin guardar del formulario' : ''}; no se publica hasta que vos lo decidas.</p>
       </>}
     <ErrorAlert>{error}</ErrorAlert>
-    <div className="landing-wizard-alt"><span>¿Preferís usar otro chat de IA? Copiá nuestro prompt y pegá el JSON que te devuelva.</span><LandingJsonImport storeId={storeId} hasContent={hasContent} disabled={busy || disabled} onApply={onApply} variant="ghost" /></div>
+    <div className="landing-wizard-alt"><span>¿Preferís usar otro chat de IA? Copiá nuestro prompt y pegá el JSON que te devuelva.</span><LandingJsonImport storeId={storeId} content={content} hasContent={hasContent} disabled={busy || disabled} onApply={onApply} variant="ghost" /></div>
     {onClone && <div className="landing-wizard-alt"><span>¿Ya tenés una landing armada en otra tienda? Copiala completa y editala.</span><LandingClone storeId={storeId} hasContent={hasContent} disabled={busy || disabled} onApply={async content => { await onClone(content); setOpen(false); setStep(0); }} variant="ghost" /></div>}
     <div className="flex flex-wrap justify-between gap-3">
       <Button type="button" variant="ghost" disabled={busy || step === 0} onClick={() => go(step - 1)}><ArrowLeft aria-hidden="true" />Anterior</Button>

@@ -1,5 +1,6 @@
 import { v } from 'convex/values';
-import { action } from './lib/functions';
+import { internal } from './_generated/api';
+import { action, internalQuery } from './lib/functions';
 import { requireAdmin } from './lib/permissions';
 import { generateJson, TRANSLATION_MODEL } from './lib/claude';
 import { fail } from './lib/validation';
@@ -7,6 +8,9 @@ import { landingContent } from './schema';
 import { assertQuiz } from '../shared/quiz.js';
 import { LANGUAGES, LANGUAGE_VARIANTS, applyTexts, collectTexts } from '../shared/translate.js';
 import { NOTICE_REGION_BY_LANGUAGE } from '../shared/landing-copy.js';
+import { prepareLandingCopy, readOfferSources } from './lib/landing_copy';
+
+export const offerSources = internalQuery({ args: { storeId: v.id('stores') }, handler: readOfferSources });
 
 // Translates the texts of a landing or a quiz that the editor sends. These actions never save:
 // the editor shows the result and saves it as a draft through the usual mutations.
@@ -26,7 +30,7 @@ Reglas:
 - No traduzcas nombres de marcas, de productos, de tiendas ni de personas.
 - Usá un tono comercial natural del idioma de destino, con una extensión parecida a la original. Si un texto ya está en ese idioma, devolvelo igual.`;
 
-async function translateTexts(texts: string[], target: Language) {
+async function translateTexts(texts: string[], target: Language, productTitles: Set<string>) {
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) fail('La traducción todavía no está habilitada: falta configurar ANTHROPIC_API_KEY en Convex.');
   // Identical texts (repeated buttons, labels) are translated once.
@@ -35,8 +39,8 @@ async function translateTexts(texts: string[], target: Language) {
   const results = await Promise.all(batches.map(async batch => {
     const raw: any = await generateJson(apiKey, {
       model: process.env.ANTHROPIC_TRANSLATION_MODEL || TRANSLATION_MODEL,
-      system: system(target),
-      user: JSON.stringify(batch.map((text, index) => ({ index, text }))),
+      system: system(target) + (productTitles.size ? '\nPara los textos marcados productTitle, traducí el título comercial del producto o bono al idioma de destino, conservando las marcas y nombres propios.' : ''),
+      user: JSON.stringify(batch.map((text, index) => ({ index, text, ...(productTitles.has(text) && { productTitle: true }) }))),
       schema: SCHEMA,
       // Medium: Opus reviews grammar and tone (Lithuanian cases, Portuguese agreement) before answering.
       effort: 'medium',
@@ -56,14 +60,16 @@ async function translateDocument<T>(document: T, target: Language) {
   const found = collectTexts(document);
   if (found.length === 0) fail('No hay textos para traducir.');
   if (found.length > 2000) fail('Hay demasiados textos para traducir de una vez.');
-  return applyTexts(document, found, await translateTexts(found.map((item: { text: string }) => item.text), target)) as { document: T; kept: number };
+  const productTitles = new Set<string>(found.filter(item => item.path[0] === 'offerProducts' && item.path.at(-1) === 'name').map(item => item.text));
+  return applyTexts(document, found, await translateTexts(found.map((item: { text: string }) => item.text), target, productTitles)) as { document: T; kept: number };
 }
 
 export const landing = action({
   args: { storeId: v.id('stores'), language, content: landingContent },
-  handler: async (ctx, { content, language: target }) => {
+  handler: async (ctx, { storeId, content, language: target }) => {
     await requireAdmin(ctx);
-    const { document, kept } = await translateDocument(content, target);
+    const sources: Awaited<ReturnType<typeof readOfferSources>> = await ctx.runQuery(internal.translations.offerSources, { storeId });
+    const { document, kept } = await translateDocument(prepareLandingCopy(content, sources), target);
     // Stripe's payment form follows the landing, unless it was left to the buyer's browser.
     if (document.checkout && document.checkout.paymentLocale !== 'auto') document.checkout.paymentLocale = target;
     // The example purchase notices come from people who speak the new language.

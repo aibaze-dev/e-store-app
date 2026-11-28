@@ -1,5 +1,6 @@
+import { POST_PURCHASE_CONTENT } from './post-purchase.js';
 import { CHECKOUT_FIELDS, CHECKOUT_DEFAULTS, CHECKOUT_OPTIONAL_FIELDS } from './checkout-copy.js';
-import { formatLandingText } from './landing-copy.js';
+import { formatLandingText, viewLanguage } from './landing-copy.js';
 export const POST_LABEL_FIELDS = {
   "paidEyebrow": {
     "group": "confirmation",
@@ -615,6 +616,12 @@ export const SUPPORT_REPLY_COPY = {
   lt: { subject: 'Re: jūsų žinutė – {tienda}', quote: 'Jūsų žinutė', title: 'Prašome neatsakyti į šį laišką', note: 'Norėdami mums parašyti dar kartą, naudokite mygtuką žemiau.', button: 'Atsakyti čia' },
 };
 export const supportReplyCopy = language => SUPPORT_REPLY_COPY[language] ?? SUPPORT_REPLY_COPY.en;
+const FINAL_DISCOUNT_TEXT = {
+  en: 'Your discount goes from {porcentaje}% to {porcentajeFinal}% on {producto}.',
+  es: 'Tu descuento en {producto} pasa del {porcentaje}% al {porcentajeFinal}%.',
+  pt: 'Seu desconto em {producto} passa de {porcentaje}% para {porcentajeFinal}%.',
+  lt: '„{producto}“ – jūsų nuolaida didėja nuo {porcentaje} % iki {porcentajeFinal} %.',
+};
 export const BACK_POPUP_FIELDS = {
   "modalTitle": {
     "label": "Título del popup",
@@ -639,6 +646,15 @@ export const BACK_POPUP_FIELDS = {
   "pageSubtitle": {
     "label": "Descripción de la oferta",
     "value": "If the price was holding you back, here’s a one-time discount."
+  },
+  pageDecline: { label: 'Botón para rechazar el precio de la oferta', value: 'I’m not ready yet' },
+  promoApplied: { label: 'Aviso de código promocional aplicado', value: 'Promo code applied · {codigo}' },
+  finalTitle: { label: 'Título del pop-up de descuento final', value: POST_PURCHASE_CONTENT.postPurchase.finalTitle },
+  finalAccept: { label: 'Botón para aceptar el descuento final', value: POST_PURCHASE_CONTENT.postPurchase.finalCtaText },
+  finalDecline: { label: 'Botón para rechazar el descuento final', value: POST_PURCHASE_CONTENT.postPurchase.declineText },
+  "finalDiscountText": {
+    "label": "Texto del pop-up de descuento final",
+    "value": FINAL_DISCOUNT_TEXT.en
   },
   "close": {
     "label": "Cerrar popup (accesibilidad)",
@@ -679,7 +695,7 @@ export const LANDING_EXIT_FIELDS = Object.fromEntries(Object.entries(CHECKOUT_FI
 export const DOWNSELL_DEFAULTS = Object.fromEntries(Object.entries(BACK_POPUP_FIELDS).filter(([key]) => ['modalTitle', 'modalSubtitle', 'acceptText', 'declineText', 'pageTitle', 'pageSubtitle'].includes(key)).map(([key, field]) => [key, field.value]));
 // Descriptive texts may be left empty; titles, actions and accessible names fall back to their default.
 export const POST_OPTIONAL_FIELDS = ['linksEyebrow', 'linksSubtitle', 'emailedText', 'savedText', 'paymentNote', 'rights'];
-export const BACK_POPUP_OPTIONAL_FIELDS = ['modalSubtitle', 'pageSubtitle'];
+export const BACK_POPUP_OPTIONAL_FIELDS = ['modalSubtitle', 'pageSubtitle', 'finalDiscountText'];
 export const LANDING_EXIT_OPTIONAL_FIELDS = CHECKOUT_OPTIONAL_FIELDS.filter(key => key in LANDING_EXIT_FIELDS);
 export const filledTexts = (values = {}, optional = []) => Object.fromEntries(Object.entries(values ?? {}).filter(([key, value]) => typeof value === 'string' && (optional.includes(key) || value.trim())));
 // Defaults follow the store's language; `content.language` carries it from the server.
@@ -698,8 +714,18 @@ export const landingExitConfig = (view = {}) => {
   if (copy.exitTitle === 'Before you go') copy.exitTitle = 'Hold on a second';
   return copy;
 };
+// Offer-page overrides belong to the landing and follow the product ID if bonuses are reordered.
+export function offerProductText(product, content) {
+  const override = content?.offerProducts?.[product.productId];
+  return {
+    name: override?.name ?? product.name,
+    description: override?.description ?? (product.shortDescription || product.description || ''),
+  };
+}
+
 export function backPopupConfig(view = {}) {
   return { ...Object.fromEntries(Object.entries(BACK_POPUP_FIELDS).map(([key, field]) => [key, field.value])),
+    finalDiscountText: FINAL_DISCOUNT_TEXT[viewLanguage(view)] ?? FINAL_DISCOUNT_TEXT.en,
     ...Object.fromEntries(Object.keys(DOWNSELL_DEFAULTS).filter(key => view.downsell?.[key]?.trim()).map(key => [key, view.downsell[key]])),
     ...filledTexts(view.content?.backPopup, BACK_POPUP_OPTIONAL_FIELDS),
   };

@@ -45,6 +45,17 @@ const paidSession = (sessionId, amount, extra = {}) => stripeEvent('checkout.ses
 });
 const rows = (t, table) => t.run(ctx => ctx.db.query(table).collect());
 
+describe('store creation with campaign settings only', () => {
+  it('starts the offer with the default product and fails clearly when that product is missing', async () => {
+    const t = backend();
+    const admin = await signedIn(t, ADMIN);
+    // The test backend has no product with the production id, so only the guard can be checked here.
+    await expect(admin.mutation(api.stores.create, { name: 'Nueva', status: 'draft', currency: 'USD', language: 'en', subdomain: 'nueva' }))
+      .rejects.toThrow('producto principal por defecto');
+    expect(await rows(t, 'stores')).toHaveLength(0);
+  });
+});
+
 describe('panel access', () => {
   it('rejects anonymous visitors and accounts outside ADMIN_EMAILS on every panel function', async () => {
     const { t, admin, ids, store, storeId } = await campaign();
@@ -1290,7 +1301,7 @@ describe('landing copy assistant', () => {
     const template = JSON.parse(prompt.slice(prompt.lastIndexOf('\n{\n') + 1));
     expect(template.guaranteeDays).toBe(0);
     expect(Object.keys(template)).toEqual(expect.arrayContaining(['hero', 'faq', 'socialProof', 'promotion', 'activity', 'postPurchase']));
-    expect(template.benefits.items[0]).toEqual({ title: '', description: '', icon: 'check' });
+    expect(template.benefits.items[0]).toEqual({ title: 'Presupuesto', description: '', icon: 'check' });
     await expect(stranger.query(api.landing_wizard.importPrompt, { storeId })).rejects.toThrow('no tiene acceso');
     await expect(t.query(api.landing_wizard.importPrompt, { storeId })).rejects.toThrow();
   });
@@ -1319,8 +1330,8 @@ describe('landing copy assistant', () => {
     const prompt = await admin.query(api.landing_wizard.importPrompt, { storeId });
     const template = JSON.parse(prompt.slice(prompt.lastIndexOf('\n{\n') + 1));
     expect(prompt).toContain('8. ¿Qué secciones opcionales querés sumar?');
-    expect(template.highlights).toEqual({ enabled: false, eyebrow: '', title: '', subtitle: '', items: [{ title: '', description: '', icon: 'check', fact: '' }] });
-    expect(template.riskFree).toEqual({ enabled: false, title: '', text: '' });
+    expect(template.highlights).toMatchObject({ enabled: false, title: 'Made to be easy to use', items: [] });
+    expect(template.riskFree).toMatchObject({ enabled: false, title: 'Zero risk for you', imageAlt: '' });
     for (const key of ['offerTimer', 'bonusCards', 'valueStack']) expect(template[key].enabled).toBe(false);
 
     const optional = {

@@ -21,7 +21,7 @@ import { EmptyState, ErrorAlert, Field, PageSkeleton } from '@/components/Field.
 import { CoverArt, SectionHeading, StatusPill, deliverableSummary } from './CatalogParts.jsx';
 import { ViewContentButton } from './DeliverableViewer.jsx';
 
-const EMPTY = { type: 'e-book', appUrl: '', shortDescription: '', featured: false, language: '', referenceConfigured: true, referenceAmount: '', referenceCurrency: business.currency, name: '', description: '', coverUrl: '', status: 'active', deliverables: [] };
+const EMPTY = { type: 'e-book', appUrl: '', texts: {}, shortDescription: '', featured: false, language: '', referenceConfigured: true, referenceAmount: '', referenceCurrency: business.currency, name: '', description: '', coverUrl: '', status: 'active', deliverables: [] };
 const KINDS = [{ value: 'file', label: 'Documento', icon: FileText }, { value: 'link', label: 'Enlace', icon: Link2 }];
 const STATUSES = [{ value: 'active', label: 'Activo' }, { value: 'archived', label: 'Archivado' }];
 const TYPES = [{ value: 'e-book', label: 'Ebook', icon: BookOpen }, { value: 'app', label: 'App', icon: AppWindow }];
@@ -66,7 +66,10 @@ function ProductForm({ artifactMode, productId, artifactSlug }) {
     if (existing && !form) {
       const { name, description, coverUrl, status, deliverables } = existing;
       const app = existing.type === 'app';
-      setForm({ ...(artifactMode ? { artifactTitles: existing.artifactTitles } : {}), name, description, coverUrl, status, type: app ? 'app' : 'e-book', appUrl: app ? deliverables[0]?.url ?? '' : '', deliverables: app ? [] : deliverables, shortDescription: existing.shortDescription ?? '', featured: existing.featured ?? false, language: existing.language ?? '', referenceConfigured: existing.referencePrice !== undefined, referenceAmount: fromMinor(existing.referencePrice?.value, existing.referencePrice?.currency || business.currency), referenceCurrency: existing.referencePrice?.currency || business.currency });
+      // Artifact titles per language now live in texts with the other product texts.
+      const texts = { ...existing.texts };
+      if (artifactMode) for (const [code, title] of Object.entries(existing.artifactTitles ?? {})) if (title && !texts[code]?.name) texts[code] = { ...texts[code], name: title };
+      setForm({ texts, name, description, coverUrl, status, type: app ? 'app' : 'e-book', appUrl: app ? deliverables[0]?.url ?? '' : '', deliverables: app ? [] : deliverables, shortDescription: existing.shortDescription ?? '', featured: existing.featured ?? false, language: existing.language ?? '', referenceConfigured: existing.referencePrice !== undefined, referenceAmount: fromMinor(existing.referencePrice?.value, existing.referencePrice?.currency || business.currency), referenceCurrency: existing.referencePrice?.currency || business.currency });
     }
   }, [existing, form, artifactMode, artifact]);
 
@@ -105,7 +108,7 @@ function ProductForm({ artifactMode, productId, artifactSlug }) {
       }
       if (artifactMode) {
         const { deliverables, type, ...presentation } = data;
-        await saveArtifact({ slug: artifactSlug, ...presentation });
+        await saveArtifact({ slug: artifactSlug, ...presentation, artifactTitles: {} });
       } else if (productId) await update({ id: productId, ...data });
       else await create(data);
       navigate(productsPath);
@@ -157,15 +160,21 @@ function ProductForm({ artifactMode, productId, artifactSlug }) {
 
         <section className="catalog-panel" aria-labelledby="section-sale">
           <SectionHeading id="section-sale" step={2} title="Presentación en la compra" description="Se reutiliza en todas las tiendas. El precio de venta y los extras incluidos se eligen en Productos y oferta de cada tienda." />
-          {artifactMode && <fieldset className="space-y-3">
-            <legend className="text-sm font-medium">Títulos por idioma</legend>
-            <p className="text-xs text-muted-foreground">El nombre de arriba es el título base. Las tiendas en estos idiomas muestran su propio título; dejá el campo vacío para usar la traducción que aparece como sugerencia.</p>
-            {STORE_LANGUAGES.filter(({ code }) => artifact.names?.[code]).map(({ code, name }) => <Field key={code} label={name}>{props =>
-              <Input {...props} value={form.artifactTitles?.[code] ?? ''} placeholder={artifact.names[code]}
-                onChange={event => set({ artifactTitles: { ...form.artifactTitles, [code]: event.target.value } })} maxLength={120} disabled={busy} />}
-            </Field>)}
-          </fieldset>}
           <Field label="Descripción corta" hint="Opcional. Se usa en las tarjetas de compra; si queda vacía, se muestra la descripción completa.">{props => <Textarea {...props} value={form.shortDescription} onChange={event => set({ shortDescription: event.target.value })} maxLength={180} disabled={busy} />}</Field>
+          <fieldset className="space-y-3">
+            <legend className="text-sm font-medium">Textos por idioma</legend>
+            <p className="text-xs leading-5 text-muted-foreground">Las tiendas en cada idioma muestran este nombre y esta descripción en la landing, el checkout, /oferta y la post-compra. Si un campo queda vacío, se usa el texto que aparece como sugerencia. Traducir la landing o pegar su JSON también los completa.</p>
+            {STORE_LANGUAGES.map(({ code, name, flag }) => {
+              const text = form.texts?.[code] ?? {};
+              const setText = patch => set({ texts: { ...form.texts, [code]: { ...text, ...patch } } });
+              const baseName = artifactMode ? artifact.names?.[code] || form.name : form.name;
+              return <div key={code} className="grid gap-3 rounded-lg border p-3">
+                <p className="text-sm font-medium">{flag} {name}</p>
+                <Field label="Nombre">{props => <Input {...props} value={text.name ?? ''} placeholder={baseName} onChange={event => setText({ name: event.target.value })} maxLength={120} disabled={busy} />}</Field>
+                <Field label="Descripción en la compra">{props => <Textarea {...props} value={text.description ?? ''} placeholder={form.shortDescription || form.description} onChange={event => setText({ description: event.target.value })} maxLength={2000} disabled={busy} />}</Field>
+              </div>;
+            })}
+          </fieldset>
           <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_120px]">
             <Field label="Precio normal (tachado)" hint="La landing y el checkout lo muestran tachado con una etiqueta −X% OFF calculada contra el precio de venta de cada tienda. Ejemplo: normal US$18 y oferta US$9 → −50% OFF.">{props => <Input {...props} inputMode="decimal" value={form.referenceAmount} placeholder="Opcional" onChange={event => set({ referenceAmount: event.target.value, referenceConfigured: true })} disabled={busy} />}</Field>
             <Field label="Moneda" hint="Solo para tiendas con esta moneda.">{props => <CurrencySelect {...props} compact value={form.referenceCurrency} onChange={referenceCurrency => set({ referenceCurrency, referenceConfigured: true })} disabled={busy} />}</Field>

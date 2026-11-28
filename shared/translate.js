@@ -25,10 +25,15 @@ const NOT_COPY = /^(https?:\/\/|mailto:|#[0-9a-f]{3,8}$|[^@\s]+@[^@\s]+\.[^@\s]+
 const PLACEHOLDER = /\{\{[^{}]+\}\}|\{[^{}]+\}/g;
 export const placeholders = text => (text.match(PLACEHOLDER) ?? []).sort();
 
-function translatable(key, value, parent) {
+export function isCopyKey(key, section) {
+  if (section === 'postLabels' && key === 'supportEmail') return true;
+  return !SKIP_KEYS.has(key) && !STRUCTURAL.test(key);
+}
+
+function translatable(key, value, parent, section) {
   if (typeof value !== 'string' || !/\p{L}/u.test(value) || NOT_COPY.test(value.trim())) return false;
   if (key === undefined) return true;
-  if (SKIP_KEYS.has(key) || STRUCTURAL.test(key)) return false;
+  if (!isCopyKey(key, section)) return false;
   // A rule's value compares against an option ID; it is not shown to the visitor.
   if (key === 'value' && parent && 'operator' in parent) return false;
   return true;
@@ -40,7 +45,7 @@ export function collectTexts(document) {
   const walk = (value, path, key, parent) => {
     if (Array.isArray(value)) value.forEach((item, index) => walk(item, [...path, index], key, value));
     else if (value && typeof value === 'object') for (const [name, child] of Object.entries(value)) walk(child, [...path, name], name, value);
-    else if (translatable(key, value, parent)) found.push({ path, text: value });
+    else if (translatable(key, value, parent, path[0])) found.push({ path, text: value });
   };
   walk(document, [], undefined, undefined);
   return found;

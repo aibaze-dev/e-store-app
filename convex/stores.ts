@@ -7,6 +7,10 @@ import { storeCheckout, storeDownsell, storeLanguage, storeOffer, storePostPurch
 import { storeProductName } from '../shared/artifact-registry.js';
 import { videoSource } from '../shared/post-purchase.js';
 import { MAX_PIXELS } from '../shared/pixels.js';
+import { currencyDigits } from '../shared/currencies.js';
+
+// Every new store starts selling this catalog product; the offer and its price are edited afterwards.
+export const DEFAULT_MAIN_PRODUCT_ID = 'jn767wae0v4t9kz552xg7gben98k3vf1';
 
 // Optional VSL of the downsell page: only known players or a stored/direct video file.
 function cleanVideoUrl(value: string | undefined) {
@@ -128,11 +132,31 @@ export const get = query({
   },
 });
 
+// The panel only sends the campaign settings (name, address, status, currency, language): the
+// offer starts with DEFAULT_MAIN_PRODUCT_ID at a placeholder price of 10 units of the currency.
 export const create = mutation({
-  args: { ...fields, subdomain: v.optional(v.string()) },
-  handler: async (ctx, { subdomain, ...args }) => {
+  args: {
+    ...fields,
+    offer: v.optional(storeOffer),
+    postPurchase: v.optional(storePostPurchase),
+    tracking: v.optional(fields.tracking),
+    subdomain: v.optional(v.string()),
+  },
+  handler: async (ctx, { subdomain, offer, postPurchase, tracking, ...args }) => {
     await requireAdmin(ctx);
-    const id = await ctx.db.insert('stores', await clean(ctx, args));
+    let defaultOffer = offer;
+    if (!defaultOffer) {
+      const mainProductId = ctx.db.normalizeId('products', DEFAULT_MAIN_PRODUCT_ID);
+      if (!mainProductId || !(await ctx.db.get(mainProductId))) fail('No se encontró el producto principal por defecto de las tiendas nuevas.');
+      const price = 10 * 10 ** (currencyDigits(cleanCurrency(args.currency)) ?? 2);
+      defaultOffer = { mainProductId, price, bonuses: [], upsells: [] };
+    }
+    const id = await ctx.db.insert('stores', await clean(ctx, {
+      ...args,
+      offer: defaultOffer,
+      postPurchase: postPurchase ?? { enabled: false, price: 0 },
+      tracking: tracking ?? { metaPixelIds: [] },
+    }));
     if (subdomain?.trim()) await setAddress(ctx, id, subdomain);
     return id;
   },

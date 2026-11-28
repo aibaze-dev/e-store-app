@@ -2,13 +2,16 @@ import { v } from 'convex/values';
 import { mutation, query, type Doc } from './lib/functions';
 import { requireAdmin } from './lib/permissions';
 import { cleanText, cleanUrl, cleanAmount, cleanCurrency, fail } from './lib/validation';
-import { artifactTitles, deliverable } from './schema';
+import { artifactTitles, deliverable, productTexts } from './schema';
+import { cleanProductTexts } from './lib/product_texts';
 import { artifacts } from '../shared/artifact-registry.js';
 import { findLanguage } from '../shared/languages.js';
 
 const fields = {
   name: v.string(),
   shortDescription: v.optional(v.string()),
+  // Name and purchase description per store language; omitted keeps the saved ones.
+  texts: v.optional(productTexts),
   featured: v.optional(v.boolean()),
   // null clears the language; omitted keeps the saved one.
   language: v.optional(v.union(v.null(), v.string())),
@@ -29,7 +32,7 @@ function cleanLanguage(code: string | null) {
   return code;
 }
 
-function clean(args: { name: string; shortDescription?: string; featured?: boolean; language?: string | null; referencePrice?: { currency: string; value: number } | null; description: string; coverUrl: string; status: 'active' | 'archived'; deliverables: { title: string; url: string; kind?: 'file' | 'link' }[] }, type: EditableType = 'e-book') {
+function clean(args: { name: string; shortDescription?: string; texts?: typeof productTexts.type; featured?: boolean; language?: string | null; referencePrice?: { currency: string; value: number } | null; description: string; coverUrl: string; status: 'active' | 'archived'; deliverables: { title: string; url: string; kind?: 'file' | 'link' }[] }, type: EditableType = 'e-book') {
   if (args.deliverables.length > 30) fail('Entregables: usá hasta 30 documentos o enlaces por producto.');
   // An app delivers exactly one thing: the link to it, named after the product.
   if (type === 'app') {
@@ -39,6 +42,7 @@ function clean(args: { name: string; shortDescription?: string; featured?: boole
   return {
     type,
     ...(args.shortDescription !== undefined ? { shortDescription: cleanText(args.shortDescription, 'Descripción corta', 180) } : {}),
+    ...(args.texts !== undefined ? { texts: cleanProductTexts(args.texts) } : {}),
     ...(args.featured !== undefined ? { featured: args.featured } : {}),
     ...(args.language !== undefined ? { language: cleanLanguage(args.language) } : {}),
     ...(args.referencePrice !== undefined ? { referencePrice: args.referencePrice === null ? null : { currency: cleanCurrency(args.referencePrice.currency), value: cleanAmount(args.referencePrice.value, 'Precio de referencia') } } : {}),
@@ -144,7 +148,7 @@ export const artifactTitle = query({
   args: { slug: v.string() },
   handler: async (ctx, { slug }) => {
     const product = await ctx.db.query('products').withIndex('by_artifact_slug', q => q.eq('artifactSlug', slug)).unique();
-    return product && { name: product.name, artifactTitles: product.artifactTitles };
+    return product && { name: product.name, artifactTitles: product.artifactTitles, texts: product.texts };
   },
 });
 

@@ -32,7 +32,7 @@ const PlainDescription = ({ className = '', ...props }) => <p data-slot="dialog-
 
 // Content of the post-purchase modal: the thank-you page shows it inside a dialog and the
 // panel preview inside a mock of that dialog. `payment` replaces the buttons once accepted.
-export default function PostPurchaseOfferCard({ offer, currency, stage, deadline, preview = false, previewState = 'offer', busy = false, error = '', canPurchase = false, onAccept, onDecline, payment = null, Title = PlainTitle, Description = PlainDescription }) {
+export default function PostPurchaseOfferCard({ offer, currency, stage, deadline, preview = false, previewState = 'offer', busy = false, error = '', canPurchase = false, onAccept, onDecline, payment = null, editorSection, Title = PlainTitle, Description = PlainDescription }) {
   const edit = usePreviewSection();
   const titleRef = useRef(null);
   const previousStage = useRef(stage);
@@ -61,7 +61,7 @@ export default function PostPurchaseOfferCard({ offer, currency, stage, deadline
   const timer = deadline && <OfferTimer deadline={deadline} />;
 
   return <>
-    <div {...edit(final ? 'postPurchaseFinal' : discounted ? 'postPurchaseDownsell' : 'postPurchase')} className="space-y-2 pr-8">
+    <div {...edit(editorSection ?? (final ? 'postPurchaseFinal' : discounted ? 'postPurchaseDownsell' : 'postPurchase'))} className="space-y-2 pr-8">
       {copy.eyebrow && !discounted && <p className="text-xs font-bold tracking-widest text-primary uppercase">{copy.eyebrow}</p>}
       {discounted && options.showDiscount && <p className="text-xs font-bold tracking-widest text-primary uppercase">{purchaseText(labels, 'discount', { porcentaje: percent })}</p>}
       <Title ref={titleRef} tabIndex={-1}>{title}</Title>

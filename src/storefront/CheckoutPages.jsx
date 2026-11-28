@@ -1,4 +1,4 @@
-import { postLabels, backPopupConfig, purchaseText } from '../../shared/purchase-copy.js';
+import { postLabels, backPopupConfig, offerProductText, purchaseText } from '../../shared/purchase-copy.js';
 import { checkoutConfig, checkoutText } from '../../shared/checkout-copy.js';
 import { viewLanguage } from '../../shared/landing-copy.js';
 import { readQuizToken } from './quiz-session.js';
@@ -227,7 +227,8 @@ export function DownsellOffer({ view, via }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const { offer, store, downsell } = view;
-  useEffect(() => { document.title = offer.main.name; }, [offer.main.name]);
+  const productName = offerProductText(offer.main, view.content).name;
+  useEffect(() => { document.title = productName; }, [productName]);
 
   async function pay(final, fresh = false) {
     if (busy) return;
@@ -270,12 +271,16 @@ export function DownsellOfferView({ view, origin = 'direct', payment, busy = fal
     if (preview) setAccepted(true);
     else onPay(final);
   }
+  const mainText = offerProductText(offer.main, view.content);
   const finalCard = <PostPurchaseOfferCard
-    offer={{ ...offer.main, finalPrice: downsell.finalPrice, finalPercent: downsell.finalPercent,
-      content: { language: store.language, postOptions: { showPaymentNote: false }, postPurchase: {
-        finalText: `Your discount goes from ${downsell.percent}% to ${downsell.finalPercent}% on ${offer.main.name}.`,
+    offer={{ ...offer.main, name: mainText.name, finalPrice: downsell.finalPrice, finalPercent: downsell.finalPercent,
+      content: { language: store.language, postLabels: labels, postOptions: { showPaymentNote: false }, postPurchase: {
+        finalTitle: copy.finalTitle, finalCtaText: copy.finalAccept, declineText: copy.finalDecline,
+        finalText: purchaseText(copy, 'finalDiscountText', {
+          porcentaje: downsell.percent, porcentajeFinal: downsell.finalPercent, producto: mainText.name,
+        }),
       } } }}
-    currency={store.currency} stage="final" preview={preview} canPurchase={preview || Boolean(stripeKey)}
+    currency={store.currency} stage="final" editorSection="popupBack" preview={preview} canPurchase={preview || Boolean(stripeKey)}
     Title={preview ? undefined : DialogTitle} Description={preview ? undefined : DialogDescription}
     onAccept={() => accept(true)} onDecline={leave} />;
   const theme = classicTheme(view.content?.style?.accentColor);
@@ -294,24 +299,24 @@ export function DownsellOfferView({ view, origin = 'direct', payment, busy = fal
       <section className="overflow-hidden rounded-xl border bg-card" aria-label={copy.offerLabel}>
         <div className="space-y-4 p-5">
           <div className="flex gap-4">
-            <Thumb src={offer.main.coverUrl} name={offer.main.name} className="h-24 w-20" />
+            <Thumb src={offer.main.coverUrl} name={mainText.name} className="h-24 w-20" />
             <div className="min-w-0 flex-1 space-y-2">
-              <h2 className="leading-snug font-semibold">{offer.main.name}</h2>
+              <h2 className="leading-snug font-semibold">{mainText.name}</h2>
               <p className="flex flex-wrap items-baseline gap-x-2">
                 <del className="text-sm text-muted-foreground">{money(offer.main.price)}</del>
                 <strong className="text-xl text-primary">{money(price)}</strong>
                 <span className="text-sm font-semibold text-primary">{purchaseText(copy, 'savings', { porcentaje: percent })}</span>
               </p>
-              {(offer.main.shortDescription || offer.main.description) && <p className="line-clamp-3 text-sm leading-6 text-muted-foreground">{offer.main.shortDescription || offer.main.description}</p>}
+              {mainText.description && <p className="line-clamp-3 text-sm leading-6 text-muted-foreground">{mainText.description}</p>}
             </div>
           </div>
           {offer.bonuses.length > 0 && <div className="space-y-2">
             <p className="flex items-center gap-2 text-sm font-semibold"><Gift className="size-4 text-primary" aria-hidden="true" />{copy.bonuses}</p>
             <ul className="space-y-2">{offer.bonuses.map(bonus => <li key={bonus.productId} className="flex items-center gap-3 text-sm text-muted-foreground">
-              <span className="min-w-0 flex-1 truncate">{bonus.name}</span>{bonus.referenceValue > 0 && <del className="whitespace-nowrap">{money(bonus.referenceValue)}</del>}<Badge>{checkout.free}</Badge>
+              <span className="min-w-0 flex-1 truncate">{offerProductText(bonus, view.content).name}</span>{bonus.referenceValue > 0 && <del className="whitespace-nowrap">{money(bonus.referenceValue)}</del>}<Badge>{checkout.free}</Badge>
             </li>)}</ul>
           </div>}
-          {(payment || accepted) && <p role="status" className="text-sm font-semibold checkout-positive">Promo code applied · ATENEO_DISC</p>}
+          {(payment || accepted) && <p role="status" className="text-sm font-semibold checkout-positive">{purchaseText(copy, 'promoApplied', { codigo: 'ATENEO_DISC' })}</p>}
           <dl className="space-y-2 border-t pt-4 text-sm">
             <div className="flex justify-between gap-4"><dt className="text-muted-foreground">{copy.subtotal}</dt><dd>{money(offer.main.price)}</dd></div>
             <div className="flex justify-between gap-4"><dt className="text-muted-foreground">{copy.discount}</dt><dd className="font-semibold text-primary">-{money(offer.main.price - price)}</dd></div>
@@ -325,12 +330,12 @@ export function DownsellOfferView({ view, origin = 'direct', payment, busy = fal
         <Button size="lg" className="h-auto min-h-14 w-full whitespace-normal py-3 text-base" onClick={() => accept(useFinal)} disabled={busy || (!preview && !stripeKey)}>
           {busy && <LoaderCircle className="animate-spin" aria-hidden="true" />}{busy ? labels.preparing : copy.cta}
         </Button>
-        <Button type="button" variant="ghost" className="w-full" disabled={busy} onClick={canImprove && !useFinal ? () => setFinalOpen(true) : leave}>I’m not ready yet</Button>
+        <Button type="button" variant="ghost" className="w-full" disabled={busy} onClick={canImprove && !useFinal ? () => setFinalOpen(true) : leave}>{copy.pageDecline}</Button>
       </div>}
       <p className="flex justify-center gap-1.5 text-xs text-muted-foreground"><LockKeyhole className="size-3.5" aria-hidden="true" />{checkout.secure}</p>
     </main>
     {finalOpen && canImprove && (preview
-      ? <div className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-4"><section role="dialog" aria-label="Final offer" className="classic-offer-dialog grid max-h-full w-full max-w-md gap-5 overflow-y-auto p-6" style={theme}>{finalCard}</section></div>
+      ? <div className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-4"><section role="dialog" aria-label={copy.finalTitle} className="classic-offer-dialog grid max-h-full w-full max-w-md gap-5 overflow-y-auto p-6" style={theme}>{finalCard}</section></div>
       : <Dialog open onOpenChange={next => { if (!next) leave(); }}>
           <DialogContent closeLabel={copy.close} className="classic-offer-dialog" style={theme}>{finalCard}</DialogContent>
         </Dialog>)}

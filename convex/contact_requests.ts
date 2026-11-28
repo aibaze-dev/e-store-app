@@ -221,6 +221,23 @@ export const counts = query({
   },
 });
 
+// Stores with open support requests, for the bell in the panel header. Each store's count
+// stops at COUNT_LIMIT + 1 so the query stays cheap however much a store has pending.
+export const openByStore = query({
+  args: {},
+  handler: async ctx => {
+    await requireAdmin(ctx);
+    const stores = await ctx.db.query('stores').order('desc').collect();
+    const rows = await Promise.all(stores.map(async store => ({
+      storeId: store._id,
+      name: store.name,
+      open: (await ctx.db.query('contactRequests').withIndex('by_store_status', q => q.eq('storeId', store._id).eq('status', 'open')).take(COUNT_LIMIT + 1)).length,
+    })));
+    // A count of COUNT_LIMIT + 1 means "more than COUNT_LIMIT"; the panel shows it as such.
+    return { stores: rows.filter(row => row.open > 0), limit: COUNT_LIMIT };
+  },
+});
+
 export const setStatus = mutation({
   args: { id: v.id('contactRequests'), status: v.union(v.literal('open'), v.literal('closed')) },
   handler: async (ctx, { id, status }) => {

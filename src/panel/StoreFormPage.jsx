@@ -101,10 +101,12 @@ function toArgs(form) {
 
 export default function StoreFormPage({ section }) {
   const titles = { settings: 'Configuración', offer: 'Productos y oferta', post: 'Oferta post-compra', downsell: 'Downsell' };
-  const show = key => !section || section === key || (section === 'offer' && ['main', 'bonuses', 'upsells'].includes(key));
   const { storeId } = useParams();
+  // Creating a store only asks for the campaign settings; the server starts the offer with the
+  // default product, and the rest is edited afterwards from each section.
+  const show = key => (storeId ? !section || section === key || (section === 'offer' && ['main', 'bonuses', 'upsells'].includes(key)) : key === 'settings');
   const navigate = useNavigate();
-  const products = useQuery(api.products.list, {});
+  const products = useQuery(api.products.list, storeId ? {} : 'skip');
   const existing = useQuery(api.stores.get, storeId ? { id: storeId } : 'skip');
   const create = useMutation(api.stores.create);
   const update = useMutation(api.stores.update);
@@ -120,15 +122,15 @@ export default function StoreFormPage({ section }) {
   if (storeId && existing === null) return <EmptyState title="Esta tienda ya no existe">
     <Button asChild variant="outline"><Link to="/panel/tiendas">Volver a tiendas</Link></Button>
   </EmptyState>;
-  if (!form || products === undefined) return <PageSkeleton label="Cargando tienda" />;
-  if (products.length === 0) return <EmptyState title="Primero cargá un producto">
+  if (!form || (storeId && products === undefined)) return <PageSkeleton label="Cargando tienda" />;
+  if (storeId && products.length === 0) return <EmptyState title="Primero cargá un producto">
     <p>Una tienda vende un ebook del catálogo. Creá el producto con sus entregables y después volvé a armar la tienda.</p>
     <Button asChild><Link to={`${productsPath}/nuevo`}><Plus aria-hidden="true" />Nuevo producto</Link></Button>
   </EmptyState>;
 
   const set = change => { setSaved(false); setForm(current => ({ ...current, ...change })); };
   const used = [form.mainProductId, ...form.bonuses, ...form.upsells.map(upsell => upsell.productId), form.postProductId];
-  const options = products.filter(product => product.status === 'active' || used.includes(product._id));
+  const options = (products ?? []).filter(product => product.status === 'active' || used.includes(product._id));
   const productSelect = (props, value, onChange) => <NativeSelect {...props} value={value} onChange={event => onChange(event.target.value)} disabled={busy}>
     <option value="">Elegí un producto</option>
     {options.map(product => <option key={product._id} value={product._id}>{storeProductName(product, form.language)}{product.type === 'artifact' ? ' · Artefacto' : product.type === 'app' ? ' · App' : ''}{product.status === 'archived' ? ' (archivado)' : ''}</option>)}
@@ -148,6 +150,16 @@ export default function StoreFormPage({ section }) {
     if (busy) return;
     setError(''); setSaved(false);
     let args;
+    if (!storeId) {
+      setBusy(true);
+      try {
+        const subdomain = form.subdomain.trim().toLowerCase();
+        const id = await create({ name: form.name, status: form.status, currency: form.currency.trim().toUpperCase(), language: form.language, ...(subdomain ? { subdomain } : {}) });
+        navigate(`/panel/tiendas/${id}/landing`);
+      } catch (failure) { setError(errorText(failure, 'No se pudo crear la tienda. Volvé a intentar.')); }
+      finally { setBusy(false); }
+      return;
+    }
     try {
       const productReference = products.find(product => product._id === form.mainProductId)?.referencePrice;
       args = toArgs(productReference !== undefined ? { ...form, compareAtPrice: '' } : form);
@@ -160,15 +172,12 @@ export default function StoreFormPage({ section }) {
     try {
       if (show('settings') && form.language) args.language = form.language;
       const subdomain = form.subdomain.trim().toLowerCase();
-      if (storeId) {
-        // The address is validated first, so a taken or invalid one stops the whole save.
-        if (subdomain && subdomain !== (existing.subdomain ?? '')) await setSubdomain({ id: storeId, subdomain });
-        await update({ id: storeId, ...args });
-        // The server drops empty and repeated pixels: show what was saved.
-        setForm(current => ({ ...current, subdomain, metaPixelIds: [...new Set(args.tracking.metaPixelIds)] }));
-        setSaved(true);
-      }
-      else navigate(`/panel/tiendas/${await create({ ...args, ...(subdomain ? { subdomain } : {}) })}/landing`);
+      // The address is validated first, so a taken or invalid one stops the whole save.
+      if (subdomain && subdomain !== (existing.subdomain ?? '')) await setSubdomain({ id: storeId, subdomain });
+      await update({ id: storeId, ...args });
+      // The server drops empty and repeated pixels: show what was saved.
+      setForm(current => ({ ...current, subdomain, metaPixelIds: [...new Set(args.tracking.metaPixelIds)] }));
+      setSaved(true);
     } catch (failure) { setError(errorText(failure, 'No se pudo guardar la tienda. Volvé a intentar.')); }
     finally { setBusy(false); }
   }
@@ -289,7 +298,7 @@ export default function StoreFormPage({ section }) {
       </CardContent>
     </Card>}
 
-    {show('settings') && <Card>
+    {storeId && show('settings') && <Card>
       <CardHeader><CardTitle>Seguimiento</CardTitle><CardDescription>Con un ID de Meta Pixel se envían los eventos PageView, InitiateCheckout y Purchase desde el navegador del visitante. Si varios portafolios comerciales anuncian esta tienda, cargá el pixel de cada uno: todos reciben los mismos eventos y Meta atribuye cada venta a la cuenta publicitaria que la generó.</CardDescription></CardHeader>
       <CardContent className="space-y-4">
         {form.metaPixelIds.length === 0 && <p className="text-sm text-muted-foreground">Esta tienda no usa pixel.</p>}
@@ -304,6 +313,7 @@ export default function StoreFormPage({ section }) {
     <ErrorAlert>{error}</ErrorAlert>
     <div className="flex flex-wrap items-center gap-3">
       <Button type="submit" size="lg" disabled={busy}>{busy && <LoaderCircle className="animate-spin" aria-hidden="true" />}{busy ? 'Guardando…' : storeId ? 'Guardar cambios' : 'Crear tienda y armar landing'}</Button>
+      {!storeId && <p className="text-sm text-muted-foreground">El producto principal, los bonos, extras y el pixel se configuran después desde la tienda.</p>}
       <p className="text-sm text-muted-foreground" role="status">{saved && <span className="inline-flex items-center gap-2"><Check className="size-4" aria-hidden="true" />Cambios guardados.</span>}</p>
     </div>
   </form></UploadContext.Provider>;

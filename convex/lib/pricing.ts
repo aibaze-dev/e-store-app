@@ -4,7 +4,7 @@ import type { Doc } from './functions';
 import { deliveryLink } from './deliveries';
 import { fail } from './validation';
 
-type Product = Pick<Doc<'products'>, '_id' | 'name' | 'type' | 'artifactSlug' | 'artifactTitles' | 'deliverables'>;
+type Product = Pick<Doc<'products'>, '_id' | 'name' | 'type' | 'artifactSlug' | 'artifactTitles' | 'texts' | 'deliverables'>;
 type Store = {
   language?: Doc<'stores'>['language'];
   offer: {

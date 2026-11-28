@@ -9,7 +9,8 @@ import { mutation, query, type Id } from './lib/functions';
 import { requireAdmin } from './lib/permissions';
 import { buildLandingView, buildPostPurchaseView } from './lib/landing_view';
 import { cleanSubdomain, cleanText, cleanUrl, fail } from './lib/validation';
-import { landingContent } from './schema';
+import { landingContent, purchaseFields, storeLanguage } from './schema';
+import { saveOfferProductTexts } from './lib/product_texts';
 import { CLASSIC_STORY } from '../shared/classic-design.js';
 
 const TEMPLATES = ['classic'];
@@ -254,16 +255,20 @@ export const preview = query({
 });
 
 export const saveDraft = mutation({
-  args: { storeId: v.id('stores'), subdomain: v.optional(v.string()), type: landingKind, template: v.optional(v.string()), draft: v.optional(landingContent), quiz: v.optional(v.any()) },
+  // productLanguage: language of the product texts in draft.offerProducts; the store's by default.
+  args: { storeId: v.id('stores'), subdomain: v.optional(v.string()), type: landingKind, template: v.optional(v.string()), draft: v.optional(landingContent), productLanguage: v.optional(storeLanguage), quiz: v.optional(v.any()) },
   handler: async (ctx, args) => {
     await requireAdmin(ctx);
     if (args.type === 'quiz') return saveQuizDraft(ctx, args.storeId, args.subdomain, args.quiz);
     if (!args.draft) fail('Falta el contenido clásico.');
     const template = args.template ?? 'classic';
-    if (!(await ctx.db.get(args.storeId))) fail('La tienda ya no existe.');
+    const store = await ctx.db.get(args.storeId);
+    if (!store) fail('La tienda ya no existe.');
     if (!TEMPLATES.includes(template)) fail('Plantilla: elegí una plantilla disponible.');
     const subdomain = await resolveAddress(ctx, args.storeId, args.subdomain);
     const draft = cleanContent(args.draft);
+    // Product names and descriptions belong to the catalog, not to this landing.
+    if (args.draft.offerProducts) await saveOfferProductTexts(ctx, store, args.productLanguage ?? store.language ?? 'en', args.draft.offerProducts);
     const existing = await forStore(ctx, args.storeId);
     await ctx.db.patch(args.storeId, { purchaseDraft: draft });
     if (existing) {
@@ -303,7 +308,7 @@ export const cloneFrom = mutation({
     const source = await ctx.db.get(sourceStoreId);
     const landing = await forStore(ctx, sourceStoreId);
     if (!source || !landing?.published) fail('Esa tienda no tiene una landing publicada.');
-    const { offer, postPurchase, downsell, checkout, currency } = source;
+    const { offer, postPurchase, downsell, checkout, currency, language } = source;
     const productIds = [offer.mainProductId, ...offer.bonuses.map(item => item.productId), ...offer.upsells.map(item => item.productId), ...(postPurchase.productId ? [postPurchase.productId] : [])];
     for (const id of productIds) if (!(await ctx.db.get(id))) fail('Uno de los productos de esa tienda ya no existe. Corregí su oferta antes de copiarla.');
     // Same rule as saving the store: an active store sells a product that has something to deliver.
@@ -311,8 +316,16 @@ export const cloneFrom = mutation({
     if (target.status === 'active' && !main?.deliverables.length) fail('El producto principal de esa tienda no tiene entregables y esta tienda está activa. Agregale un entregable o pasá esta tienda a borrador.');
     // Like saveDraft: the address is the one set in Configuración.
     const subdomain = await resolveAddress(ctx, storeId);
-    const draft = cleanContent(landing.published);
-    await ctx.db.patch(storeId, { currency, offer, postPurchase, downsell, checkout, purchaseDraft: draft });
+    // Checkout and delivery read the store's published purchase content. Older stores
+    // may only have the classic publication. Use the same sources as those public routes.
+    const purchase = source.purchasePublished ?? landing.published;
+    // Product texts travel with the products of the copied offer.
+    const { offerProducts: _legacyCopy, ...draft } = landing.published;
+    for (const key of Object.keys(purchaseFields) as (keyof typeof purchaseFields)[]) {
+      if (purchase[key] === undefined) delete draft[key];
+      else Object.assign(draft, { [key]: purchase[key] });
+    }
+    await ctx.db.patch(storeId, { currency, language, offer, postPurchase, downsell, checkout, purchaseDraft: draft });
     const existing = await forStore(ctx, storeId);
     if (existing) await ctx.db.patch(existing._id, { subdomain, template: landing.template, draft });
     else await ctx.db.insert('landings', { storeId, subdomain, template: landing.template, draft });

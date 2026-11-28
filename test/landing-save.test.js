@@ -11,11 +11,12 @@ beforeEach(() => { vi.stubEnv('ADMIN_EMAILS', ADMIN); });
 afterEach(() => { vi.unstubAllEnvs(); });
 
 // A value for every field the schema allows, optional ones included.
-function sample(validator, key = '') {
+function sample(validator, productId, key = '') {
   switch (validator.kind) {
-    case 'object': return Object.fromEntries(Object.entries(validator.fields).map(([name, field]) => [name, sample(field, name)]));
-    case 'array': return [sample(validator.element, key)];
-    case 'union': { const literal = validator.members.find(member => member.kind === 'literal'); return literal ? literal.value : sample(validator.members.at(-1), key); }
+    case 'object': return Object.fromEntries(Object.entries(validator.fields).map(([name, field]) => [name, sample(field, productId, name)]));
+    case 'array': return [sample(validator.element, productId, key)];
+    case 'record': return { [productId]: sample(validator.value, productId) };
+    case 'union': { const literal = validator.members.find(member => member.kind === 'literal'); return literal ? literal.value : sample(validator.members.at(-1), productId, key); }
     case 'literal': return validator.value;
     case 'boolean': return true;
     case 'float64': return 1;
@@ -40,7 +41,8 @@ const UNUSED = [
   // Retired support-reply texts: still valid in stored documents, dropped on save.
   'postLabels.supportReplySubject', 'postLabels.supportReplyQuote', 'postLabels.supportReplyTitle', 'postLabels.supportReplyNote', 'postLabels.supportReplyButton',
 ];
-const used = lines => lines.filter(line => !UNUSED.includes(line.split(' = ')[0])).sort();
+// Product names and descriptions are saved to the products, never in the landing.
+const used = lines => lines.filter(line => !UNUSED.includes(line.split(' = ')[0]) && !line.startsWith('offerProducts.')).sort();
 
 function quiz() {
   const value = createAdvancedQuizTemplate('Guía');
@@ -61,14 +63,16 @@ async function fixture() {
 
 describe('saving a landing', () => {
   it('keeps every field of the content, on the first save and when the editor saves it again', async () => {
-    const { t, admin, storeId } = await fixture();
-    const full = sample(landingContent);
+    const { t, admin, storeId, store: config } = await fixture();
+    const full = sample(landingContent, config.offer.mainProductId);
     const save = draft => admin.mutation(api.landings.saveDraft, { storeId, subdomain: 'completa', template: 'classic', draft });
     const stored = async () => (await admin.query(api.landings.getForStore, { storeId })).draft;
 
     await save(full);
     const first = await stored();
     expect(leaves(first).sort()).toEqual(used(leaves(full)));
+    // A store without a language sells in English.
+    expect((await t.run(ctx => ctx.db.get(config.offer.mainProductId))).texts).toEqual({ en: { name: 'Texto de name', description: 'Texto de description' } });
 
     // The editor loads the draft through these two functions and sends the result back.
     const store = await admin.query(api.stores.get, { id: storeId });
