@@ -1,4 +1,4 @@
-import { useStoreWorkspace } from './StoreWorkspace.jsx';
+import { productsPath } from '@/lib/panel-routes.js';
 import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery } from 'convex/react';
@@ -59,12 +59,11 @@ function EbookCard({ product, to, stores = [], onDelete }) {
 }
 
 export default function ProductsPage() {
-  const { productsPath, store: currentStore } = useStoreWorkspace();
   const resources = useQuery(api.products.list, {});
   const usage = useQuery(api.products.storeUsage, {});
   const stores = useQuery(api.stores.list, {});
   const [scope, setScope] = useState('all');
-  const [storeId, setStoreId] = useState(currentStore?._id ?? '');
+  const [storeId, setStoreId] = useState('');
   const scopeStoreId = storeId || stores?.[0]?._id || '';
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('all');
@@ -107,7 +106,7 @@ export default function ProductsPage() {
 
   return <div className="space-y-6" ref={catalog} tabIndex={-1}>
     <CatalogHeader
-      eyebrow="Recursos compartidos"
+      eyebrow="Espacio global"
       icon={Library}
       title="Catálogo de ebooks"
       description="Cada ebook o app se carga una sola vez y puede usarse como principal, bono o extra en cualquiera de tus tiendas."

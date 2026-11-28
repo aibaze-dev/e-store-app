@@ -10,7 +10,6 @@ import { EmptyState, Field, PageSkeleton } from '@/components/Field.jsx';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { cn } from '@/lib/utils';
-import { useStoreWorkspace } from './StoreWorkspace.jsx';
 
 const SCOPES = [{ id: 'all', label: 'Todos' }, { id: 'store', label: 'Por tienda' }, { id: 'none', label: 'Sin tienda' }];
 import { CatalogHeader, CoverArt, StatusPill } from './CatalogParts.jsx';
@@ -55,12 +54,11 @@ function ArtifactCard({ artifact, product, stores = [] }) {
 }
 
 export default function ArtifactsPage() {
-  const { store: currentStore } = useStoreWorkspace();
   const products = useQuery(api.products.list, {});
   const usage = useQuery(api.products.storeUsage, {});
   const stores = useQuery(api.stores.list, {});
   const [scope, setScope] = useState('all');
-  const [storeId, setStoreId] = useState(currentStore?._id ?? '');
+  const [storeId, setStoreId] = useState('');
   const scopeStoreId = storeId || stores?.[0]?._id || '';
   const productFor = artifact => products?.find(item => item.type === 'artifact' && item.artifactSlug === artifact.slug);
   // An artifact without a product sheet cannot be offered, so it belongs to no store.

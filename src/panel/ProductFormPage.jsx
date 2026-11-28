@@ -1,5 +1,5 @@
+import { productsPath as catalogPath } from '@/lib/panel-routes.js';
 import { ImageField, FileField, UploadContext, useMediaUpload } from './ImageField.jsx';
-import { useStoreWorkspace } from './StoreWorkspace.jsx';
 import { useEffect, useId, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery } from 'convex/react';
@@ -44,8 +44,7 @@ export default function ProductFormPage({ artifactMode = false }) {
 }
 
 function ProductForm({ artifactMode, productId, artifactSlug }) {
-  const workspace = useStoreWorkspace();
-  const productsPath = artifactMode ? '/panel/artefactos' : workspace.productsPath;
+  const productsPath = artifactMode ? '/panel/artefactos' : catalogPath;
   const artifact = artifacts.find(item => item.slug === artifactSlug);
   const navigate = useNavigate();
   const product = useQuery(api.products.get, productId ? { id: productId } : 'skip');

@@ -1,3 +1,4 @@
+import { productsPath } from '@/lib/panel-routes.js';
 import { storeProductName } from '../../shared/artifact-registry.js';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
@@ -19,7 +20,6 @@ import { UploadContext, VideoField, useMediaUpload } from './ImageField.jsx';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { EmptyState, ErrorAlert, Field, PageSkeleton } from '@/components/Field.jsx';
 
-import { useStoreWorkspace } from './StoreWorkspace.jsx';
 import OfferSection from './OfferSection.jsx';
 
 const EMPTY = {
@@ -100,7 +100,6 @@ function toArgs(form) {
 }
 
 export default function StoreFormPage({ section }) {
-  const { productsPath } = useStoreWorkspace();
   const titles = { settings: 'Configuración', offer: 'Productos y oferta', post: 'Oferta post-compra', downsell: 'Downsell' };
   const show = key => !section || section === key || (section === 'offer' && ['main', 'bonuses', 'upsells'].includes(key));
   const { storeId } = useParams();

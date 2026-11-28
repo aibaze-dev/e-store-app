@@ -1,3 +1,4 @@
+import { productsPath } from '@/lib/panel-routes.js';
 import { storeProductName } from '../../shared/artifact-registry.js';
 import { mainDiscountPrices } from '../../shared/post-purchase.js';
 import { POST_LABEL_FIELDS, POST_LABEL_GROUPS, postLabelDefaults, POST_OPTIONAL_FIELDS, POST_OPTION_FIELDS, POPUP_OPTION_FIELDS, LANDING_EXIT_FIELDS, LANDING_EXIT_OPTIONAL_FIELDS, BACK_POPUP_FIELDS, BACK_POPUP_OPTIONAL_FIELDS, postOptions, popupOptions, landingExitConfig, backPopupConfig, PURCHASE_PREVIEW_STATES, POPUP_PREVIEW_TARGETS } from '../../shared/purchase-copy.js';
@@ -362,7 +363,7 @@ export function LandingConfigurator({ landing, store, products, hash = '', uploa
           {heading('bonusCards')}
           {button('bonusCards')}
           {field('bonusCards', 'note', 'Nota debajo del botón (opcional)', { maxLength: 240 })}
-          <p className="text-xs leading-6 text-muted-foreground">Cada tarjeta usa la portada, el nombre, la descripción corta y la descripción del producto bono: cada línea de la descripción es una viñeta (hasta 6). Si el bono tiene valor de referencia en la oferta, se muestra tachado junto a la etiqueta de gratis. Podés usarla junto con el carrusel de bonos o en su lugar. <Link to={`/panel/tiendas/${storeId}/catalogo`} target="_blank" rel="noreferrer" className="underline">Editar productos</Link></p>
+          <p className="text-xs leading-6 text-muted-foreground">Cada tarjeta usa la portada, el nombre, la descripción corta y la descripción del producto bono: cada línea de la descripción es una viñeta (hasta 6). Si el bono tiene valor de referencia en la oferta, se muestra tachado junto a la etiqueta de gratis. Podés usarla junto con el carrusel de bonos o en su lugar. <Link to={productsPath} target="_blank" rel="noreferrer" className="underline">Editar productos</Link></p>
           {labels('bonusCards')}
         </Section>
         <Section id="steps" attention={checks.steps} description="Los pasos numerados del recorrido" hidden={off('steps')}>
@@ -472,7 +473,7 @@ export function LandingConfigurator({ landing, store, products, hash = '', uploa
         <Section id="combo" attention={checks.combo} description="El resumen de la compra con los extras y el botón que acompaña al pie" hidden={off('combo')}>
           {toggle('combo', 'Mostrar el armado de la compra con los extras')}
           <p className="text-xs leading-6 text-muted-foreground">{store.offer.upsells.length > 0 ? 'Lista los extras de la tienda con sus precios. Con este bloque activo, los botones de la landing llevan hasta acá y el pago se inicia desde su botón.' : 'Esta tienda no tiene extras cargados: el bloque no se muestra y los botones van directo al checkout.'} <Link to={`/panel/tiendas/${storeId}/productos#upsells`} target="_blank" rel="noreferrer" className="underline">Configurar extras y precios</Link></p>
-          <p className="text-xs leading-6 text-muted-foreground">Las portadas, descripciones cortas, precios tachados y destacados se configuran en cada producto. Los porcentajes se calculan automáticamente. <Link to={`/panel/tiendas/${storeId}/catalogo`} className="underline">Editar productos</Link></p>
+          <p className="text-xs leading-6 text-muted-foreground">Las portadas, descripciones cortas, precios tachados y destacados se configuran en cada producto. Los porcentajes se calculan automáticamente. <Link to={productsPath} className="underline">Editar productos</Link></p>
           {field('combo', 'eyebrow', 'Etiqueta', { maxLength: 120 })}
           {field('combo', 'title', 'Título', { maxLength: 120 })}
           {field('combo', 'upsellText', 'Frase sobre los extras', { maxLength: 120 })}

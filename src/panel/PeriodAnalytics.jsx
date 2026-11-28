@@ -65,7 +65,7 @@ export default function PeriodAnalytics({ data, currency }) {
     return { ...row, label: row.day.slice(8) + '/' + row.day.slice(5, 7), interval: row.day };
   });
   const currencies = Object.keys(total.revenue).sort();
-  if (!currencies.length) currencies.push(currency);
+  if (!currencies.length && currency) currencies.push(currency);
   return <>
     <div className="grid gap-4 lg:grid-cols-2">
       <Trend title="Ventas pagas" icon={ShoppingBag} value={total.purchases} series={[sales]} points={points} unit={unit} />

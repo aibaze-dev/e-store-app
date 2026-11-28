@@ -107,24 +107,27 @@ export const report = action({
 // also covers existing transactions that predate this dashboard.
 export const readActivityTimes = internalQuery({
   args: {
-    storeId: v.id('stores'), start: v.number(), end: v.number(),
+    storeId: v.optional(v.id('stores')), start: v.number(), end: v.number(),
     series: v.union(v.literal('visits'), v.literal('purchases')), paginationOpts: paginationOptsValidator,
   },
   handler: async (ctx, { storeId, start, end, series, paginationOpts }) => {
     await requireAdmin(ctx);
     if (series === 'visits') {
-      const result = await ctx.db.query('pageViews')
-        .withIndex('by_store', q => q.eq('storeId', storeId).gte('_creationTime', start).lt('_creationTime', end))
-        .paginate(paginationOpts);
-      return { ...result, page: result.page };
+      const views = ctx.db.query('pageViews');
+      const inRange = storeId
+        ? views.withIndex('by_store', q => q.eq('storeId', storeId).gte('_creationTime', start).lt('_creationTime', end))
+        : views.withIndex('by_creation_time', q => q.gte('_creationTime', start).lt('_creationTime', end));
+      const result = await inRange.paginate(paginationOpts);
+      if (storeId) return result;
+      return { ...result, page: result.page.map(({ storeId, page, day }) => ({ storeId, page, day })) };
     }
     const result = await ctx.db.query('transactions')
       .withIndex('by_status_paid_at', q => q.eq('status', 'paid').gte('paidAt', start).lt('paidAt', end))
       .paginate(paginationOpts);
     const times = await Promise.all(result.page.map(async row => {
       const order = await ctx.db.get(row.orderId);
-      return order?.storeId === storeId && order.status === 'paid'
-        ? { at: row.paidAt, amount: row.amount, currency: row.currency, postPurchase: Boolean(order.parentOrderId), attribution: order.attribution } : null;
+      return order?.status === 'paid' && (!storeId || order.storeId === storeId)
+        ? { storeId: order.storeId, at: row.paidAt, amount: row.amount, currency: row.currency, postPurchase: Boolean(order.parentOrderId), attribution: order.attribution } : null;
     }));
     return { ...result, page: times.filter(row => row !== null) };
   },
@@ -160,5 +163,56 @@ export const rollingActivity = action({
     const { total, buckets, sources } = report.finish();
     const hours = buckets.map(({ key, ...counts }) => ({ ...counts, start: key, end: Math.min(end, key + hour), visits: counts.views }));
     return { asOf, hours, total, sources, day: day ?? null };
+  },
+});
+
+// Totals are bounded by days, stores and currencies, independently of traffic volume.
+export const globalReport = action({
+  args: { from: v.string(), to: v.string() },
+  handler: async (ctx, { from, to }) => {
+    await requireAdmin(ctx);
+    if (!validRange(from, to)) throw new ConvexError('Elegí un rango válido de hasta 366 días.');
+    const asOf = Date.now();
+    const start = startOfDate(from, business.timeZone);
+    const end = Math.min(asOf, startOfDate(shiftDate(to, 1), business.timeZone));
+    const counts = () => ({
+      views: 0, landingViews: 0, checkoutViews: 0, purchases: 0, checkoutPurchases: 0,
+      revenue: {} as Record<string, number>,
+    });
+    const total = counts();
+    const days = new Map<string, ReturnType<typeof counts>>();
+    const stores = new Map<string, ReturnType<typeof counts>>();
+    for (let day = from; day <= to; day = shiftDate(day, 1)) days.set(day, counts());
+    const read = makeFunctionReference<'query'>('analytics:readActivityTimes');
+    for (const series of ['visits', 'purchases'] as const) {
+      if (start >= end) break;
+      let cursor: string | null = null;
+      for (;;) {
+        const result = await ctx.runQuery(read, { start, end, series, paginationOpts: { cursor, numItems: 250 } });
+        for (const row of result.page) {
+          const day = days.get(series === 'visits' ? row.day : dateKey(row.at, business.timeZone));
+          if (!day) continue;
+          if (!stores.has(row.storeId)) stores.set(row.storeId, counts());
+          for (const target of [total, day, stores.get(row.storeId)!]) {
+            if (series === 'visits') {
+              target.views++;
+              if (row.page === 'landing') target.landingViews++;
+              else target.checkoutViews++;
+            } else {
+              target.purchases++;
+              if (!row.postPurchase) target.checkoutPurchases++;
+              target.revenue[row.currency] = (target.revenue[row.currency] ?? 0) + row.amount;
+            }
+          }
+        }
+        if (result.isDone) break;
+        cursor = result.continueCursor;
+      }
+    }
+    return {
+      asOf, total,
+      days: Array.from(days, ([day, metrics]) => ({ day, ...metrics })),
+      stores: Array.from(stores, ([storeId, metrics]) => ({ storeId, ...metrics })),
+    };
   },
 });

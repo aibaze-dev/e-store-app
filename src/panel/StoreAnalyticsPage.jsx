@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useAction, useConvexAuth } from 'convex/react';
 import { BarChart3, CalendarDays, RefreshCw } from 'lucide-react';
+import GlobalAnalyticsResults from './GlobalAnalyticsResults.jsx';
 import LiveAnalytics from './LiveAnalytics.jsx';
 import PeriodAnalytics from './PeriodAnalytics.jsx';
 import AnalyticsCharts from './AnalyticsCharts.jsx';
@@ -69,7 +70,9 @@ const periods = [
   ['12h', 'Últimas 12 horas'], ['1', 'Hoy'], ['7', '7 días'], ['30', '30 días'], ['custom', 'Personalizado'],
 ];
 
-function PeriodReport({ store, preset, from, to }) {
+function PeriodReport({ store, globalView, preset, from, to }) {
+  const globalReport = useAction(api.analytics.globalReport);
+  const storeId = store?._id;
   const daily = useAction(api.analytics.report);
   const rolling = useAction(api.analytics.rollingActivity);
   const [result, setResult] = useState({ data: null, error: '' });
@@ -84,9 +87,10 @@ function PeriodReport({ store, preset, from, to }) {
       try {
         const range = preset === 'custom' ? { from, to } : hourly ? null : presetRange(Number(preset));
         const singleDay = range && range.from === range.to;
-        const data = hourly || singleDay
-          ? await rolling({ storeId: store._id, ...(singleDay ? { day: range.from } : {}) })
-          : await daily({ storeId: store._id, ...range });
+        let data;
+        if (globalView) data = await globalReport(range);
+        else if (hourly || singleDay) data = await rolling({ storeId, ...(singleDay ? { day: range.from } : {}) });
+        else data = await daily({ storeId, ...range });
         if (active) setResult({ data, error: '' });
       } catch (error) {
         if (active) setResult({ data: null, error: errorText(error, 'No se pudieron cargar las analíticas del período.') });
@@ -102,38 +106,42 @@ function PeriodReport({ store, preset, from, to }) {
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', load);
     };
-  }, [daily, rolling, store._id, hourly, preset, from, to, retry]);
+  }, [globalView, globalReport, daily, rolling, storeId, hourly, preset, from, to, retry]);
   const { data, error } = result;
   return <>
-    {hourly && <LiveAnalytics storeId={store._id} />}
+    {hourly && <LiveAnalytics storeId={storeId} />}
     {error ? <div className="space-y-3"><ErrorAlert>{error}</ErrorAlert><Button variant="outline" onClick={() => setRetry(value => value + 1)}>Volver a intentar</Button></div>
       : data ? <>
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="text-lg font-semibold tracking-tight">{hourly ? 'Últimas 12 horas' : data.day ?? (data.days[0].day + ' — ' + data.days.at(-1).day)}</h2>
           <p className="text-xs text-muted-foreground">Actualizado {formatDate(data.asOf)} · {business.timeZone}</p>
         </div>
-        <AnalyticsResults data={data} currency={store.currency} />
+        {globalView ? <GlobalAnalyticsResults data={data} /> : <AnalyticsResults data={data} currency={store.currency} />}
       </> : <PageSkeleton label="Calculando las métricas del período" />}
   </>;
 }
 
-export default function StoreAnalyticsPage() {
+export default function StoreAnalyticsPage({ globalView = false }) {
   const { store } = useStoreWorkspace();
   const { isAuthenticated } = useConvexAuth();
-  const [preset, setPreset] = useState('12h');
+  const [preset, setPreset] = useState(globalView ? '7' : '12h');
   const [custom, setCustom] = useState(() => presetRange(7));
   const [refresh, setRefresh] = useState(0);
   const historical = preset === 'custom';
   const valid = !historical || validRange(custom.from, custom.to);
   const from = historical ? custom.from : undefined;
   const to = historical ? custom.to : undefined;
-  if (!store) return <EmptyState title="Seleccioná una tienda para ver sus analíticas" />;
+  const availablePeriods = globalView ? periods.filter(([key]) => key !== '12h') : periods;
+  if (!globalView && !store) return <EmptyState title="Seleccioná una tienda para ver sus analíticas" />;
   return <div className="space-y-5">
-    <header className="space-y-2"><p className="flex items-center gap-2 text-xs font-semibold tracking-wider text-primary uppercase"><BarChart3 className="size-4" aria-hidden="true" />{store.name}</p><h1 className="text-3xl font-semibold tracking-tight">Analíticas</h1></header>
+    <header className="space-y-2"><p className="flex items-center gap-2 text-xs font-semibold tracking-wider text-primary uppercase"><BarChart3 className="size-4" aria-hidden="true" />{globalView ? 'Recursos globales' : store.name}</p>
+      <h1 className="text-3xl font-semibold tracking-tight">{globalView ? 'Analíticas generales' : 'Analíticas'}</h1>
+      {globalView && <p className="text-sm leading-6 text-muted-foreground">Visitas y ventas de todas tus tiendas, con la facturación en la moneda original de cada pago.</p>}
+    </header>
     <section aria-label="Seleccionar período" className="dashboard-card space-y-4 px-4 py-3 sm:px-5">
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
         <span className="flex items-center gap-2 text-sm font-semibold"><CalendarDays size={17} aria-hidden="true" />Período</span>
-        <div role="group" aria-label="Período del informe" className="flex max-w-full flex-wrap gap-1">{periods.map(([key, label]) =>
+        <div role="group" aria-label="Período del informe" className="flex max-w-full flex-wrap gap-1">{availablePeriods.map(([key, label]) =>
           <Button key={key} variant={preset === key ? 'secondary' : 'ghost'} aria-pressed={preset === key} className="h-11 px-3 text-xs" onClick={() => setPreset(key)}>{label}</Button>
         )}</div>
         <Button className="ms-auto h-11" variant="ghost" disabled={!valid} onClick={() => setRefresh(value => value + 1)} aria-label="Actualizar período"><RefreshCw size={16} aria-hidden="true" /></Button>
@@ -144,6 +152,6 @@ export default function StoreAnalyticsPage() {
       </div>}
       {!valid && <p role="alert" className="text-sm text-destructive">Elegí fechas válidas, en orden, con un máximo de 366 días.</p>}
     </section>
-    {valid && (isAuthenticated ? <PeriodReport key={[store._id, preset, from, to, refresh].join('/')} store={store} preset={preset} from={from} to={to} /> : <PageSkeleton label="Conectando con las analíticas" />)}
+    {valid && (isAuthenticated ? <PeriodReport key={[store?._id, preset, from, to, refresh].join('/')} store={store} globalView={globalView} preset={preset} from={from} to={to} /> : <PageSkeleton label="Conectando con las analíticas" />)}
   </div>;
 }

@@ -8,7 +8,7 @@ export const api = {
   quizWizard: {generate:ref('quiz_wizard:generate')},
   translations: { landing: ref('translations:landing'), quiz: ref('translations:quiz') },
   quizImages: {generate:ref('quiz_images:generate')},
-  analytics: { rollingActivity: ref('analytics:rollingActivity'), liveSessions: ref('analytics:liveSessions'), recordView: ref('analytics:recordView'), report: ref('analytics:report') },
+  analytics: { globalReport: ref('analytics:globalReport'), rollingActivity: ref('analytics:rollingActivity'), liveSessions: ref('analytics:liveSessions'), recordView: ref('analytics:recordView'), report: ref('analytics:report') },
   auth: { getCurrentUser: ref('auth:getCurrentUser') },
   access: { check: ref('access:check') },
   products: { artifactTitle: ref('products:artifactTitle'), getByArtifactSlug: ref('products:getByArtifactSlug'), saveArtifact: ref('products:saveArtifact'), list: ref('products:list'), storeUsage: ref('products:storeUsage'), get: ref('products:get'), create: ref('products:create'), update: ref('products:update'), removeEbook: ref('products:removeEbook') },

@@ -5,11 +5,11 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Link, Navigate, NavLink, Route, Routes, matchPath, useLocation, useNavigate } from 'react-router-dom';
 import { useConvexAuth, useQuery } from 'convex/react';
 import { DropdownMenu } from 'radix-ui';
-import { ArrowUpRight, BadgePercent, LifeBuoy, BarChart3, BookOpen, Check, ChevronDown, CreditCard, LayoutDashboard, LayoutGrid, Library, LoaderCircle, LogOut, Menu, PanelTop, Plus, Settings2, ShoppingBag, ShoppingCart, Sparkles, X } from 'lucide-react';
+import { ArrowUpRight, BadgePercent, LifeBuoy, BarChart3, BookOpen, Check, ChevronDown, CreditCard, LayoutDashboard, Globe, LayoutGrid, LoaderCircle, LogOut, Menu, PanelTop, Plus, Settings2, ShoppingBag, ShoppingCart, Sparkles, X } from 'lucide-react';
 import brand from '@/config/brandData.json';
 import { api } from '@/lib/api.js';
 import { authClient } from '@/lib/auth-client.js';
-import { storePath, storeSwitchPath } from '@/lib/panel-routes.js';
+import { productsPath, storePath, storeSwitchPath } from '@/lib/panel-routes.js';
 import { groupStoresByName } from '@/lib/store-groups.js';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -17,6 +17,7 @@ import ErrorBoundary from '@/components/ErrorBoundary.jsx';
 import { InternalTheme, ThemeToggle } from '@/components/InternalTheme.jsx';
 import { EmptyState, ErrorAlert, PageSkeleton } from '@/components/Field.jsx';
 import { StoreWorkspaceContext } from './StoreWorkspace.jsx';
+import GlobalResourcesPage, { globalResources } from './GlobalResourcesPage.jsx';
 import ProductsPage from './ProductsPage.jsx';
 import ArtifactsPage from './ArtifactsPage.jsx';
 import ProductFormPage from './ProductFormPage.jsx';
@@ -109,7 +110,7 @@ export function WorkspaceLayout({ user, stores, selected, children }) {
   const sidebarRef = useRef(null);
   const mobileToggleRef = useRef(null);
   useEffect(() => {
-    if (mobileOpen) sidebarRef.current?.querySelector('button')?.focus();
+    if (mobileOpen) sidebarRef.current?.querySelector('a, button')?.focus();
   }, [mobileOpen]);
   const location = useLocation();
   const basePath = selected ? storePath(selected._id) : '/panel';
@@ -117,41 +118,47 @@ export function WorkspaceLayout({ user, stores, selected, children }) {
   const support = useQuery(api.contactRequests.counts, selected ? { storeId: selected._id } : 'skip');
   const badges = { support: support?.open ? (support.open > support.limit ? `${support.limit}+` : String(support.open)) : '' };
   const section = SECTIONS.find(item => location.pathname === `${basePath}${item.path ? `/${item.path}` : ''}`);
-  const title = location.pathname.startsWith('/panel/artefactos') ? 'Artefactos' : location.pathname === '/panel/tiendas' ? 'Todas las tiendas' : location.pathname === '/panel/tiendas/nueva' ? 'Nueva tienda' : location.pathname.includes('/catalogo') || location.pathname.startsWith('/panel/productos') ? 'Catálogo compartido' : section?.label || 'Tu tienda';
+  const globalSection = globalResources.find(({ path }) => matchPath(`${path}/*`, location.pathname));
+  const title = selected ? section?.label || 'Tu tienda'
+    : matchPath('/panel/tiendas/nueva', location.pathname) ? 'Nueva tienda' : globalSection?.label || 'Recursos globales';
   const closeMenu = () => {
     setMobileOpen(false);
     if (mobileOpen) mobileToggleRef.current?.focus();
   };
   return <InternalTheme className="workspace-theme">
     <div className="workspace-shell">
-      <aside ref={sidebarRef} id="store-navigation" className={cn('workspace-sidebar', mobileOpen && 'is-open')} aria-label="Navegación de la tienda" onKeyDown={event => { if (event.key === 'Escape' && !event.defaultPrevented) closeMenu(); }}>
-        <div className="p-4"><StoreSwitcher stores={stores} selected={selected} onNavigate={closeMenu} onCloseAutoFocus={event => {
-          if (sidebarRef.current?.getClientRects().length === 0) { event.preventDefault(); mobileToggleRef.current?.focus(); }
-        }} /></div>
-        <nav className="workspace-navigation" aria-label="Secciones de la tienda">
-          {selected ? NAV_GROUPS.map(group => <section key={group.id} className="workspace-nav-group" aria-labelledby={`nav-${group.id}`}>
-            <h2 id={`nav-${group.id}`} className="workspace-nav-label">{group.label}</h2>
-            {group.items.map(({ path, label, icon: Icon, badge }) => <NavLink key={path} end to={`${basePath}${path ? `/${path}` : ''}`} onClick={closeMenu} className={({ isActive }) => cn('workspace-nav-link', isActive && 'is-active')}><Icon className="size-[18px] shrink-0" aria-hidden="true" />{label}{badge && badges[badge] && <span className="ml-auto rounded-full bg-primary px-2 py-0.5 text-xs font-semibold text-primary-foreground" aria-label={`${badges[badge]} abiertas`}>{badges[badge]}</span>}</NavLink>)}
-          </section>) : <section className="workspace-nav-group" aria-labelledby="nav-start">
-            <h2 id="nav-start" className="workspace-nav-label">Empezá por acá</h2>
-            <NavLink to="/panel/tiendas/nueva" onClick={closeMenu} className={({ isActive }) => cn('workspace-nav-link', isActive && 'is-active')}><ShoppingBag className="size-[18px]" aria-hidden="true" />Crear mi primera tienda</NavLink>
-          </section>}
-          <section className="workspace-nav-group" aria-labelledby="nav-shared">
-            <h2 id="nav-shared" className="workspace-nav-label">Recursos compartidos</h2>
-            <NavLink to={selected ? `${basePath}/catalogo` : '/panel/productos'} onClick={closeMenu} className={({ isActive }) => cn('workspace-nav-link', isActive && 'is-active')}><Library className="size-[18px]" aria-hidden="true" />Catálogo de ebooks</NavLink>
-            <NavLink end to="/panel/tiendas" onClick={closeMenu} className={({ isActive }) => cn('workspace-nav-link', isActive && 'is-active')}><LayoutGrid className="size-[18px]" aria-hidden="true" />Todas las tiendas</NavLink>
-            <NavLink to="/panel/artefactos" onClick={closeMenu} className={({ isActive }) => cn('workspace-nav-link', isActive && 'is-active')}><Sparkles className="size-[18px]" aria-hidden="true" />Artefactos</NavLink>
-          </section>
-        </nav>
+      <aside ref={sidebarRef} id="store-navigation" className={cn('workspace-sidebar', mobileOpen && 'is-open')} aria-label="Navegación del panel" onKeyDown={event => { if (event.key === 'Escape' && !event.defaultPrevented) closeMenu(); }}>
+        <div className="workspace-navigation">
+          <nav aria-label="Espacio global" className="mb-4 border-b pb-4">
+            <NavLink end to="/panel/global" onClick={closeMenu} className="workspace-global-link">
+              <Globe className="size-5 shrink-0" aria-hidden="true" /><span>Recursos globales</span>
+            </NavLink>
+            {!selected && globalResources.map(({ path, label, icon: Icon }) => <NavLink key={path} to={path} onClick={closeMenu} className={({ isActive }) => cn('workspace-nav-link', isActive && 'is-active')}>
+              <Icon className="size-[18px] shrink-0" aria-hidden="true" />{label}
+            </NavLink>)}
+          </nav>
+          <StoreSwitcher stores={stores} selected={selected} onNavigate={closeMenu} onCloseAutoFocus={event => {
+            if (sidebarRef.current?.getClientRects().length === 0) { event.preventDefault(); mobileToggleRef.current?.focus(); }
+          }} />
+          {(selected || stores.length === 0) && <nav className="mt-3" aria-label="Secciones de la tienda">
+            {selected ? NAV_GROUPS.map(group => <section key={group.id} className="workspace-nav-group" aria-labelledby={`nav-${group.id}`}>
+              <h2 id={`nav-${group.id}`} className="workspace-nav-label">{group.label}</h2>
+              {group.items.map(({ path, label, icon: Icon, badge }) => <NavLink key={path} end to={`${basePath}${path ? `/${path}` : ''}`} onClick={closeMenu} className={({ isActive }) => cn('workspace-nav-link', isActive && 'is-active')}><Icon className="size-[18px] shrink-0" aria-hidden="true" />{label}{badge && badges[badge] && <span className="ml-auto rounded-full bg-primary px-2 py-0.5 text-xs font-semibold text-primary-foreground" aria-label={`${badges[badge]} abiertas`}>{badges[badge]}</span>}</NavLink>)}
+            </section>) : <section className="workspace-nav-group" aria-labelledby="nav-start">
+              <h2 id="nav-start" className="workspace-nav-label">Empezá por acá</h2>
+              <NavLink to="/panel/tiendas/nueva" onClick={closeMenu} className={({ isActive }) => cn('workspace-nav-link', isActive && 'is-active')}><ShoppingBag className="size-[18px]" aria-hidden="true" />Crear mi primera tienda</NavLink>
+            </section>}
+          </nav>}
+        </div>
         <div className="workspace-sidebar-footer"><span className="workspace-avatar">{(user.name || user.email || 'A').slice(0, 1).toUpperCase()}</span><span className="min-w-0"><span className="block truncate text-sm font-medium">{user.name || 'Mi espacio'}</span><span className="block truncate text-xs text-muted-foreground">{user.email}</span></span><ChangePasswordDialog /></div>
       </aside>
       <div className="workspace-main">
         <header className="workspace-header">
           <div className="flex min-w-0 items-center gap-3 sm:gap-5">
             <Button ref={mobileToggleRef} variant="ghost" size="icon" className="lg:hidden" aria-label={mobileOpen ? 'Cerrar navegación' : 'Abrir navegación'} aria-expanded={mobileOpen} aria-controls="store-navigation" onClick={() => mobileOpen ? closeMenu() : setMobileOpen(true)}>{mobileOpen ? <X aria-hidden="true" /> : <Menu aria-hidden="true" />}</Button>
-            <Link to={selected ? basePath : '/panel'} className="hidden shrink-0 text-lg font-semibold tracking-tight sm:block">{brand.shortName}<span className="text-primary">.</span></Link>
+            <Link to={selected ? basePath : '/panel/global'} className="hidden shrink-0 text-lg font-semibold tracking-tight sm:block">{brand.shortName}<span className="text-primary">.</span></Link>
             <span className="hidden h-5 w-px bg-border sm:block" />
-            <div className="min-w-0"><p className="truncate text-sm font-medium">{title}</p><p className="truncate text-xs text-muted-foreground lg:hidden">{selected?.name || 'Tus tiendas'}</p></div>
+            <div className="min-w-0"><p className="truncate text-sm font-medium">{title}</p><p className={cn('truncate text-xs text-muted-foreground', selected && 'lg:hidden')}>{selected?.name || 'Espacio global'}</p></div>
           </div>
           <div className="flex shrink-0 items-center gap-1 sm:gap-2"><ThemeToggle /><SignOutButton /></div>
         </header>
@@ -164,17 +171,24 @@ export function WorkspaceLayout({ user, stores, selected, children }) {
 
 function Workspace({ user }) {
   const stores = useQuery(api.stores.list, {});
-  const { pathname } = useLocation();
+  const { pathname, search, hash } = useLocation();
   const match = matchPath('/panel/tiendas/:storeId/*', pathname);
   const requestedId = match?.params.storeId === 'nueva' ? null : match?.params.storeId;
   if (stores === undefined) return <InternalTheme><main className="p-6"><PageSkeleton label="Cargando tus tiendas" /></main></InternalTheme>;
-  const selected = requestedId ? stores.find(store => store._id === requestedId) : stores[0];
+  const legacyCatalog = matchPath('/panel/tiendas/:storeId/catalogo/*', pathname);
+  if (legacyCatalog) {
+    const item = legacyCatalog.params['*'];
+    return <Navigate replace to={`${productsPath}${item ? `/${item}` : ''}${search}${hash}`} />;
+  }
+  const selected = stores.find(store => store._id === requestedId);
+  const defaultPath = stores.length ? storePath(stores[0]._id) : '/panel/tiendas';
   const basePath = selected ? storePath(selected._id) : '/panel';
-  const productsPath = selected ? `${basePath}/catalogo` : '/panel/productos';
-  return <StoreWorkspaceContext.Provider value={{ store: selected || null, basePath, productsPath }}>
+  return <StoreWorkspaceContext.Provider value={{ store: selected || null, basePath }}>
     <WorkspaceLayout user={user} stores={stores} selected={selected}>
       {requestedId && !selected ? <EmptyState title="Esta tienda no está disponible"><Button asChild variant="outline"><Link to="/panel/tiendas">Ver mis tiendas</Link></Button></EmptyState> : <Routes key={pathname}>
-        <Route index element={<Navigate to={selected ? basePath : '/panel/tiendas'} replace />} />
+        <Route index element={<Navigate to={defaultPath} replace />} />
+        <Route path="global/analiticas" element={<Suspense fallback={<PageSkeleton label="Cargando analíticas generales" />}><StoreAnalyticsPage globalView /></Suspense>} />
+        <Route path="global" element={<GlobalResourcesPage />} />
         <Route path="tiendas" element={<StoresPage />} />
         <Route path="tiendas/nueva" element={<StoreFormPage />} />
         <Route path="tiendas/:storeId" element={<StoreDashboardPage />} />
@@ -192,16 +206,13 @@ function Workspace({ user }) {
         <Route path="tiendas/:storeId/checkout" element={<StoreCheckoutPage />} />
         <Route path="tiendas/:storeId/cobros" element={<OrdersPage />} />
         <Route path="tiendas/:storeId/soporte" element={<Suspense fallback={<PageSkeleton label="Cargando" />}><SupportInboxPage /></Suspense>} />
-        <Route path="tiendas/:storeId/catalogo" element={<ProductsPage />} />
-        <Route path="tiendas/:storeId/catalogo/nuevo" element={<ProductFormPage />} />
-        <Route path="tiendas/:storeId/catalogo/:productId" element={<ProductFormPage />} />
         <Route path="productos" element={<ProductsPage />} />
         <Route path="artefactos" element={<ArtifactsPage />} />
         <Route path="artefactos/:artifactSlug" element={<ProductFormPage artifactMode />} />
         <Route path="productos/nuevo" element={<ProductFormPage />} />
         <Route path="productos/:productId" element={<ProductFormPage />} />
-        <Route path="cobros" element={selected ? <Navigate to={`${basePath}/cobros`} replace /> : <EmptyState title="Primero creá una tienda" />} />
-        <Route path="*" element={<Navigate to={selected ? basePath : '/panel/tiendas'} replace />} />
+        <Route path="cobros" element={stores.length ? <Navigate to={`${defaultPath}/cobros`} replace /> : <EmptyState title="Primero creá una tienda" />} />
+        <Route path="*" element={<Navigate to={selected ? basePath : defaultPath} replace />} />
       </Routes>}
     </WorkspaceLayout>
   </StoreWorkspaceContext.Provider>;

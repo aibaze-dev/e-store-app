@@ -279,3 +279,50 @@ describe('IP identity and daily timeline', () => {
     expect(validRange('2026-03-02', '2026-03-01')).toBe(false);
   });
 });
+
+describe('global analytics', () => {
+  it('combines paginated visits and confirmed sales across stores, days and payment currencies', async () => {
+    const { t, admin, storeId, store } = await campaign();
+    const secondStore = await admin.mutation(api.stores.create, { ...store, name: 'Segunda', currency: 'CLP' });
+    const today = dateKey(Date.now(), business.timeZone);
+    const yesterday = shiftDate(today, -1);
+    const cutoff = startOfDate(today, business.timeZone);
+    const range = { from: yesterday, to: today };
+    await expect(t.action(api.analytics.globalReport, range)).rejects.toThrow();
+    const stranger = await signedIn(t, 'stranger@example.com');
+    await expect(stranger.action(api.analytics.globalReport, range)).rejects.toThrow();
+    await expect(admin.action(api.analytics.globalReport, { ...range, to: shiftDate(today, 366) })).rejects.toThrow(/366/);
+    expect((await admin.action(api.analytics.globalReport, range)).total).toMatchObject({ views: 0, purchases: 0, revenue: {} });
+
+    await t.run(async ctx => {
+      const landing = await ctx.db.query('landings').withIndex('by_store', q => q.eq('storeId', storeId)).first();
+      for (let i = 0; i < 252; i++) {
+        await ctx.db.insert('pageViews', { storeId: i < 250 ? storeId : secondStore, page: i < 250 ? 'landing' : 'checkout', day: today, eventId: String(i) });
+      }
+      const pay = async (owner, at, amount, currency, extra = {}, status = 'paid') => {
+        const orderId = await ctx.db.insert('orders', { landingId: landing._id, attemptId: crypto.randomUUID(), storeId: owner, status, total: amount, currency, items: [], ...extra });
+        await ctx.db.insert('transactions', { orderId, paidAt: at, amount, currency, status: 'paid', deliveries: [] });
+        return orderId;
+      };
+      const parentOrderId = await pay(storeId, cutoff - 1, 1050, 'USD');
+      await pay(storeId, cutoff, 50, 'USD', { parentOrderId });
+      await pay(secondStore, cutoff, 2000, 'CLP');
+      await pay(secondStore, cutoff, 200, 'USD');
+      await pay(secondStore, cutoff, 500, 'CLP', {}, 'refunded');
+      await pay(storeId, cutoff, 100, 'USD', {}, 'pending');
+      await pay(storeId, startOfDate(yesterday, business.timeZone) - 1, 100, 'USD');
+    });
+    // Include the sub-millisecond creation times of the test fixture.
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 1000);
+    const report = await admin.action(api.analytics.globalReport, range);
+    expect(report.total).toEqual({ views: 252, landingViews: 250, checkoutViews: 2, purchases: 4, checkoutPurchases: 3, revenue: { USD: 1300, CLP: 2000 } });
+    expect(report.days).toEqual([
+      expect.objectContaining({ day: yesterday, views: 0, purchases: 1, revenue: { USD: 1050 } }),
+      expect.objectContaining({ day: today, views: 252, purchases: 3, revenue: { USD: 250, CLP: 2000 } }),
+    ]);
+    expect(report.stores).toEqual(expect.arrayContaining([
+      expect.objectContaining({ storeId, views: 250, purchases: 2, revenue: { USD: 1100 } }),
+      expect.objectContaining({ storeId: secondStore, views: 2, purchases: 2, revenue: { CLP: 2000, USD: 200 } }),
+    ]));
+  });
+});
