@@ -7,6 +7,7 @@ import { buildDownsellOrder, buildInitialOrder, buildPostPurchaseOrder } from '.
 import { createEmbeddedCheckoutSession, type LineItem } from './lib/stripe';
 import { queueEmail } from './emails';
 import { queueSaleAlert } from './discord';
+import { queuePushoverAlert } from './pushover';
 import { fail } from './lib/validation';
 import { buyerFields } from './lib/buyer_email';
 import { clientIp } from './lib/request_ip';
@@ -351,7 +352,10 @@ async function applyPayment(ctx: MutationCtx, transaction: Doc<'transactions'>, 
   await ctx.db.patch(transaction.orderId, buyerFields({ email: event.email ?? parent?.buyer?.email ?? '', name: event.name || parent?.buyer?.name || '' }));
   // Links go to the buyer only when paid; a held charge alerts the admins instead.
   if (status !== 'refunded') await queueEmail(ctx, transaction._id);
-  if (status === 'paid') await queueSaleAlert(ctx, transaction._id);
+  if (status === 'paid') {
+    await queueSaleAlert(ctx, transaction._id);
+    await queuePushoverAlert(ctx, transaction._id);
+  }
   return status === 'needs_review' ? 'rejected' : 'processed';
 }
 

@@ -116,6 +116,7 @@ Configuración pendiente (variables de Convex, salvo la indicada):
 | `EMAIL_FROM` | Remitente, por ejemplo `Mi Tienda <ventas@midominio.com>`. El dominio tiene que estar verificado en Resend. |
 | `EMAIL_REPLY_TO` | Opcional. Dirección para las respuestas del comprador. |
 | `DISCORD_SALE_BOT_URL` | Opcional. URL de un webhook de Discord: cada venta confirmada por Stripe publica ahí solo `🔥 NUEVA VENTA 🔥 - <total>`, sin productos ni datos del comprador. Es una credencial: solo en Convex. |
+| `PUSHOVER_API_TOKEN`, `PUSHOVER_USER_KEY` | Opcional. Configurá el token de la aplicación y la clave del destinatario en Convex para recibir el aviso «💸 Nueva venta» con el importe cobrado y el sonido `cashregister`. Funciona de forma independiente de Discord. |
 | `ANTHROPIC_API_KEY` | Clave de la API de Claude para los asistentes de textos (landing y quiz) y las traducciones. Sin ella el asistente avisa que no está habilitado; el resto del panel funciona igual. |
 | `ANTHROPIC_WORKSPACE_ID` | Opcional. ID del workspace de Claude (`wrkspc_…`). Obligatorio si la `ANTHROPIC_API_KEY` no está asociada a un workspace: sin él, la API responde 400 y las traducciones y asistentes fallan. |
 | `ANTHROPIC_MODEL` | Opcional. Modelo de texto; por defecto `claude-sonnet-5-5`. Debe aceptar structured outputs (`output_config.format` con `json_schema`). |
