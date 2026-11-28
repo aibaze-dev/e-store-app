@@ -14,6 +14,13 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const LOCALES = { es: 'es', pt: 'pt-BR', en: 'en-US' };
 
+// Before the store answers (or when it does not exist) its language is unknown: the visitor's
+// browser language picks between the store languages, English otherwise.
+function browserLanguage() {
+  const code = typeof navigator === 'undefined' ? '' : (navigator.language || '').slice(0, 2).toLowerCase();
+  return ['es', 'pt'].includes(code) ? code : 'en';
+}
+
 // Public support page of a store, linked from the purchase email and the thank-you page.
 // The first message opens a conversation (contactRequests); from then on it is a chat with the
 // store, live on both sides. Messages live in Convex; this browser keeps only the chat's private
@@ -64,12 +71,18 @@ export function SupportView({ data, thread = null, initialEmail = '', onSend, on
   const [error, setError] = useState('');
   const [sentTo, setSentTo] = useState('');
 
+  // Every text of the page follows the store's language: the editable labels (postLabels) and
+  // the fixed ones (supportChatCopy). Only the messages people write stay as written.
+  const language = data ? data.presentation.language || 'en' : browserLanguage();
+  const fixed = supportChatCopy(language);
   useEffect(() => { if (data) document.title = `${labels.supportPageTitle} · ${data.presentation.brandName || data.storeName}`; }, [data, labels.supportPageTitle]);
+  // Screen readers and the browser's translator read the page in the store's language.
+  useEffect(() => { document.documentElement.lang = LOCALES[language] ?? 'en-US'; }, [language]);
 
-  if (data === undefined) return <main className="mx-auto max-w-2xl px-5 py-10 sm:px-6"><PageSkeleton label="Loading" /></main>;
+  if (data === undefined) return <main className="mx-auto max-w-2xl px-5 py-10 sm:px-6"><PageSkeleton label={fixed.loading} /></main>;
   if (data === null) return <main className="mx-auto max-w-2xl space-y-6 px-5 py-10 sm:px-6">
-    <h1 className="text-3xl font-semibold tracking-tight">This page is unavailable</h1>
-    <p className="leading-7 text-muted-foreground">This store could not be found. It may no longer be available.</p>
+    <h1 className="text-3xl font-semibold tracking-tight">{fixed.unavailableTitle}</h1>
+    <p className="leading-7 text-muted-foreground">{fixed.unavailableText}</p>
   </main>;
 
   const trimmed = message.trim();
@@ -112,7 +125,7 @@ export function SupportView({ data, thread = null, initialEmail = '', onSend, on
           <label className="support-field" htmlFor={`${ids}-email`}>
             <span>{labels.supportEmail}</span>
             <span className="support-input"><Mail aria-hidden="true" />
-              <input id={`${ids}-email`} type="email" inputMode="email" autoComplete="email" required maxLength={254} value={email} onChange={event => setEmail(event.target.value)} placeholder="you@example.com" />
+              <input id={`${ids}-email`} type="email" inputMode="email" autoComplete="email" required maxLength={254} value={email} onChange={event => setEmail(event.target.value)} placeholder={fixed.emailPlaceholder} />
             </span>
           </label>
           <label className="support-field" htmlFor={`${ids}-message`}>
