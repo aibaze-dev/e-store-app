@@ -351,13 +351,31 @@
 .landing-wizard-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .landing-wizard-header h2 { font-size: 16px; font-weight: 650; }
 .landing-wizard-header span { display: block; margin-top: 4px; color: var(--muted-foreground); font-size: 12px; }
-.landing-wizard-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.landing-tool {
+  container-type: inline-size;
+  max-width: 760px;
+  margin-bottom: 20px;
+  padding: clamp(16px, 2vw, 24px);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--card);
+}
+.landing-tool h2 { display: flex; align-items: center; gap: 12px; font-size: 18px; font-weight: 650; line-height: 1.35; }
+.landing-tool h2 svg { flex: none; width: 36px; height: 36px; padding: 8px; border-radius: 10px; background: var(--accent); color: var(--primary); }
+.landing-tool > p { margin-top: 12px; color: var(--muted-foreground); font-size: 14px; line-height: 1.6; }
+.landing-tool-actions { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; margin-top: 20px; }
+.landing-tool-language { width: 12rem; max-width: 100%; }
+.landing-tool > [role=alert] { margin-top: 16px; }
+@container (max-width: 32rem) {
+  .landing-tool-actions { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .landing-tool-language { width: 100%; }
+  .landing-tool-actions > button { height: auto; min-height: 44px; white-space: normal; }
+}
 .landing-wizard-alt { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; padding: 10px 12px; border-radius: 10px; background: var(--muted); color: var(--muted-foreground); font-size: 12px; line-height: 1.6; }
 .landing-wizard-alt span { flex: 1 1 260px; }
-.translate-control > [role=alert], .translate-control > div:last-child:not(.landing-wizard-actions) { grid-column: 1 / -1; }
 .landing-wizard-progress { height: 4px; border-radius: 999px; background: var(--muted); overflow: hidden; }
 .landing-wizard-progress span { display: block; height: 100%; background: var(--primary); transition: width .2s; }
-@media (max-width: 639px) { .landing-wizard { padding: 20px; } .landing-wizard.is-closed { grid-template-columns: auto minmax(0, 1fr); } .landing-wizard.is-closed .landing-wizard-actions { grid-column: 1 / -1; justify-content: stretch; } .landing-wizard.is-closed .landing-wizard-actions button { flex: 1 1 auto; } }
+@media (max-width: 639px) { .landing-wizard { padding: 20px; } .landing-wizard.is-closed { grid-template-columns: auto minmax(0, 1fr); } }
 .landing-preview-panel { position: sticky; top: 96px; border: 1px solid var(--border); border-radius: 16px; overflow: hidden; background: var(--card); min-width: 0; }
 .landing-preview-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; border-bottom: 1px solid var(--border); }
 .landing-preview-toolbar strong { display: block; font-size: 13px; }

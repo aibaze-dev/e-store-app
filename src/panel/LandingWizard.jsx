@@ -49,15 +49,15 @@ export default function LandingWizard({ storeId, hasContent, disabled, onApply, 
     finally { setBusy(false); }
   }
 
-  if (!open) return <div className="landing-wizard is-closed">
-    <Sparkles aria-hidden="true" />
-    <div><strong>Generá tu landing con IA</strong><p>Respondé {LAST + 1} preguntas y armamos la landing completa, lista para revisar y publicar. También podés pegar un JSON escrito con otro chat de IA.</p></div>
-    <div className="landing-wizard-actions">
+  if (!open) return <section className="landing-tool">
+    <h2><Sparkles aria-hidden="true" />Generá tu landing con IA</h2>
+    <p>Respondé {LAST + 1} preguntas para crear un borrador que podés revisar antes de publicar.</p>
+    <div className="landing-tool-actions">
+      <Button type="button" disabled={disabled} onClick={() => { setMoved(true); setOpen(true); }}>{hasContent ? 'Volver a generar' : 'Empezar'}<ArrowRight aria-hidden="true" /></Button>
       <LandingJsonImport storeId={storeId} hasContent={hasContent} disabled={disabled} onApply={onApply} />
       {onClone && <LandingClone storeId={storeId} hasContent={hasContent} disabled={disabled} onApply={onClone} />}
-      <Button type="button" variant="outline" disabled={disabled} onClick={() => { setMoved(true); setOpen(true); }}>{hasContent ? 'Volver a generar' : 'Empezar'}</Button>
     </div>
-  </div>;
+  </section>;
 
   const question = QUESTIONS[step];
   return <form className="landing-wizard" onSubmit={submit} aria-busy={busy}>

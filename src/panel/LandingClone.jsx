@@ -42,7 +42,7 @@ export default function LandingClone({ storeId, hasContent, disabled, onApply, v
   }
 
   return <>
-    <Button type="button" variant={variant} disabled={disabled} onClick={show}><Copy aria-hidden="true" />Iniciar desde landing de otra tienda</Button>
+    <Button type="button" variant={variant} disabled={disabled} onClick={show}><Copy aria-hidden="true" />Copiar de otra tienda</Button>
     <Dialog open={open} onOpenChange={value => { if (!busy) setOpen(value); }}>
       <DialogContent className="max-w-xl" closeLabel="Cerrar copia de landing">
         <div className="space-y-2 pr-8">
