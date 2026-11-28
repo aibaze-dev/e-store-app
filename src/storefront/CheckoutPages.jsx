@@ -14,6 +14,8 @@ import { Check, Gift, LoaderCircle, LockKeyhole, Plus, ShieldCheck, Zap } from '
 import { api } from '@/lib/api.js';
 import { majorAmount, storefrontMoney as formatMoney } from '@/lib/storefront-money.js';
 import { trackPixel, trackPixelOnce } from '@/lib/pixel.js';
+import { savePurchaseSession } from './returning-purchase.js';
+import { useStoredChat } from './useStoredChat.js';
 import { checkoutTotals, normalizeContent, productDiscount } from '@/templates/content.js';
 import DemoPurchaseToasts from './DemoPurchaseToasts.jsx';
 import { Button } from '@/components/ui/button';
@@ -235,7 +237,7 @@ export function DownsellOffer({ view, via }) {
       const result = await start({ subdomain: view.subdomain, upsellProductIds: [], ...attemptArgs(attempt), via, downsell: true, finalDownsell: final, elements: true, origin, ...attributionArgs(view.subdomain), ...(origin==='quiz'?{quizToken:readQuizToken(view.subdomain)}:{}) });
       trackPixel(store.metaPixelIds, 'InitiateCheckout', { value: majorAmount(final ? downsell.finalPrice : downsell.price, store.currency), currency: store.currency });
       setPayment(result);
-    } catch (failure) { attempt.failed = true; setError(postLabels(view.content).startError); }
+    } catch (failure) { attempt.failed = true; setError(postLabels(view.content, view.store?.language).startError); }
     finally { setBusy(false); }
   }
 
@@ -246,7 +248,7 @@ export function DownsellOfferView({ view, origin = 'direct', payment, busy = fal
   const { offer, store, downsell } = view;
   const copy = backPopupConfig(view);
   const checkout = checkoutConfig(view);
-  const labels = postLabels(view.content);
+  const labels = postLabels(view.content, store.language);
   const money = amount => formatMoney(amount, store.currency);
   const { timeLeft } = useSimulatedCheckoutSignals(`${view.subdomain}:oferta`, { preview });
   const navigate = useNavigate();
@@ -269,7 +271,7 @@ export function DownsellOfferView({ view, origin = 'direct', payment, busy = fal
   }
   const finalCard = <PostPurchaseOfferCard
     offer={{ ...offer.main, finalPrice: downsell.finalPrice, finalPercent: downsell.finalPercent,
-      content: { postOptions: { showPaymentNote: false }, postPurchase: {
+      content: { language: store.language, postOptions: { showPaymentNote: false }, postPurchase: {
         finalText: `Your discount goes from ${downsell.percent}% to ${downsell.finalPercent}% on ${offer.main.name}.`,
       } } }}
     currency={store.currency} stage="final" preview={preview} canPurchase={preview || Boolean(stripeKey)}
@@ -334,10 +336,15 @@ export function DownsellOfferView({ view, origin = 'direct', payment, busy = fal
   </div>;
 }
 
-// The celebration plays once per purchase: a reload of /gracias goes straight to the page.
+// The celebration plays once per purchase in this browser: a reload of /gracias, or coming
+// back from the landing's reminder, goes straight to the page.
 const celebratedKey = sessionId => `purchase-celebrated:${sessionId}`;
 function readCelebrated(sessionId) {
-  try { return Boolean(sessionId) && window.sessionStorage.getItem(celebratedKey(sessionId)) === '1'; } catch { return false; }
+  if (!sessionId) return false;
+  for (const storage of ['localStorage', 'sessionStorage']) {
+    try { if (window[storage].getItem(celebratedKey(sessionId)) === '1') return true; } catch { /* blocked */ }
+  }
+  return false;
 }
 export function ThankYou({ via, subdomain }) {
   useStorePresence(subdomain, 'thanks');
@@ -348,6 +355,8 @@ export function ThankYou({ via, subdomain }) {
 
 function PurchaseThankYou({ sessionId, via, subdomain }) {
   const delivery = useQuery(api.storefront.getDelivery, sessionId ? { sessionId } : 'skip');
+  // A support conversation already open in this browser: the support card leads back to it.
+  const supportChat = useStoredChat(subdomain);
   // The store's look is only needed while the purchase loads or cannot be found.
   const context = useQuery(api.storefront.getCheckout, delivery?.presentation ? 'skip' : { subdomain });
   // celebrating → leaving (the book flies to its card, the page enters) → done (offer can open).
@@ -355,20 +364,24 @@ function PurchaseThankYou({ sessionId, via, subdomain }) {
   // Once the book has flown to the page, the page keeps its hand-off classes.
   const [handoff, setHandoff] = useState(false);
   useEffect(() => {
+    // The landing offers to reopen this page later (ReturnPurchaseBar).
+    if (delivery?.status === 'paid') savePurchaseSession(subdomain, sessionId);
     if (delivery?.status === 'paid') trackPixelOnce(`purchase-${sessionId}`, delivery.metaPixelIds, 'Purchase', { value: majorAmount(delivery.total, delivery.currency), currency: delivery.currency });
-  }, [delivery, sessionId]);
+  }, [delivery, sessionId, subdomain]);
   function finishCelebration() {
-    try { window.sessionStorage.setItem(celebratedKey(sessionId), '1'); } catch { /* private mode: it may play again */ }
+    for (const storage of ['localStorage', 'sessionStorage']) {
+      try { window[storage].setItem(celebratedKey(sessionId), '1'); } catch { /* private mode: it may play again */ }
+    }
     setPhase('done');
   }
-  const presentation = delivery?.presentation ?? { accentColor: context?.content?.style?.accentColor, ...context?.content?.footer, postLabels: context?.content?.postLabels };
+  const presentation = delivery?.presentation ?? { accentColor: context?.content?.style?.accentColor, ...context?.content?.footer, postLabels: context?.content?.postLabels, language: context?.store?.language ?? '' };
   const paid = delivery?.status === 'paid';
   const deliveries = delivery?.deliveries ?? [];
   const product = delivery?.items?.find(item => item.role === 'main') ?? delivery?.items?.[0];
   const cover = deliveries.find(link => link.role === 'main' && link.coverUrl)?.coverUrl ?? deliveries.find(link => link.coverUrl)?.coverUrl ?? '';
   const celebrating = paid && phase === 'celebrating';
   const entrance = !paid || celebrating ? '' : `is-entering${handoff ? ' is-handoff' : ''}`;
-  return <PurchaseResult status={sessionId && delivery === undefined ? 'loading' : delivery?.status ?? 'missing'} presentation={presentation} storeName={delivery?.storeName ?? context?.store?.name} emailed={delivery?.emailed} deliveries={deliveries} order={paid ? { items: delivery.items, total: delivery.total, currency: delivery.currency } : null} entrance={entrance}>
+  return <PurchaseResult status={sessionId && delivery === undefined ? 'loading' : delivery?.status ?? 'missing'} presentation={presentation} storeName={delivery?.storeName ?? context?.store?.name} emailed={delivery?.emailed} deliveries={deliveries} order={paid ? { items: delivery.items, total: delivery.total, currency: delivery.currency } : null} entrance={entrance} supportChat={supportChat}>
     {paid && phase !== 'done' && <PurchaseCelebration productName={product?.name ?? ''} coverUrl={cover} presentation={presentation} onExitStart={() => { setHandoff(true); setPhase('leaving'); }} onDone={finishCelebration} />}
     {paid && phase === 'done' && delivery.postPurchaseOffer && <PostPurchaseModal offer={delivery.postPurchaseOffer} currency={delivery.currency} sessionId={sessionId} via={via} accentColor={presentation.accentColor} />}
   </PurchaseResult>;

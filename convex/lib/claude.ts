@@ -10,7 +10,9 @@ export async function generateJson(apiKey: string, input: {
   model: string; system: string; user: string; schema: Record<string, unknown>; effort?: Effort;
 }): Promise<unknown> {
   // Built per call so the runtime's current fetch is used (tests stub it).
-  const client = new Anthropic({ apiKey });
+  // Keys that aren't scoped to a workspace must name one on every request (anthropic-workspace-id).
+  const workspace = process.env.ANTHROPIC_WORKSPACE_ID?.trim();
+  const client = new Anthropic({ apiKey, ...(workspace ? { defaultHeaders: { 'anthropic-workspace-id': workspace } } : {}) });
   let message;
   try {
     // Streamed: long quizzes can exceed what a single non-streaming request allows.
@@ -25,7 +27,9 @@ export async function generateJson(apiKey: string, input: {
       fallbacks: 'default',
     }).finalMessage();
   } catch (error) {
-    console.error('Claude request failed', error instanceof Anthropic.APIError ? error.status : error instanceof Error ? error.name : 'unknown');
+    // The API's message says why (e.g. a key without a workspace); it never contains the key.
+    if (error instanceof Anthropic.APIError) console.error('Claude request failed', error.status, error.error?.error?.message ?? error.message);
+    else console.error('Claude request failed', error instanceof Error ? error.name : 'unknown');
     return null;
   }
   const text = message.content.find(block => block.type === 'text');

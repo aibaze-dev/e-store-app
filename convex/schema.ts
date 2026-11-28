@@ -28,8 +28,12 @@ export const storeLanguage = v.union(...STORE_LANGUAGE_CODES.map(code => v.liter
 // Titles for the languages the catalog translates; the product name is the base title.
 export const artifactTitles = v.object({ es: v.optional(v.string()), pt: v.optional(v.string()) });
 const paymentLocale = v.union(v.literal('es'), v.literal('en'), v.literal('pt'), v.literal('auto'));
+// Support-reply texts were editable in one published version (commit 7f53990). A landing saved
+// then may still hold them; accepting them keeps that document valid. Saves drop them
+// (landings.ts only keeps POST_LABEL_FIELDS) and the reply email no longer reads them.
+const RETIRED_POST_LABELS = { supportReplySubject: 1, supportReplyQuote: 1, supportReplyTitle: 1, supportReplyNote: 1, supportReplyButton: 1 };
 export const landingContent = v.object({
-  postLabels: optionalTexts(POST_LABEL_FIELDS), postOptions: optionalFlags(POST_OPTION_FIELDS),
+  postLabels: optionalTexts({ ...POST_LABEL_FIELDS, ...RETIRED_POST_LABELS }), postOptions: optionalFlags(POST_OPTION_FIELDS),
   landingExit: optionalTexts(LANDING_EXIT_FIELDS), backPopup: optionalTexts(BACK_POPUP_FIELDS), popupOptions: optionalFlags(POPUP_OPTION_FIELDS),
   checkout: v.optional(v.object({
     ...Object.fromEntries(Object.keys(CHECKOUT_FIELDS).map(key => [key, v.optional(v.string())])),
@@ -281,16 +285,21 @@ export default defineSchema({
     .index('by_store_status', ['storeId', 'status'])
     .index('by_store_email', ['storeId', 'email'])
     .index('by_store_ip', ['storeId', 'ipHash']),
-  // Answers an admin writes in the panel's support inbox; each one is emailed to the request's address.
+  // The support chat after its first message (contactRequests.message): answers an admin writes
+  // in the panel, also emailed to the buyer, and the buyer's own follow-ups from /soporte.
   contactReplies: defineTable({
     requestId: v.id('contactRequests'),
     storeId: v.id('stores'),
     message: v.string(),
-    // The admin who answered, shown in the inbox. Never sent to the buyer.
-    authorEmail: v.string(),
+    // Absent on the store's answers (every row written before the chat existed is one).
+    from: v.optional(v.literal('buyer')),
+    // The admin who answered, shown in the inbox. Never sent to the buyer. Absent on buyer rows.
+    authorEmail: v.optional(v.string()),
     // The request is marked as resolved once this email is accepted by the provider.
     closeOnSent: v.optional(v.boolean()),
-    email: v.object({ status: emailStatus, attempts: v.number(), updatedAt: v.number(), error: v.optional(v.string()) }),
+    // Delivery of a store answer by email. Absent on buyer rows. `round` counts the admin's
+    // manual retries, so each one gets its own idempotency key on Resend.
+    email: v.optional(v.object({ status: emailStatus, attempts: v.number(), updatedAt: v.number(), error: v.optional(v.string()), round: v.optional(v.number()) })),
   }).index('by_request', ['requestId']),
   webhookEvents: defineTable({
     stripeEventId: v.string(),

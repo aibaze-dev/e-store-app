@@ -8,7 +8,7 @@ import { emailStatus } from './schema';
 import { purchaseContent } from './lib/landing_records';
 import brand from '../src/config/brandData.json';
 import { classicTheme } from '../shared/classic-design.js';
-import { postLabels, purchaseText } from '../shared/purchase-copy.js';
+import { postLabels, purchaseText, supportReplyCopy, SUPPORT_REPLY_COPY } from '../shared/purchase-copy.js';
 import { groupDeliveries } from '../src/storefront/delivery-groups.js';
 import { isDownloadable } from '../src/storefront/download.js';
 import { storefrontMoney } from '../src/lib/storefront-money.js';
@@ -47,7 +47,7 @@ export const context = internalQuery({
       email: transaction.email ?? null,
       storeName: store?.name ?? '',
       presentation: {
-        postLabels: content?.postLabels ?? {},
+        postLabels: content?.postLabels ?? {}, language: store?.language ?? '',
         accentColor: content?.style?.accentColor ?? '',
         brandName: content?.footer?.brandName ?? '',
         termsUrl: content?.footer?.termsUrl ?? '',
@@ -81,7 +81,7 @@ export const record = internalMutation({
 });
 
 type Delivery = { productName: string; title: string; url: string; kind?: 'file' | 'link'; coverUrl?: string; role?: string };
-type Presentation = { postLabels?: Record<string, string>; accentColor?: string; brandName?: string; termsUrl?: string; privacyUrl?: string };
+type Presentation = { postLabels?: Record<string, string>; language?: string; accentColor?: string; brandName?: string; termsUrl?: string; privacyUrl?: string };
 type Context = {
   status: string; email: { status: string; attempts: number } | null; storeName: string; buyer: { email: string; name: string } | null;
   presentation?: Presentation; supportUrl?: string;
@@ -275,7 +275,7 @@ export function deliveryEmail(data: Context): Omit<EmailMessage, 'from'> {
   const legal = [presentation.termsUrl && safeUrl(presentation.termsUrl) ? `<a href="${escapeHtml(presentation.termsUrl)}" style="color:${c.muted};text-decoration:underline">${escapeHtml(labels.terms)}</a>` : '', presentation.privacyUrl && safeUrl(presentation.privacyUrl) ? `<a href="${escapeHtml(presentation.privacyUrl)}" style="color:${c.muted};text-decoration:underline">${escapeHtml(labels.privacy)}</a>` : ''].filter(Boolean).join(' &nbsp;·&nbsp; ');
 
   const html = `<!doctype html>
-<html lang="${/^[\x00-\x7F]*$/.test(labels.paidTitle) ? 'en' : 'es'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light"><title>${escapeHtml(subject)}</title>
+<html lang="${['es', 'pt'].includes(presentation.language ?? '') ? presentation.language : 'en'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light"><title>${escapeHtml(subject)}</title>
 <style>@media only screen and (max-width:600px){.email-shell{padding:16px 10px!important}.email-pad{padding:26px 20px!important}.email-hero{padding:34px 20px 36px!important}.email-title{font-size:30px!important;line-height:1.08!important}}</style></head>
 <body style="margin:0;padding:0;background-color:${c.cream};font-family:${FONT};color:${c.ink};-webkit-text-size-adjust:100%">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all">${escapeHtml(preheader)}</div>
@@ -332,8 +332,9 @@ ${legal ? `<p style="margin:6px 0 0">${legal}</p>` : ''}
 // message. Same palette as the delivery email (the store's accent, or the landing default).
 // The buyer is asked not to answer the email: the button opens the store's support form,
 // the same page as "Contact support" in the delivery email, so the answer lands in the inbox.
+// Its own texts are not editable: they follow the store's language (supportReplyCopy).
 
-export type SupportReply = { to: string; reply: string; question: string; storeName: string; presentation?: Presentation; supportUrl?: string };
+export type SupportReply = { to: string; reply: string; question: string; storeName: string; language?: string; presentation?: Presentation; supportUrl?: string };
 
 const paragraphs = (value: string) => escapeHtml(value).replace(/\r?\n/g, '<br>');
 
@@ -342,14 +343,16 @@ export function supportReplyEmail(data: SupportReply): Omit<EmailMessage, 'from'
   const labels = postLabels(presentation) as Record<string, string>;
   const c = palette(presentation.accentColor);
   const store = presentation.brandName || data.storeName || '';
-  const subject = purchaseText(labels, 'supportReplySubject', { tienda: store }).replace(/\s+([,!.:])/g, '$1').trim();
+  const lang = data.language && Object.hasOwn(SUPPORT_REPLY_COPY, data.language) ? data.language : 'en';
+  const copy = supportReplyCopy(lang);
+  const subject = purchaseText(copy, 'subject', { tienda: store }).trim();
   const preheader = data.reply.replace(/\s+/g, ' ').slice(0, 140);
   const help = data.supportUrl && safeUrl(data.supportUrl) ? data.supportUrl : '';
   const year = new Date().getFullYear();
   const legal = [presentation.termsUrl && safeUrl(presentation.termsUrl) ? `<a href="${escapeHtml(presentation.termsUrl)}" style="color:${c.muted};text-decoration:underline">${escapeHtml(labels.terms)}</a>` : '', presentation.privacyUrl && safeUrl(presentation.privacyUrl) ? `<a href="${escapeHtml(presentation.privacyUrl)}" style="color:${c.muted};text-decoration:underline">${escapeHtml(labels.privacy)}</a>` : ''].filter(Boolean).join(' &nbsp;·&nbsp; ');
 
   const html = `<!doctype html>
-<html lang="${/^[\x00-\x7F]*$/.test(labels.supportReplyQuote) ? 'en' : 'es'}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light"><title>${escapeHtml(subject)}</title>
+<html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light"><title>${escapeHtml(subject)}</title>
 <style>@media only screen and (max-width:600px){.email-shell{padding:16px 10px!important}.email-pad{padding:26px 20px!important}}</style></head>
 <body style="margin:0;padding:0;background-color:${c.cream};font-family:${FONT};color:${c.ink};-webkit-text-size-adjust:100%">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all">${escapeHtml(preheader)}</div>
@@ -360,11 +363,11 @@ ${store ? `<tr><td align="center" style="padding:0 0 16px;font-family:${FONT};fo
 <tr><td class="email-pad" bgcolor="${c.paper}" style="padding:34px 32px 32px;border:1px solid ${c.line};border-top:6px solid ${c.accent};border-radius:24px;overflow-wrap:anywhere;word-wrap:break-word">
 <p style="margin:0;font-family:${FONT};font-size:16px;line-height:1.7;color:${c.ink}">${paragraphs(data.reply)}</p>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:separate;margin-top:28px"><tr><td bgcolor="${c.soft}" style="padding:16px 18px;border-left:4px solid ${c.peachLine};border-radius:0 12px 12px 0">
-<p style="margin:0 0 6px;font-family:${FONT};font-size:11px;line-height:1.4;font-weight:800;letter-spacing:1.4px;text-transform:uppercase;color:${c.muted}">${escapeHtml(labels.supportReplyQuote)}</p>
+<p style="margin:0 0 6px;font-family:${FONT};font-size:11px;line-height:1.4;font-weight:800;letter-spacing:1.4px;text-transform:uppercase;color:${c.muted}">${escapeHtml(copy.quote)}</p>
 <p style="margin:0;font-family:${FONT};font-size:14px;line-height:1.6;color:${c.muted}">${paragraphs(data.question)}</p>
 </td></tr></table>
 </td></tr>
-${help ? `<tr><td>${support(help, { supportTitle: labels.supportReplyTitle, supportText: labels.supportReplyNote, supportLink: labels.supportReplyButton }, c, 'solid')}</td></tr>` : ''}
+${help ? `<tr><td>${support(help, { supportTitle: copy.title, supportText: copy.note, supportLink: copy.button }, c, 'solid')}</td></tr>` : ''}
 <tr><td align="center" style="padding:28px 24px 0;font-family:${FONT};font-size:13px;line-height:1.7;color:${c.muted}">
 <p style="margin:0">&copy; ${year} ${escapeHtml(store)}. ${escapeHtml(labels.rights)}</p>
 ${legal ? `<p style="margin:6px 0 0">${legal}</p>` : ''}
@@ -374,9 +377,9 @@ ${legal ? `<p style="margin:6px 0 0">${legal}</p>` : ''}
 
   const text = [
     data.reply, '',
-    `${labels.supportReplyQuote}:`,
+    `${copy.quote}:`,
     ...data.question.split(/\r?\n/).map(line => `> ${line}`),
-    ...(help ? ['', `${labels.supportReplyTitle}. ${labels.supportReplyNote}`.trim(), `${labels.supportReplyButton}: ${help}`] : []),
+    ...(help ? ['', `${copy.title}. ${copy.note}`, `${copy.button}: ${help}`] : []),
   ].join('\n');
   return { to: data.to ? [data.to] : [], subject, html, text };
 }

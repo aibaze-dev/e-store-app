@@ -355,33 +355,189 @@ export const POST_LABEL_FIELDS = {
     "group": "support",
     "label": "Link para volver",
     "value": "Back to the store"
-  },
-  "supportReplySubject": {
-    "group": "support",
-    "label": "Asunto del email de respuesta",
-    "value": "Re: your message to {tienda}"
-  },
-  "supportReplyQuote": {
-    "group": "support",
-    "label": "Título de la consulta citada en la respuesta",
-    "value": "Your message"
-  },
-  "supportReplyTitle": {
-    "group": "support",
-    "label": "Aviso de no responder al email de respuesta",
-    "value": "Please don’t reply to this email"
-  },
-  "supportReplyNote": {
-    "group": "support",
-    "label": "Texto del aviso en el email de respuesta",
-    "value": "To write back to us, use the button below."
-  },
-  "supportReplyButton": {
-    "group": "support",
-    "label": "Botón para responder desde el email",
-    "value": "Reply here"
   }
 };
+// Default texts in the store's language (stores.language). English lives in POST_LABEL_FIELDS;
+// every key here must exist there. A text the admin edited always wins over these defaults.
+export const POST_LABEL_TRANSLATIONS = {
+  "es": {
+    "paidEyebrow": "Compra confirmada",
+    "paidTitle": "¡Gracias por tu compra!",
+    "emailedText": "Tus accesos están aquí abajo. También te los enviamos por email.",
+    "savedText": "Tus accesos están aquí abajo. Guarda esta página para volver a encontrarlos.",
+    "celebrationTitle": "¡Felicidades!",
+    "celebrationText": "Acabas de conseguir {producto}",
+    "linksTitle": "Tus accesos",
+    "linksEyebrow": "Tu pedido",
+    "linksSubtitle": "",
+    "groupMain": "Tu producto",
+    "groupBonus": "Bonos gratis",
+    "groupExtras": "Agregados a tu pedido",
+    "free": "Gratis",
+    "open": "Abrir",
+    "download": "Descargar",
+    "downloading": "Descargando…",
+    "webBadge": "Portal web",
+    "openSite": "Ir al sitio",
+    "seeLinks": "Ver todos tus accesos",
+    "summaryTitle": "Resumen del pedido",
+    "summaryTotal": "Total pagado",
+    "emptyLinks": "Este pedido no tiene accesos. Contacta al vendedor.",
+    "discount": "Ahorra {porcentaje}%",
+    "offerDescription": "Oferta especial para tu pedido",
+    "benefitsTitle": "Qué incluye esta oferta",
+    "preparing": "Preparando el pago…",
+    "startError": "No pudimos iniciar el pago. Inténtalo de nuevo.",
+    "access": "Acceso inmediato",
+    "secure": "Pago seguro",
+    "paymentNote": "Es un cobro aparte. Tu pedido original no cambia.",
+    "close": "Cerrar",
+    "videoTitle": "Video de la oferta",
+    "videoError": "No pudimos cargar el video. Ábrelo en una pestaña nueva o sigue con la oferta.",
+    "videoUnsupported": "Tu navegador no puede reproducir este video.",
+    "videoOpen": "Abrir el video en una pestaña nueva",
+    "loadingTitle": "Buscando tu pedido",
+    "missingTitle": "No encontramos tu pedido",
+    "missingText": "Abre el link completo que recibiste después de pagar. Si el problema sigue, contacta al vendedor.",
+    "pendingTitle": "Confirmando tu pago",
+    "pendingText": "Suele tardar unos segundos. Deja esta página abierta para ver tus accesos cuando se confirme el pago.",
+    "reviewTitle": "Estamos revisando tu pago",
+    "reviewText": "Recibimos tu pago y necesitamos verificarlo antes de compartir tus accesos. Te escribiremos al email que usaste al pagar.",
+    "refundedTitle": "Tu pedido fue reembolsado",
+    "refundedText": "Los accesos de este pedido ya no están disponibles.",
+    "failedTitle": "Tu pago no se completó",
+    "failedText": "Tu banco rechazó el pago. No se te cobró nada. Prueba con otro medio de pago.",
+    "expiredText": "No se te cobró nada. Puedes intentarlo de nuevo.",
+    "back": "Volver a la oferta",
+    "rights": "Todos los derechos reservados.",
+    "terms": "Términos y condiciones",
+    "privacy": "Política de privacidad",
+    "legal": "Información legal",
+    "emailSubject": "Tu acceso a {tienda}",
+    "emailPreheader": "Tu pago está confirmado. Aquí tienes tus accesos y el resumen de tu pedido.",
+    "emailGreeting": "Hola {nombre},",
+    "emailIntro": "Tu pago está confirmado. Gracias por elegir {tienda}.",
+    "emailKeep": "Guarda este email: es la forma más fácil de volver a tus accesos.",
+    "supportTitle": "¿Necesitas ayuda?",
+    "supportText": "Nuestro equipo está para ayudarte. Escríbenos y te responderemos por email.",
+    "supportLink": "Contactar a soporte",
+    "supportPageTitle": "¿Cómo podemos ayudarte?",
+    "supportPageText": "Cuéntanos qué necesitas. Usa el email con el que compraste para encontrar tu pedido rápido.",
+    "supportEmail": "Email de compra",
+    "supportMessage": "Tu mensaje",
+    "supportPlaceholder": "Cuéntanos qué pasó o qué necesitas…",
+    "supportSend": "Enviar mensaje",
+    "supportSending": "Enviando…",
+    "supportSentTitle": "Mensaje enviado",
+    "supportSentText": "¡Gracias! Te responderemos a {email} lo antes posible.",
+    "supportError": "No pudimos enviar tu mensaje. Revisa los campos e inténtalo de nuevo.",
+    "supportBack": "Volver a la tienda"
+  },
+  "pt": {
+    "paidEyebrow": "Compra confirmada",
+    "paidTitle": "Obrigado pela sua compra!",
+    "emailedText": "Seus acessos estão abaixo. Também enviamos para o seu e-mail.",
+    "savedText": "Seus acessos estão abaixo. Salve esta página para encontrá-los de novo.",
+    "celebrationTitle": "Parabéns!",
+    "celebrationText": "Você acabou de garantir {producto}",
+    "linksTitle": "Seus acessos",
+    "linksEyebrow": "Seu pedido",
+    "linksSubtitle": "",
+    "groupMain": "Seu produto",
+    "groupBonus": "Bônus grátis",
+    "groupExtras": "Adicionados ao seu pedido",
+    "free": "Grátis",
+    "open": "Abrir",
+    "download": "Baixar",
+    "downloading": "Baixando…",
+    "webBadge": "Portal web",
+    "openSite": "Acessar site",
+    "seeLinks": "Ver todos os seus acessos",
+    "summaryTitle": "Resumo do pedido",
+    "summaryTotal": "Total pago",
+    "emptyLinks": "Este pedido não tem acessos. Entre em contato com o vendedor.",
+    "discount": "Economize {porcentaje}%",
+    "offerDescription": "Oferta especial para o seu pedido",
+    "benefitsTitle": "O que esta oferta inclui",
+    "preparing": "Preparando o pagamento…",
+    "startError": "Não conseguimos iniciar o pagamento. Tente novamente.",
+    "access": "Acesso imediato",
+    "secure": "Pagamento seguro",
+    "paymentNote": "Esta é uma cobrança separada. Seu pedido original continua igual.",
+    "close": "Fechar",
+    "videoTitle": "Vídeo da oferta",
+    "videoError": "Não conseguimos carregar o vídeo. Abra em uma nova aba ou continue com a oferta.",
+    "videoUnsupported": "Seu navegador não consegue reproduzir este vídeo.",
+    "videoOpen": "Abrir o vídeo em uma nova aba",
+    "loadingTitle": "Buscando seu pedido",
+    "missingTitle": "Não encontramos seu pedido",
+    "missingText": "Abra o link completo que você recebeu após o pagamento. Se o problema continuar, entre em contato com o vendedor.",
+    "pendingTitle": "Confirmando seu pagamento",
+    "pendingText": "Isso costuma levar alguns segundos. Mantenha esta página aberta para ver seus acessos quando o pagamento for confirmado.",
+    "reviewTitle": "Estamos analisando seu pagamento",
+    "reviewText": "Recebemos seu pagamento e precisamos verificá-lo antes de liberar seus acessos. Vamos entrar em contato pelo e-mail que você usou no pagamento.",
+    "refundedTitle": "Seu pedido foi reembolsado",
+    "refundedText": "Os acessos deste pedido não estão mais disponíveis.",
+    "failedTitle": "Seu pagamento não foi concluído",
+    "failedText": "Seu banco recusou o pagamento. Nada foi cobrado. Tente outra forma de pagamento.",
+    "expiredText": "Nada foi cobrado. Você pode tentar novamente.",
+    "back": "Voltar para a oferta",
+    "rights": "Todos os direitos reservados.",
+    "terms": "Termos e condições",
+    "privacy": "Política de privacidade",
+    "legal": "Informações legais",
+    "emailSubject": "Seu acesso a {tienda}",
+    "emailPreheader": "Seu pagamento foi confirmado. Aqui estão seus acessos e o resumo do pedido.",
+    "emailGreeting": "Olá {nombre},",
+    "emailIntro": "Seu pagamento foi confirmado. Obrigado por escolher {tienda}.",
+    "emailKeep": "Guarde este e-mail: é a forma mais fácil de voltar aos seus acessos.",
+    "supportTitle": "Precisa de ajuda?",
+    "supportText": "Nossa equipe está aqui para você. Escreva para nós e responderemos por e-mail.",
+    "supportLink": "Falar com o suporte",
+    "supportPageTitle": "Como podemos ajudar?",
+    "supportPageText": "Conte o que você precisa. Use o e-mail da compra para encontrarmos seu pedido rapidamente.",
+    "supportEmail": "E-mail da compra",
+    "supportMessage": "Sua mensagem",
+    "supportPlaceholder": "Conte o que aconteceu ou o que você precisa…",
+    "supportSend": "Enviar mensagem",
+    "supportSending": "Enviando…",
+    "supportSentTitle": "Mensagem enviada",
+    "supportSentText": "Obrigado! Vamos responder para {email} o quanto antes.",
+    "supportError": "Não conseguimos enviar sua mensagem. Confira os campos e tente novamente.",
+    "supportBack": "Voltar para a loja"
+  }
+};
+// Not editable: the note under the support band on /gracias. **text** is shown in bold.
+export const SPAM_NOTICE_COPY = {
+  en: 'Can’t find your email? Check your **spam** or **promotions** folder for a message from **{email}**.',
+  es: '¿No encuentras el email? Revisa tu carpeta de **spam** o **promociones**: busca un mensaje de **{email}**.',
+  pt: 'Não encontrou o e-mail? Confira sua pasta de **spam** ou **promoções** procurando uma mensagem de **{email}**.',
+};
+export const spamNotice = (language, email) => formatLandingText(SPAM_NOTICE_COPY[language] ?? SPAM_NOTICE_COPY.en, { email });
+// Fixed texts of the buyer's support chat on /soporte, in the store's language. The form
+// before the first message keeps its editable texts (supportEmail, supportSend…).
+export const SUPPORT_CHAT_COPY = {
+  en: { you: 'You', note: 'We’ll answer here and also by email to {email}.', closed: 'This conversation was marked as resolved. Write again if you still need help.', placeholder: 'Write a message…', send: 'Send', sending: 'Sending…', error: 'We couldn’t send your message. Try again in a few minutes.', newChat: 'Start a new conversation', label: 'Conversation with {tienda}', waiting: 'Message sent. We’ll answer as soon as possible.', hint: 'Enter to send · Shift + Enter for a new line', statusOpen: 'Open', statusClosed: 'Resolved', bandTitle: 'Your conversation with support', bandReplied: '{tienda} answered you.', bandWaiting: 'We got your message and will answer soon.', openChat: 'See your conversation' },
+  es: { you: 'Tú', note: 'Te responderemos aquí y también por email a {email}.', closed: 'Esta conversación se marcó como resuelta. Escríbenos de nuevo si todavía necesitas ayuda.', placeholder: 'Escribe un mensaje…', send: 'Enviar', sending: 'Enviando…', error: 'No pudimos enviar tu mensaje. Inténtalo de nuevo en unos minutos.', newChat: 'Empezar una conversación nueva', label: 'Conversación con {tienda}', waiting: 'Mensaje enviado. Te responderemos lo antes posible.', hint: 'Enter para enviar · Shift + Enter para una línea nueva', statusOpen: 'Abierta', statusClosed: 'Resuelta', bandTitle: 'Tu conversación con soporte', bandReplied: '{tienda} te respondió.', bandWaiting: 'Recibimos tu mensaje y te responderemos pronto.', openChat: 'Ver tu conversación' },
+  pt: { you: 'Você', note: 'Vamos responder aqui e também por e-mail para {email}.', closed: 'Esta conversa foi marcada como resolvida. Escreva de novo se ainda precisar de ajuda.', placeholder: 'Escreva uma mensagem…', send: 'Enviar', sending: 'Enviando…', error: 'Não conseguimos enviar sua mensagem. Tente novamente em alguns minutos.', newChat: 'Começar uma nova conversa', label: 'Conversa com {tienda}', waiting: 'Mensagem enviada. Vamos responder o quanto antes.', hint: 'Enter para enviar · Shift + Enter para uma nova linha', statusOpen: 'Aberta', statusClosed: 'Resolvida', bandTitle: 'Sua conversa com o suporte', bandReplied: '{tienda} respondeu você.', bandWaiting: 'Recebemos sua mensagem e vamos responder em breve.', openChat: 'Ver sua conversa' },
+};
+export const supportChatCopy = language => SUPPORT_CHAT_COPY[language] ?? SUPPORT_CHAT_COPY.en;
+// Fixed texts of the landing's floating notice for someone who already bought in this browser.
+export const RETURN_PURCHASE_COPY = {
+  en: { title: 'Your purchase is ready!', text: 'You already bought in this store. Your access links are waiting for you.', button: 'See your purchase', dismiss: 'Keep browsing', close: 'Close' },
+  es: { title: '¡Tu compra te espera!', text: 'Ya compraste en esta tienda. Tus accesos te están esperando.', button: 'Ver tu compra', dismiss: 'Seguir en la página', close: 'Cerrar' },
+  pt: { title: 'Sua compra está pronta!', text: 'Você já comprou nesta loja. Seus acessos estão esperando por você.', button: 'Ver sua compra', dismiss: 'Continuar na página', close: 'Fechar' },
+};
+export const returnPurchaseCopy = language => RETURN_PURCHASE_COPY[language] ?? RETURN_PURCHASE_COPY.en;
+// Fixed texts of the email that answers a support message, in the store's language
+// (shared/languages.js: STORE_LANGUAGE_CODES). A store without a language uses English,
+// like every other default text.
+export const SUPPORT_REPLY_COPY = {
+  en: { subject: 'Re: your message to {tienda}', quote: 'Your message', title: 'Please don’t reply to this email', note: 'To write back to us, use the button below.', button: 'Reply here' },
+  es: { subject: 'Re: tu consulta en {tienda}', quote: 'Tu mensaje', title: 'Por favor, no respondas a este email', note: 'Para volver a escribirnos, usa el botón de abajo.', button: 'Responder aquí' },
+  pt: { subject: 'Re: sua mensagem para {tienda}', quote: 'Sua mensagem', title: 'Por favor, não responda a este e-mail', note: 'Para falar conosco novamente, use o botão abaixo.', button: 'Responder aqui' },
+};
+export const supportReplyCopy = language => SUPPORT_REPLY_COPY[language] ?? SUPPORT_REPLY_COPY.en;
 export const BACK_POPUP_FIELDS = {
   "modalTitle": {
     "label": "Título del popup",
@@ -449,7 +605,9 @@ export const POST_OPTIONAL_FIELDS = ['linksEyebrow', 'linksSubtitle', 'emailedTe
 export const BACK_POPUP_OPTIONAL_FIELDS = ['modalSubtitle', 'pageSubtitle'];
 export const LANDING_EXIT_OPTIONAL_FIELDS = CHECKOUT_OPTIONAL_FIELDS.filter(key => key in LANDING_EXIT_FIELDS);
 export const filledTexts = (values = {}, optional = []) => Object.fromEntries(Object.entries(values ?? {}).filter(([key, value]) => typeof value === 'string' && (optional.includes(key) || value.trim())));
-export const postLabels = (content = {}) => ({ ...POST_LABEL_DEFAULTS, ...filledTexts(content?.postLabels, POST_OPTIONAL_FIELDS) });
+// Defaults follow the store's language; `content.language` carries it from the server.
+export const postLabelDefaults = language => ({ ...POST_LABEL_DEFAULTS, ...POST_LABEL_TRANSLATIONS[language] });
+export const postLabels = (content = {}, language = content?.language) => ({ ...postLabelDefaults(language), ...filledTexts(content?.postLabels, POST_OPTIONAL_FIELDS) });
 export const postOptions = (content = {}) => ({ ...POST_OPTION_DEFAULTS, ...content.postOptions });
 export const popupOptions = (content = {}) => ({ ...POPUP_OPTION_DEFAULTS, ...content.popupOptions });
 export const purchaseText = (copy, key, values = {}) => formatLandingText(copy[key], values);

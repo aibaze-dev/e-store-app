@@ -109,13 +109,29 @@ export const getDelivery = query({
       deliveries,
       postPurchaseOffer,
       presentation: {
-        postLabels: content?.postLabels ?? {},
+        postLabels: content?.postLabels ?? {}, language: store?.language ?? '',
         accentColor: content?.style?.accentColor ?? '',
         brandName: content?.footer?.brandName ?? '',
         termsUrl: content?.footer?.termsUrl ?? '',
         privacyUrl: content?.footer?.privacyUrl ?? '',
       },
     };
+  },
+});
+
+// The landing asks whether the purchase this browser saved on /gracias is still valid:
+// paid (refunds and reviews hide the reminder) and bought in this same store.
+// Only a yes or no leaves the server; the links stay behind /gracias.
+export const returningPurchase = query({
+  args: { subdomain: v.string(), sessionId: v.string() },
+  handler: async (ctx, { subdomain, sessionId }) => {
+    if (!sessionId.startsWith('cs_') || sessionId.length > 255) return false;
+    const store = await publicStore(ctx, subdomain);
+    if (!store || store.status !== 'active') return false;
+    const transaction = await ctx.db.query('transactions').withIndex('by_session', q => q.eq('stripeCheckoutSessionId', sessionId)).first();
+    if (transaction?.status !== 'paid') return false;
+    const order = await ctx.db.get(transaction.orderId);
+    return order?.storeId === store._id;
   },
 });
 

@@ -57,4 +57,16 @@ describe('Meta Pixel events', () => {
       ['trackSingle', '22222', 'Purchase', { value: 27, currency: 'USD' }, { eventID: 'purchase-cs_1' }],
     ]);
   });
+
+  it('does not count the purchase again in a later visit of the same browser', async () => {
+    const { fbq, trackPixelOnce } = await page();
+    const kept = new Map();
+    vi.stubGlobal('localStorage', { getItem: key => kept.get(key) ?? null, setItem: (key, value) => kept.set(key, value) });
+    trackPixelOnce('purchase-cs_2', ['11111'], 'Purchase', { value: 27, currency: 'USD' });
+    // A new tab: empty session storage, same browser storage (the landing sent the buyer back).
+    const fresh = new Map();
+    vi.stubGlobal('sessionStorage', { getItem: key => fresh.get(key) ?? null, setItem: (key, value) => fresh.set(key, value) });
+    trackPixelOnce('purchase-cs_2', ['11111'], 'Purchase', { value: 27, currency: 'USD' });
+    expect(fbq.mock.calls.filter(call => call[0] === 'trackSingle')).toHaveLength(1);
+  });
 });

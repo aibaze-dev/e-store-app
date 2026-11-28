@@ -37,6 +37,8 @@ const UNUSED = [
   'about.ctaText', 'about.note', 'comparison.note', 'faq.ctaText', 'faq.eyebrow', 'faq.note',
   'introduction.ctaText', 'introduction.note', 'postPurchaseBenefits.ctaText', 'postPurchaseBenefits.eyebrow', 'postPurchaseBenefits.note',
   'showcase.ctaText', 'showcase.note', 'transformation.ctaText', 'transformation.note',
+  // Retired support-reply texts: still valid in stored documents, dropped on save.
+  'postLabels.supportReplySubject', 'postLabels.supportReplyQuote', 'postLabels.supportReplyTitle', 'postLabels.supportReplyNote', 'postLabels.supportReplyButton',
 ];
 const used = lines => lines.filter(line => !UNUSED.includes(line.split(' = ')[0])).sort();
 

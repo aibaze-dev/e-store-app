@@ -1,6 +1,6 @@
 import { storeProductName } from '../../shared/artifact-registry.js';
 import { mainDiscountPrices } from '../../shared/post-purchase.js';
-import { POST_LABEL_FIELDS, POST_LABEL_GROUPS, POST_LABEL_DEFAULTS, POST_OPTIONAL_FIELDS, POST_OPTION_FIELDS, POPUP_OPTION_FIELDS, LANDING_EXIT_FIELDS, LANDING_EXIT_OPTIONAL_FIELDS, BACK_POPUP_FIELDS, BACK_POPUP_OPTIONAL_FIELDS, postOptions, popupOptions, landingExitConfig, backPopupConfig, PURCHASE_PREVIEW_STATES, POPUP_PREVIEW_TARGETS } from '../../shared/purchase-copy.js';
+import { POST_LABEL_FIELDS, POST_LABEL_GROUPS, postLabelDefaults, POST_OPTIONAL_FIELDS, POST_OPTION_FIELDS, POPUP_OPTION_FIELDS, LANDING_EXIT_FIELDS, LANDING_EXIT_OPTIONAL_FIELDS, BACK_POPUP_FIELDS, BACK_POPUP_OPTIONAL_FIELDS, postOptions, popupOptions, landingExitConfig, backPopupConfig, PURCHASE_PREVIEW_STATES, POPUP_PREVIEW_TARGETS } from '../../shared/purchase-copy.js';
 import { CHECKOUT_FIELDS, CHECKOUT_DEFAULTS, CHECKOUT_OPTIONAL_FIELDS } from '../../shared/checkout-copy.js';
 import { CopyFields, CopyGroup, OptionFields } from './PurchaseCopyFields.jsx';
 import PopupJourney from './PopupJourney.jsx';
@@ -497,7 +497,7 @@ export function LandingConfigurator({ landing, store, products, hash = '', uploa
         <p className="text-sm leading-6 text-muted-foreground">Los textos del formulario de pago y el idioma de Stripe se comparten con la pestaña Checkout. En Popups podés ver cuándo aparece cada oferta.</p>
         <div className="grid gap-3">{Object.entries(POST_LABEL_GROUPS).map(([group, title]) => {
           const fields = Object.fromEntries(Object.entries(POST_LABEL_FIELDS).filter(([, field]) => field.group === group));
-          return <CopyGroup key={group} title={title} count={Object.keys(fields).length}><CopyFields fields={fields} value={content.postLabels} defaults={POST_LABEL_DEFAULTS} optional={POST_OPTIONAL_FIELDS} onChange={patch => change('postLabels', patch)} disabled={Boolean(busy)} /></CopyGroup>;
+          return <CopyGroup key={group} title={title} count={Object.keys(fields).length}><CopyFields fields={fields} value={content.postLabels} defaults={postLabelDefaults(store.language)} optional={POST_OPTIONAL_FIELDS} onChange={patch => change('postLabels', patch)} disabled={Boolean(busy)} /></CopyGroup>;
         })}</div>
       </Section>
         <Section id="postPurchase" attention={checks.postPurchase} description="La oferta que se muestra después del pago">

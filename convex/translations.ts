@@ -39,10 +39,12 @@ async function translateTexts(texts: string[], target: Language) {
       schema: SCHEMA,
       effort: 'low',
     });
-    if (!Array.isArray(raw?.items)) fail('No se pudo traducir. Volvé a intentar en unos minutos; tu borrador sigue intacto.');
+    if (!Array.isArray(raw?.items)) return null;
     const byIndex = new Map<number, string>(raw.items.map((item: { index: number; text: string }) => [item.index, item.text]));
     return batch.map((_, index) => byIndex.get(index));
   }));
+  // Checked after every batch settles, so no request is left running when the action fails.
+  if (results.some(result => result === null)) fail('No se pudo traducir. Volvé a intentar en unos minutos; tu borrador sigue intacto.');
   const translated = new Map(unique.map((text, index) => [text, results.flat()[index]]));
   return texts.map(text => translated.get(text));
 }

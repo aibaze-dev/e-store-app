@@ -30,7 +30,7 @@ describe('public support form', () => {
       await ctx.db.insert('orders', { storeId, landingId: landing._id, attemptId: 'other', status: 'paid', currency: 'USD', total: 1000, items: [], buyer: { email: 'other@example.com', name: '' } });
       return ctx.db.insert('orders', { storeId, landingId: landing._id, attemptId: 'mine', status: 'paid', currency: 'USD', total: 1000, items: [], buyer: { email: 'Ana@Example.com', name: 'Ana' } });
     });
-    expect(await t.mutation(api.contact_requests.create, { subdomain, email: ' ana@example.com ', message: '  I can’t open the PDF on my phone.  ' })).toEqual({ ok: true });
+    expect(await t.mutation(api.contact_requests.create, { subdomain, email: ' ana@example.com ', message: '  I can’t open the PDF on my phone.  ' })).toEqual({ ok: true, chat: expect.stringMatching(/^[A-Za-z0-9]+\.[0-9a-f]{64}$/) });
     const [row] = await rows(t);
     expect(row).toMatchObject({ storeId, email: 'ana@example.com', message: 'I can’t open the PDF on my phone.', status: 'open', orderId });
 
@@ -72,6 +72,9 @@ describe('public support form', () => {
     const page = await t.query(api.contact_requests.page, { subdomain });
     expect(page.storeName).toBe('Ateneo');
     expect(page.presentation).toHaveProperty('postLabels');
+    expect(page.presentation.language).toBe('');
+    await t.run(async ctx => ctx.db.patch((await ctx.db.query('stores').first())._id, { language: 'pt' }));
+    expect((await t.query(api.contact_requests.page, { subdomain })).presentation.language).toBe('pt');
     expect(await t.query(api.contact_requests.page, { subdomain: 'missing-store' })).toBeNull();
     const draft = await store('draft-store', 'draft');
     expect(await draft.t.query(api.contact_requests.page, { subdomain: 'draft-store' })).toBeNull();
@@ -153,17 +156,54 @@ describe('replying by email from the panel', () => {
     expect(body.html).toContain('I can’t open &lt;b&gt;the PDF&lt;/b&gt;.<br>Please help.');
     expect(body.html).not.toContain('<b>the PDF</b>');
     // Asks not to answer the email and links the store's support form instead.
-    const form = 'https://shop.example.com/l/soporte-test/soporte';
+    // The button opens this conversation on /soporte with its private key.
+    const form = 'https://shop.example.com/l/soporte-test/soporte?chat=';
     expect(body.html).toContain('Please don’t reply to this email');
-    expect(body.html).toContain(`href="${form}"`);
+    expect(body.html).toContain(`href="${form}${request._id}.`);
     expect(body.html).toContain('Reply here');
-    expect(body.text).toContain(`Reply here: ${form}`);
+    expect(body.text).toContain(`Reply here: ${form}${request._id}.`);
     expect(body.text).toContain('Hi Ana,\ntry <this> link.');
     expect(body.text).toContain('> Please help.');
 
     const [row] = await admin.query(api.contact_requests.list, { storeId });
     expect(row.status).toBe('open');
     expect(row.replies).toEqual([expect.objectContaining({ status: 'sent', error: '' })]);
+  });
+
+  it('writes its own texts in the store’s language, English when the store has none', async () => {
+    configure();
+    const { t, admin, storeId, request } = await inbox();
+    await t.run(ctx => ctx.db.patch(storeId, { language: 'es' }));
+    vi.useFakeTimers();
+    const resend = mockResend();
+    await admin.mutation(api.contact_requests.reply, { id: request._id, message: 'Hola Ana, ya te reenvié el link.' });
+    await settle(t);
+    const { body } = resend.emails[0];
+    expect(body.subject).toBe('Re: tu consulta en Ateneo');
+    for (const text of ['<html lang="es">', 'Tu mensaje', 'Por favor, no respondas a este email', 'Para volver a escribirnos, usa el botón de abajo.', 'Responder aquí', 'Todos los derechos reservados.']) expect(body.html).toContain(text);
+    expect(body.html).not.toContain('Please don’t reply');
+    expect(body.text).toContain('Responder aquí: https://shop.example.com/l/soporte-test/soporte');
+
+    const { supportReplyEmail } = await import('../convex/emails.ts');
+    const base = { to: 'a@example.com', reply: 'Olá', question: 'Ajuda', storeName: 'Loja', supportUrl: 'https://shop.example.com/l/loja/soporte' };
+    const pt = supportReplyEmail({ ...base, language: 'pt' });
+    expect(pt.subject).toBe('Re: sua mensagem para Loja');
+    expect(pt.html).toContain('Por favor, não responda a este e-mail');
+    expect(supportReplyEmail(base).subject).toBe('Re: your message to Loja');
+    expect(supportReplyEmail({ ...base, language: 'xx' }).html).toContain('<html lang="en">');
+    // Not editable: the landing's label catalog has no reply texts.
+    expect(Object.keys(postLabels({})).filter(key => key.startsWith('supportReply'))).toEqual([]);
+  });
+
+  it('accepts a landing saved with the retired reply texts and drops them on the next save', async () => {
+    const { t, admin, storeId, subdomain } = await store();
+    const landingId = await t.run(async ctx => {
+      const landing = await ctx.db.query('landings').withIndex('by_store', q => q.eq('storeId', storeId)).first();
+      await ctx.db.patch(landing._id, { draft: { ...landing.draft, postLabels: { supportReplyTitle: 'No respondas' } } });
+      return landing._id;
+    });
+    await admin.mutation(api.landings.saveDraft, { storeId, subdomain, template: 'classic', draft: { ...content, postLabels: { paidTitle: 'Listo' } } });
+    expect((await t.run(ctx => ctx.db.get(landingId))).draft.postLabels).toEqual({ paidTitle: 'Listo' });
   });
 
   it('uses EMAIL_REPLY_TO when set and resolves the message only once the email went out', async () => {
@@ -197,19 +237,35 @@ describe('replying by email from the panel', () => {
     const [row] = await admin.query(api.contact_requests.list, { storeId });
     expect(row.status).toBe('open');
     expect(row.replies[0]).toMatchObject({ status: 'failed', error: 'application_error' });
-    // A new attempt is a new reply with its own idempotency key.
-    await admin.mutation(api.contact_requests.reply, { id: request._id, message: 'An answer that fails.' });
+    // Retrying sends the same answer again with its own idempotency key, without a second chat message.
+    await admin.mutation(api.contact_requests.retryEmail, { id: row.replies[0]._id });
     await settle(t);
     expect(resend.emails).toHaveLength(2);
-    expect(resend.emails[1].headers['Idempotency-Key']).not.toBe(resend.emails[0].headers['Idempotency-Key']);
-    expect((await admin.query(api.contact_requests.list, { storeId }))[0].replies.map(reply => reply.status)).toEqual(['failed', 'sent']);
+    expect(resend.emails[1].headers['Idempotency-Key']).toBe(`${resend.emails[0].headers['Idempotency-Key']}-1`);
+    const [after] = await admin.query(api.contact_requests.list, { storeId, status: 'all' });
+    expect(after.replies.map(reply => reply.status)).toEqual(['sent']);
+    // A sent answer is not sent again, and only admins can retry.
+    await admin.mutation(api.contact_requests.retryEmail, { id: row.replies[0]._id });
+    await settle(t);
+    expect(resend.emails).toHaveLength(2);
+    const stranger = await signedIn(t, 'stranger@example.com');
+    await expect(stranger.mutation(api.contact_requests.retryEmail, { id: row.replies[0]._id })).rejects.toThrow(/acceso/);
   });
 
-  it('validates the answer, needs the email settings and is for admins only', async () => {
-    const { t, admin, request } = await inbox();
+  it('without email settings keeps the answer only in the chat', async () => {
+    const { t, admin, storeId, request } = await inbox();
     const resend = mockResend();
     expect(await admin.query(api.contact_requests.canReply, {})).toBe(false);
-    await expect(admin.mutation(api.contact_requests.reply, { id: request._id, message: 'Hello there.' })).rejects.toThrow(/no está configurado/);
+    await admin.mutation(api.contact_requests.reply, { id: request._id, message: 'Hello there.', close: true });
+    await t.finishAllScheduledFunctions(() => {});
+    expect(resend.emails).toHaveLength(0);
+    const [closed] = await admin.query(api.contact_requests.list, { storeId, status: 'closed' });
+    expect(closed.replies).toEqual([expect.objectContaining({ from: 'store', status: 'skipped', error: 'not_configured', message: 'Hello there.' })]);
+  });
+
+  it('validates the answer and is for admins only', async () => {
+    const { t, admin, request } = await inbox();
+    const resend = mockResend();
     configure();
     await expect(admin.mutation(api.contact_requests.reply, { id: request._id, message: '   ' })).rejects.toThrow(/Respuesta/);
     await expect(admin.mutation(api.contact_requests.reply, { id: request._id, message: 'x'.repeat(5001) })).rejects.toThrow(/Respuesta/);

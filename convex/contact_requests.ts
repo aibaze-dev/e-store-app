@@ -3,6 +3,7 @@ import { internal } from './_generated/api';
 import { internalAction, internalMutation, internalQuery, mutation, query } from './lib/functions';
 import { requireAdmin } from './lib/permissions';
 import { checkoutRecord, purchaseContent } from './lib/landing_records';
+import type { Doc, QueryCtx } from './lib/functions';
 import { cleanText, fail } from './lib/validation';
 import { hashIp } from './lib/analytics_ip';
 import { clientIp } from './lib/request_ip';
@@ -23,6 +24,55 @@ const ORDER_SCAN = 500;
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+// ---------------------------------------------------------------------------------------
+// Chat access. The buyer has no account: each conversation has a private key,
+// "<request id>.<HMAC of that id>", kept in the buyer's browser (localStorage) and in the
+// link of every answer email. It is derived from a server secret, so nothing secret is stored
+// and the server can rebuild it for the email. Changing BETTER_AUTH_SECRET invalidates old keys.
+const CHAT_NAMESPACE = 'support-chat:v1:';
+export const THREAD_LIMIT = 60; // messages shown, the latest ones
+const CHAT_LIMIT = 5; // buyer messages per conversation, every 10 minutes
+const CHAT_WINDOW_MS = 10 * 60_000;
+const BUYER_LIMIT = 30; // buyer messages kept in one conversation; then a new one is needed
+
+function chatSecret() {
+  return process.env.SUPPORT_CHAT_SECRET || process.env.BETTER_AUTH_SECRET || '';
+}
+
+async function signature(requestId: string, secret: string) {
+  const encoder = new TextEncoder();
+  const key = await crypto.subtle.importKey('raw', encoder.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const digest = await crypto.subtle.sign('HMAC', key, encoder.encode(CHAT_NAMESPACE + requestId));
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
+export async function chatKey(requestId: string) {
+  const secret = chatSecret();
+  return secret ? `${requestId}.${await signature(requestId, secret)}` : '';
+}
+
+// The conversation a key opens, only in the store whose address the page uses.
+async function chatRequest(ctx: QueryCtx, subdomain: string, chat: string): Promise<Doc<'contactRequests'> | null> {
+  const secret = chatSecret();
+  const parts = chat.length <= 200 ? chat.split('.') : [];
+  const [rawId, given = ''] = parts.length === 2 ? parts : [];
+  const requestId = rawId ? ctx.db.normalizeId('contactRequests', rawId) : null;
+  if (!secret || !requestId || !/^[0-9a-f]{64}$/.test(given)) return null;
+  const expected = await signature(requestId, secret);
+  let difference = 0;
+  for (let index = 0; index < expected.length; index++) difference |= expected.charCodeAt(index) ^ given.charCodeAt(index);
+  if (difference !== 0) return null;
+  const record = await checkoutRecord(ctx, subdomain);
+  const request = await ctx.db.get(requestId);
+  return record && request?.storeId === record.store._id ? request : null;
+}
+
+// Every message of a conversation, oldest first: the opening message, then the latest replies.
+async function conversation(ctx: QueryCtx, request: Doc<'contactRequests'>) {
+  const rows = (await ctx.db.query('contactReplies').withIndex('by_request', q => q.eq('requestId', request._id)).order('desc').take(THREAD_LIMIT)).reverse();
+  return { rows, lastAt: rows.at(-1)?._creationTime ?? request._creationTime, lastFrom: rows.at(-1)?.from === 'buyer' || rows.length === 0 ? 'buyer' as const : 'store' as const };
+}
+
 export function cleanEmail(value: string) {
   const email = value.trim().toLowerCase();
   if (!email || email.length > 254 || !EMAIL.test(email)) fail('Email: ingresá un email válido.');
@@ -39,7 +89,7 @@ export const page = query({
     return {
       storeName: record.store.name,
       presentation: {
-        postLabels: content?.postLabels ?? {},
+        postLabels: content?.postLabels ?? {}, language: record.store.language ?? '',
         accentColor: content?.style?.accentColor ?? '',
         brandName: content?.footer?.brandName ?? '',
         termsUrl: content?.footer?.termsUrl ?? '',
@@ -73,7 +123,46 @@ export const create = mutation({
 
     const orders = await ctx.db.query('orders').withIndex('by_store', q => q.eq('storeId', storeId)).order('desc').take(ORDER_SCAN);
     const order = orders.find(row => row.status === 'paid' && row.buyer?.email?.trim().toLowerCase() === address);
-    await ctx.db.insert('contactRequests', { storeId, email: address, message: text, status: 'open', ...(order ? { orderId: order._id } : {}), ...(ipHash ? { ipHash } : {}) });
+    const requestId = await ctx.db.insert('contactRequests', { storeId, email: address, message: text, status: 'open', ...(order ? { orderId: order._id } : {}), ...(ipHash ? { ipHash } : {}) });
+    // The key the buyer's browser keeps to open this chat again.
+    const chat = await chatKey(requestId);
+    return chat ? { ok: true, chat } : { ok: true };
+  },
+});
+
+// /soporte with a chat key: the conversation as the buyer sees it. No admin addresses,
+// no order data: the store's messages are signed with the store's name on the page.
+export const thread = query({
+  args: { subdomain: v.string(), chat: v.string() },
+  handler: async (ctx, { subdomain, chat }) => {
+    const request = await chatRequest(ctx, subdomain, chat);
+    if (!request) return null;
+    const { rows } = await conversation(ctx, request);
+    return {
+      email: request.email,
+      status: request.status,
+      messages: [
+        { id: request._id as string, from: 'buyer' as const, text: request.message, at: request._creationTime },
+        ...rows.map(row => ({ id: row._id as string, from: row.from === 'buyer' ? 'buyer' as const : 'store' as const, text: row.message, at: row._creationTime })),
+      ],
+    };
+  },
+});
+
+// A follow-up from the buyer. It reopens a resolved conversation so it shows up in the inbox.
+export const send = mutation({
+  args: { subdomain: v.string(), chat: v.string(), message: v.string() },
+  handler: async (ctx, { subdomain, chat, message }) => {
+    const request = await chatRequest(ctx, subdomain, chat);
+    if (!request) fail('Esta conversación ya no está disponible.');
+    const text = cleanText(message, 'Mensaje', MESSAGE_MAX, true);
+    const now = Date.now();
+    const { rows } = await conversation(ctx, request);
+    const mine = rows.filter(row => row.from === 'buyer');
+    if (mine.length >= BUYER_LIMIT) fail('Esta conversación llegó al máximo de mensajes. Empezá una nueva.');
+    if (mine.filter(row => row._creationTime > now - CHAT_WINDOW_MS).length >= CHAT_LIMIT) fail('Ya recibimos tus mensajes. Esperá unos minutos antes de enviar otro.');
+    await ctx.db.insert('contactReplies', { requestId: request._id, storeId: request.storeId, message: text, from: 'buyer' });
+    if (request.status === 'closed') await ctx.db.patch(request._id, { status: 'open', closedAt: undefined });
     return { ok: true };
   },
 });
@@ -82,8 +171,7 @@ export const create = mutation({
 const LIST_LIMIT = 200;
 const COUNT_LIMIT = 100;
 const filter = v.union(v.literal('open'), v.literal('closed'), v.literal('all'));
-// Replies shown per message (the latest ones) and the length of one reply.
-const REPLY_LIST = 20;
+// The length of one reply.
 export const REPLY_MAX = 5000;
 const MAX_ATTEMPTS = 5;
 const RETRY_BASE_MS = 60_000;
@@ -95,9 +183,9 @@ export const list = query({
     const rows = await (status === 'all'
       ? ctx.db.query('contactRequests').withIndex('by_store', q => q.eq('storeId', storeId))
       : ctx.db.query('contactRequests').withIndex('by_store_status', q => q.eq('storeId', storeId).eq('status', status))).order('desc').take(LIST_LIMIT);
-    return await Promise.all(rows.map(async row => {
+    const items = await Promise.all(rows.map(async row => {
       const order = row.orderId ? await ctx.db.get(row.orderId) : null;
-      const replies = await ctx.db.query('contactReplies').withIndex('by_request', q => q.eq('requestId', row._id)).order('desc').take(REPLY_LIST);
+      const { rows: replies, lastAt, lastFrom } = await conversation(ctx, row);
       return {
         _id: row._id,
         createdAt: row._creationTime,
@@ -105,10 +193,12 @@ export const list = query({
         message: row.message,
         status: row.status,
         closedAt: row.closedAt ?? null,
-        // Oldest first, like a conversation.
-        replies: replies.reverse().map(reply => ({
-          _id: reply._id, createdAt: reply._creationTime, message: reply.message, authorEmail: reply.authorEmail,
-          status: reply.email.status, error: reply.email.error ?? '',
+        lastAt, lastFrom,
+        // Oldest first, like a conversation. Buyer rows have no author or email state.
+        replies: replies.map(reply => ({
+          _id: reply._id, createdAt: reply._creationTime, message: reply.message,
+          from: reply.from === 'buyer' ? 'buyer' : 'store', authorEmail: reply.authorEmail ?? '',
+          status: reply.email?.status ?? null, error: reply.email?.error ?? '',
         })),
         order: order ? {
           _id: order._id, createdAt: order._creationTime, status: order.status, currency: order.currency, total: order.total,
@@ -116,6 +206,8 @@ export const list = query({
         } : null,
       };
     }));
+    // The conversation with the latest message first, wherever it started.
+    return items.sort((a, b) => b.lastAt - a.lastAt);
   },
 });
 
@@ -140,8 +232,8 @@ export const setStatus = mutation({
   },
 });
 
-// Answering from the panel needs the same Resend variables as the purchase email.
-// Without them the inbox keeps the link that opens the admin's own email app.
+// Whether answers are also emailed (the same Resend variables as the purchase email).
+// Without them answers still reach the buyer's chat on /soporte.
 export const canReply = query({
   args: {},
   handler: async ctx => {
@@ -150,8 +242,9 @@ export const canReply = query({
   },
 });
 
-// Saves the answer and queues its email in the same transaction. `close` marks the message
-// as resolved only once the email went out, so a failed send stays in the open inbox.
+// Saves the answer (the buyer sees it at once in the chat) and queues its email in the same
+// transaction. `close` marks the conversation as resolved once the email went out, so a failed
+// send stays in the open inbox; without email settings it is resolved right away.
 export const reply = mutation({
   args: { id: v.id('contactRequests'), message: v.string(), close: v.optional(v.boolean()) },
   handler: async (ctx, { id, message, close }) => {
@@ -159,38 +252,50 @@ export const reply = mutation({
     const row = await ctx.db.get(id);
     if (!row) fail('Este mensaje ya no existe.');
     const text = cleanText(message, 'Respuesta', REPLY_MAX, true);
-    if (!resendSettings()) fail('El envío de emails no está configurado (RESEND_API_KEY y EMAIL_FROM). Respondé desde tu correo.');
-    const recent = await ctx.db.query('contactReplies').withIndex('by_request', q => q.eq('requestId', id)).order('desc').take(REPLY_LIST);
-    if (recent.some(item => item.email.status === 'pending')) fail('La respuesta anterior todavía se está enviando. Esperá unos segundos.');
+    const now = Date.now();
+    const authorEmail = user.email.trim().toLowerCase();
+    if (!resendSettings()) {
+      const replyId = await ctx.db.insert('contactReplies', { requestId: id, storeId: row.storeId, message: text, authorEmail, email: { status: 'skipped', attempts: 0, updatedAt: now, error: 'not_configured' } });
+      if (close && row.status === 'open') await ctx.db.patch(id, { status: 'closed', closedAt: now });
+      return replyId;
+    }
+    const { rows: recent } = await conversation(ctx, row);
+    if (recent.some(item => item.email?.status === 'pending')) fail('La respuesta anterior todavía se está enviando. Esperá unos segundos.');
     const replyId = await ctx.db.insert('contactReplies', {
-      requestId: id, storeId: row.storeId, message: text, authorEmail: user.email.trim().toLowerCase(),
+      requestId: id, storeId: row.storeId, message: text, authorEmail,
       ...(close ? { closeOnSent: true } : {}),
-      email: { status: 'pending', attempts: 0, updatedAt: Date.now() },
+      email: { status: 'pending', attempts: 0, updatedAt: now },
     });
     await ctx.scheduler.runAfter(0, internal.contact_requests.sendReply, { replyId });
     return replyId;
   },
 });
 
-type ReplyContext = SupportReply & { email: { status: string; attempts: number } };
+type ReplyContext = SupportReply & { email: { status: string; attempts: number; round?: number } };
 
 export const replyContext = internalQuery({
   args: { replyId: v.id('contactReplies') },
   handler: async (ctx, { replyId }): Promise<ReplyContext | null> => {
     const item = await ctx.db.get(replyId);
     const request = item && await ctx.db.get(item.requestId);
-    if (!item || !request) return null;
+    if (!item?.email || !request) return null;
     const store = await ctx.db.get(item.storeId);
+    // The email quotes the buyer's latest message before this answer.
+    const earlier = await ctx.db.query('contactReplies').withIndex('by_request', q => q.eq('requestId', request._id)).order('desc').take(THREAD_LIMIT);
+    const question = earlier.find(row => row.from === 'buyer' && row._creationTime < item._creationTime)?.message ?? request.message;
     const landing = store ? await ctx.db.query('landings').withIndex('by_store', q => q.eq('storeId', store._id)).first() : null;
+    const help = supportUrl(landing?.subdomain || store?.subdomain || '');
+    const chat = await chatKey(request._id);
     // The same texts, color and legal links as the support page and the purchase email.
     const content = store ? await purchaseContent(ctx, store) : null;
     return {
       email: item.email,
-      to: request.email, reply: item.message, question: request.message,
-      storeName: store?.name ?? '',
-      supportUrl: supportUrl(landing?.subdomain || store?.subdomain || ''),
+      to: request.email, reply: item.message, question,
+      storeName: store?.name ?? '', language: store?.language ?? '',
+      // The button opens this conversation on /soporte, from any device.
+      supportUrl: help && chat ? `${help}?chat=${encodeURIComponent(chat)}` : help,
       presentation: {
-        postLabels: content?.postLabels ?? {},
+        postLabels: content?.postLabels ?? {}, language: store?.language ?? '',
         accentColor: content?.style?.accentColor ?? '',
         brandName: content?.footer?.brandName ?? '',
         termsUrl: content?.footer?.termsUrl ?? '',
@@ -204,14 +309,31 @@ export const recordReply = internalMutation({
   args: { replyId: v.id('contactReplies'), status: emailStatus, attempts: v.number(), error: v.optional(v.string()), retryInMs: v.optional(v.number()) },
   handler: async (ctx, { replyId, status, attempts, error, retryInMs }) => {
     const item = await ctx.db.get(replyId);
-    if (!item) return;
+    if (!item?.email) return;
     const now = Date.now();
-    await ctx.db.patch(replyId, { email: { status, attempts, updatedAt: now, ...(error ? { error } : {}) } });
+    await ctx.db.patch(replyId, { email: { status, attempts, updatedAt: now, ...(error ? { error } : {}), ...(item.email.round ? { round: item.email.round } : {}) } });
     if (status === 'sent' && item.closeOnSent) {
       const request = await ctx.db.get(item.requestId);
       if (request?.status === 'open') await ctx.db.patch(item.requestId, { status: 'closed', closedAt: now });
     }
     if (retryInMs !== undefined) await ctx.scheduler.runAfter(retryInMs, internal.contact_requests.sendReply, { replyId });
+  },
+});
+
+// Sends again the email of an answer that is already in the chat: one that failed, or one
+// written while emails were not configured. The chat itself does not change, so the buyer
+// never sees the answer twice.
+export const retryEmail = mutation({
+  args: { id: v.id('contactReplies') },
+  handler: async (ctx, { id }) => {
+    await requireAdmin(ctx);
+    const item = await ctx.db.get(id);
+    if (!item?.email || item.from === 'buyer') fail('Esta respuesta ya no existe.');
+    if (item.email.status === 'pending' || item.email.status === 'sent') return null;
+    if (!resendSettings()) fail('El envío de emails no está configurado (RESEND_API_KEY y EMAIL_FROM).');
+    await ctx.db.patch(id, { email: { status: 'pending', attempts: 0, updatedAt: Date.now(), round: (item.email.round ?? 0) + 1 } });
+    await ctx.scheduler.runAfter(0, internal.contact_requests.sendReply, { replyId: id });
+    return null;
   },
 });
 
@@ -231,7 +353,7 @@ export const sendReply = internalAction({
     const message = supportReplyEmail(data);
     // The email asks the buyer to answer through the support form; a direct answer still
     // goes to EMAIL_REPLY_TO when it is set, like the purchase email.
-    const result = await sendEmail(settings.apiKey, { ...message, from: settings.from, replyTo: settings.replyTo }, `support-reply-${replyId}`);
+    const result = await sendEmail(settings.apiKey, { ...message, from: settings.from, replyTo: settings.replyTo }, `support-reply-${replyId}${data.email.round ? `-${data.email.round}` : ''}`);
     if (result.ok) return await done('sent');
     console.error('Resend support reply failed', result.error, attempts);
     if (result.retryable && attempts < MAX_ATTEMPTS) {

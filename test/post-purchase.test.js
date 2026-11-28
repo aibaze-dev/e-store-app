@@ -1,5 +1,7 @@
 import { popupJourney } from '../shared/popup-journey.js';
-import { postLabels, landingExitConfig, backPopupConfig } from '../shared/purchase-copy.js';
+import { postLabels, postLabelDefaults, landingExitConfig, backPopupConfig, POST_LABEL_FIELDS, POST_LABEL_TRANSLATIONS, POST_OPTIONAL_FIELDS, spamNotice, SUPPORT_REPLY_COPY } from '../shared/purchase-copy.js';
+import { STORE_LANGUAGE_CODES } from '../shared/languages.js';
+import { placeholders } from '../shared/translate.js';
 import { initialFunnel, nextStage, afterDecline, claimReopen, funnelStore } from '../src/storefront/postPurchaseFunnel.js';
 import { normalizeContent, mergeGeneratedContent } from '../src/templates/content.js';
 import { exitIntentCopy } from '../src/storefront/exitIntent.js';
@@ -169,5 +171,32 @@ describe('delivery email', async () => {
     expect(html).toContain('&lt;b&gt;Ana&lt;/b&gt;');
     expect(html).not.toContain('<b>Ana</b>');
     expect(html.toLowerCase()).toContain('#2f6fed');
+  });
+});
+
+describe('thank-you texts in the store’s language', () => {
+  it('has every text, with the same variables, for every store language', () => {
+    for (const code of STORE_LANGUAGE_CODES.filter(code => code !== 'en')) {
+      const copy = POST_LABEL_TRANSLATIONS[code];
+      expect(Object.keys(copy).sort()).toEqual(Object.keys(POST_LABEL_FIELDS).sort());
+      for (const [key, field] of Object.entries(POST_LABEL_FIELDS)) {
+        expect(placeholders(copy[key]), `${code}.${key}`).toEqual(placeholders(field.value));
+        if (!POST_OPTIONAL_FIELDS.includes(key)) expect(copy[key].trim(), `${code}.${key}`).not.toBe('');
+      }
+      expect(Object.keys(SUPPORT_REPLY_COPY)).toContain(code);
+      expect(spamNotice(code, 'ventas@example.com')).toContain('**ventas@example.com**');
+    }
+  });
+
+  it('uses the store language as default and keeps what the admin edited', () => {
+    expect(postLabels({}, 'es')).toMatchObject({ celebrationTitle: '¡Felicidades!', paidEyebrow: 'Compra confirmada', supportLink: 'Contactar a soporte' });
+    expect(postLabels({ language: 'pt' }).paidTitle).toBe('Obrigado pela sua compra!');
+    expect(postLabels({ language: 'es', postLabels: { paidTitle: 'Listo, ya es tuyo' } })).toMatchObject({ paidTitle: 'Listo, ya es tuyo', celebrationTitle: '¡Felicidades!' });
+    // An emptied required text falls back to the store language, not to English.
+    expect(postLabels({ language: 'es', postLabels: { open: '  ' } }).open).toBe('Abrir');
+    expect(postLabels({}).celebrationTitle).toBe('Congratulations!');
+    expect(postLabelDefaults('xx').celebrationTitle).toBe('Congratulations!');
+    expect(spamNotice('', 'a@example.com')).toMatch(/^Can’t find your email\?/);
+    expect(spamNotice('es', 'a@example.com')).toMatch(/^¿No encuentras el email\?/);
   });
 });

@@ -9,6 +9,7 @@ import { plainText } from '../../shared/classic-design.js';
 import ErrorBoundary from '@/components/ErrorBoundary.jsx';
 import { PageSkeleton } from '@/components/Field.jsx';
 import ExitIntentModal from './ExitIntentModal.jsx';
+import ReturnPurchaseBar from './ReturnPurchaseBar.jsx';
 import { useStorePresence } from './useStorePresence.js';
 import { useViewTracking } from './useViewTracking.js';
 import { useEarlyLanding } from './early-landing.js';
@@ -31,7 +32,7 @@ const Unavailable = () => <Page>
   <p className="leading-7 text-muted-foreground">This offer could not be found. It may no longer be available.</p>
 </Page>;
 
-function Landing({ view }) {
+function Landing({ view, subdomain }) {
   useStorePresence(view.subdomain, 'landing');
   useViewTracking(view.subdomain, 'landing', view.store.id);
   const navigate = useNavigate();
@@ -47,6 +48,7 @@ function Landing({ view }) {
   return <>
     <Template view={view} onCta={selected => navigate('checkout', { state: { origin: 'classic', selected } })} />
     <ExitIntentModal view={view} step="landing" onCta={() => navigate('checkout', { state: { focusHeading: true, origin:'classic' } })} />
+    <ReturnPurchaseBar view={view} subdomain={subdomain} />
   </>;
 }
 
@@ -63,7 +65,7 @@ function LandingRoutes({ subdomain, via }) {
   const exists = Boolean(classic || view);
   useEffect(() => { if (exists) startClarity(clarityTags(subdomain, attributionArgs(subdomain).attribution)); }, [exists, subdomain]);
   return <Suspense fallback={loading}><Routes>
-    <Route index element={classic === undefined ? loading : classic ? <Landing view={classic} /> : <Unavailable />} />
+    <Route index element={classic === undefined ? loading : classic ? <Landing view={classic} subdomain={subdomain} /> : <Unavailable />} />
     {/* The quiz starts on its own data; offer blocks appear once the store's view arrives. */}
     <Route path="quiz/*" element={<Suspense fallback={<p className="p-8">Loading quiz…</p>}><Quiz subdomain={subdomain} view={view}/></Suspense>} />
     <Route path="checkout" element={ready(view ? <Checkout view={view} via={via} /> : <Unavailable />)} />
