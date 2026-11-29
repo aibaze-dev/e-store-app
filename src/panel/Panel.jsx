@@ -5,7 +5,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Link, Navigate, NavLink, Route, Routes, matchPath, useLocation, useNavigate } from 'react-router-dom';
 import { useConvexAuth, useQuery } from 'convex/react';
 import { DropdownMenu } from 'radix-ui';
-import { ArrowUpRight, BadgePercent, Bell, LifeBuoy, BarChart3, BookOpen, Check, ChevronDown, CreditCard, LayoutDashboard, Globe, LayoutGrid, LoaderCircle, LogOut, Menu, PanelTop, Plus, Settings2, ShoppingBag, ShoppingCart, Sparkles, X } from 'lucide-react';
+import { ArrowUpRight, BadgePercent, Bell, LifeBuoy, BarChart3, BookOpen, Check, ChevronDown, CreditCard, LayoutDashboard, Globe, LayoutGrid, LoaderCircle, LogOut, Menu, MailX, PanelTop, Plus, Settings2, ShoppingBag, ShoppingCart, Sparkles, X } from 'lucide-react';
 import brand from '@/config/brandData.json';
 import { api } from '@/lib/api.js';
 import { authClient } from '@/lib/auth-client.js';
@@ -32,6 +32,7 @@ import StoreCheckoutPage from './StoreCheckoutPage.jsx';
 import ChangePasswordDialog from './ChangePasswordDialog.jsx';
 const StoreAnalyticsPage = lazy(() => import('./StoreAnalyticsPage.jsx'));
 const SupportInboxPage = lazy(() => import('./SupportInboxPage.jsx'));
+const FailedCheckoutsPage = lazy(() => import('./FailedCheckoutsPage.jsx'));
 
 const NAV_GROUPS = [
   { id: 'overview', label: 'Tienda', items: [
@@ -50,6 +51,7 @@ const NAV_GROUPS = [
   { id: 'management', label: 'Gestión', items: [
     { path: 'contactos', label: 'Contactos y respuestas', icon: BookOpen },
     { path: 'cobros', label: 'Cobros y entregas', icon: ShoppingCart },
+    { path: 'fallidos', label: 'Checkouts fallidos', icon: MailX },
     { path: 'soporte', label: 'Soporte', icon: LifeBuoy, badge: 'support' },
     { path: 'configuracion', label: 'Configuración', icon: Settings2 },
   ] },
@@ -249,6 +251,7 @@ function Workspace({ user }) {
         <Route path="tiendas/:storeId/landing" element={<LandingEditPage />} />
         <Route path="tiendas/:storeId/checkout" element={<StoreCheckoutPage />} />
         <Route path="tiendas/:storeId/cobros" element={<OrdersPage />} />
+        <Route path="tiendas/:storeId/fallidos" element={<Suspense fallback={<PageSkeleton label="Cargando" />}><FailedCheckoutsPage /></Suspense>} />
         <Route path="tiendas/:storeId/soporte" element={<Suspense fallback={<PageSkeleton label="Cargando" />}><SupportInboxPage /></Suspense>} />
         <Route path="productos" element={<ProductsPage />} />
         <Route path="artefactos" element={<ArtifactsPage />} />

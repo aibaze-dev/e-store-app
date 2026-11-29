@@ -8,7 +8,7 @@ import { emailStatus } from './schema';
 import { purchaseContent } from './lib/landing_records';
 import brand from '../src/config/brandData.json';
 import { classicTheme } from '../shared/classic-design.js';
-import { postLabels, purchaseText, supportReplyCopy, SUPPORT_REPLY_COPY } from '../shared/purchase-copy.js';
+import { postLabels, purchaseText, recoveryCopy, RECOVERY_COPY, supportReplyCopy, SUPPORT_REPLY_COPY } from '../shared/purchase-copy.js';
 import { groupDeliveries } from '../src/storefront/delivery-groups.js';
 import { isDownloadable } from '../src/storefront/download.js';
 import { storefrontMoney } from '../src/lib/storefront-money.js';
@@ -381,6 +381,77 @@ ${legal ? `<p style="margin:6px 0 0">${legal}</p>` : ''}
     `${copy.quote}:`,
     ...data.question.split(/\r?\n/).map(line => `> ${line}`),
     ...(help ? ['', `${copy.title}. ${copy.note}`, `${copy.button}: ${help}`] : []),
+  ].join('\n');
+  return { to: data.to ? [data.to] : [], subject, html, text };
+}
+
+// ---------------------------------------------------------------------------------------
+// Recovery email: sent by an admin from "Checkouts fallidos" to someone who typed their email
+// in the checkout and did not buy. What they were getting (no prices: the checkout shows the
+// current ones) and a button back to the store's checkout. Texts follow the store's language.
+
+export type Recovery = { to: string; name: string; storeName: string; language?: string; presentation?: Presentation; checkoutUrl: string; items: { name: string; role?: string; coverUrl?: string }[] };
+
+// The store's public checkout, tagged so the visit shows up as coming from this email.
+export function checkoutUrl(subdomain: string, siteUrl = process.env.SITE_URL) {
+  if (!subdomain || !siteUrl) return '';
+  try { return `${new URL(siteUrl).origin}/l/${encodeURIComponent(subdomain)}/checkout?utm_source=email&utm_medium=recovery`; } catch { return ''; }
+}
+
+export function recoveryEmail(data: Recovery): Omit<EmailMessage, 'from'> {
+  const presentation = data.presentation ?? {};
+  const labels = postLabels(presentation) as Record<string, string>;
+  const c = palette(presentation.accentColor);
+  const store = presentation.brandName || data.storeName || '';
+  const lang = data.language && Object.hasOwn(RECOVERY_COPY, data.language) ? data.language : 'en';
+  const copy = recoveryCopy(lang) as Record<string, string>;
+  const name = data.name.trim();
+  const greeting = name ? purchaseText(copy, 'greeting', { nombre: name }).trim() : '';
+  const intro = purchaseText(copy, 'intro', { tienda: store });
+  const subject = purchaseText(copy, 'subject', { tienda: store }).trim();
+  const url = safeUrl(data.checkoutUrl);
+  const items = [...data.items].sort((a, b) => (ROLE_ORDER[a.role ?? ''] ?? 9) - (ROLE_ORDER[b.role ?? ''] ?? 9));
+  const main = items[0];
+  const year = new Date().getFullYear();
+  const legal = [presentation.termsUrl && safeUrl(presentation.termsUrl) ? `<a href="${escapeHtml(presentation.termsUrl)}" style="color:${c.muted};text-decoration:underline">${escapeHtml(labels.terms)}</a>` : '', presentation.privacyUrl && safeUrl(presentation.privacyUrl) ? `<a href="${escapeHtml(presentation.privacyUrl)}" style="color:${c.muted};text-decoration:underline">${escapeHtml(labels.privacy)}</a>` : ''].filter(Boolean).join(' &nbsp;·&nbsp; ');
+  const rows = items.map((item, index) => `<tr><td style="padding:9px 12px 9px 0;${index ? `border-top:1px solid ${c.line};` : ''}font-family:${FONT};font-size:15px;line-height:1.4;font-weight:${item.role === 'main' ? 800 : 600};color:${c.ink};overflow-wrap:anywhere;word-wrap:break-word">${escapeHtml(item.name)}</td>
+<td align="right" style="padding:9px 0;${index ? `border-top:1px solid ${c.line};` : ''}font-family:${FONT};white-space:nowrap;font-size:11px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:${c.action}">${item.role === 'bonus' ? escapeHtml(copy.free) : ''}</td></tr>`).join('');
+
+  const html = `<!doctype html>
+<html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light"><title>${escapeHtml(subject)}</title>
+<style>@media only screen and (max-width:600px){.email-shell{padding:16px 10px!important}.email-pad{padding:26px 20px!important}.email-hero{padding:34px 20px 36px!important}.email-title{font-size:30px!important;line-height:1.08!important}}</style></head>
+<body style="margin:0;padding:0;background-color:${c.cream};font-family:${FONT};color:${c.ink};-webkit-text-size-adjust:100%">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all">${escapeHtml(copy.preheader)}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${c.cream}" style="width:100%;border-collapse:collapse"><tr><td class="email-shell" align="center" style="padding:32px 16px 40px">
+<!--[if mso]><table role="presentation" width="600" cellpadding="0" cellspacing="0"><tr><td><![endif]-->
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;border-collapse:separate;table-layout:fixed">
+${store ? `<tr><td align="center" style="padding:0 0 16px;font-family:${FONT};font-size:12px;line-height:1;font-weight:800;letter-spacing:2px;text-transform:uppercase;color:${c.muted}">${escapeHtml(store)}</td></tr>` : ''}
+<tr><td class="email-hero" align="center" bgcolor="${c.heroMid}" style="padding:44px 36px 46px;border-radius:24px 24px 0 0;background-image:linear-gradient(125deg,${c.heroStart},${c.heroMid} 52%,${c.heroEnd});text-align:center;color:${c.heroText}">
+${main ? `<table role="presentation" cellpadding="0" cellspacing="0" align="center" style="margin:0 auto 28px"><tr><td>${cover(main.coverUrl ? { productName: main.name, title: '', url: '', coverUrl: main.coverUrl } : undefined, main.name, c, 150)}</td></tr></table>` : ''}
+<table role="presentation" cellpadding="0" cellspacing="0" align="center" style="margin:0 auto;border-collapse:separate"><tr><td bgcolor="${c.pill}" style="padding:6px 14px;border:1px solid ${c.pillLine};border-radius:99px;font-family:${FONT};font-size:11px;line-height:1;font-weight:800;letter-spacing:1.4px;text-transform:uppercase;color:${c.heroText}">${escapeHtml(copy.eyebrow)}</td></tr></table>
+<h1 class="email-title" style="margin:20px 0 14px;font-family:${FONT};font-size:38px;line-height:1.05;font-weight:900;letter-spacing:-1px;color:${c.heroText}">${escapeHtml(copy.title)}</h1>
+<p style="margin:0 auto;max-width:440px;font-family:${FONT};font-size:16px;line-height:1.6;color:${c.heroSoftText}">${greeting ? `<strong style="color:${c.heroText}">${escapeHtml(greeting)}</strong><br>` : ''}${escapeHtml(intro)}</p>
+${url ? `<table role="presentation" cellpadding="0" cellspacing="0" align="center" style="margin:28px auto 0"><tr><td>${button(url, `${escapeHtml(copy.button)} &nbsp;&#8594;`, c, 'white', 'lg')}</td></tr></table>` : ''}
+</td></tr>
+<tr><td class="email-pad" bgcolor="${c.paper}" style="padding:30px 32px 32px;border:1px solid ${c.line};border-top:0;border-radius:0 0 24px 24px;overflow-wrap:anywhere;word-wrap:break-word">
+${rows ? `<div style="margin:0 0 10px;font-family:${FONT};font-size:18px;line-height:1.3;font-weight:800;color:${c.ink}">${escapeHtml(copy.summaryTitle)}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;table-layout:fixed"><col><col width="110">${rows}</table>` : ''}
+${url ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:24px"><tr><td>${button(url, `${escapeHtml(copy.button)} &nbsp;&#8594;`, c, 'solid')}</td></tr></table>` : ''}
+</td></tr>
+<tr><td align="center" style="padding:28px 24px 0;font-family:${FONT};font-size:13px;line-height:1.7;color:${c.muted}">
+<p style="margin:0 0 14px">${escapeHtml(copy.note)}</p>
+<p style="margin:0">&copy; ${year} ${escapeHtml(store)}. ${escapeHtml(labels.rights)}</p>
+${legal ? `<p style="margin:6px 0 0">${legal}</p>` : ''}
+</td></tr></table>
+<!--[if mso]></td></tr></table><![endif]-->
+</td></tr></table></body></html>`;
+
+  const text = [
+    copy.title, '',
+    ...(greeting ? [greeting] : []), intro, '',
+    ...(items.length ? [copy.summaryTitle.toUpperCase(), ...items.map(item => `- ${item.name}${item.role === 'bonus' ? ` (${copy.free})` : ''}`), ''] : []),
+    ...(url ? [`${copy.button}: ${url}`, ''] : []),
+    copy.note,
   ].join('\n');
   return { to: data.to ? [data.to] : [], subject, html, text };
 }

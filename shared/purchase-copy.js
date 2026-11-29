@@ -616,6 +616,15 @@ export const SUPPORT_REPLY_COPY = {
   lt: { subject: 'Re: jūsų žinutė – {tienda}', quote: 'Jūsų žinutė', title: 'Prašome neatsakyti į šį laišką', note: 'Norėdami mums parašyti dar kartą, naudokite mygtuką žemiau.', button: 'Atsakyti čia' },
 };
 export const supportReplyCopy = language => SUPPORT_REPLY_COPY[language] ?? SUPPORT_REPLY_COPY.en;
+// Recovery email an admin sends from "Checkouts fallidos" to someone who left their email in
+// the checkout and did not buy. Fixed texts in the store's language, like the support reply.
+export const RECOVERY_COPY = {
+  en: { subject: 'Your order at {tienda} is still waiting', preheader: 'Your purchase was not completed. You can pick it up where you left off.', eyebrow: 'Purchase not completed', title: 'You couldn’t finish your purchase', greeting: 'Hi {nombre},', intro: 'We noticed you started a purchase at {tienda}, but it wasn’t completed. Your order is ready for you to finish whenever you want.', summaryTitle: 'What you were getting', free: 'Free', button: 'Finish my purchase', note: 'If you already completed it, you can ignore this email.' },
+  es: { subject: 'Tu compra en {tienda} te está esperando', preheader: 'Tu compra no se completó. Puedes retomarla donde la dejaste.', eyebrow: 'Compra sin completar', title: 'No pudiste terminar tu compra', greeting: 'Hola {nombre},', intro: 'Vimos que empezaste una compra en {tienda}, pero no se completó. Tu pedido sigue listo para que lo termines cuando quieras.', summaryTitle: 'Lo que ibas a llevarte', free: 'Gratis', button: 'Terminar mi compra', note: 'Si ya la completaste, puedes ignorar este email.' },
+  pt: { subject: 'Sua compra na {tienda} está esperando por você', preheader: 'Sua compra não foi concluída. Você pode retomá-la de onde parou.', eyebrow: 'Compra não concluída', title: 'Você não conseguiu finalizar sua compra', greeting: 'Olá {nombre},', intro: 'Vimos que você começou uma compra na {tienda}, mas ela não foi concluída. Seu pedido continua pronto para você finalizar quando quiser.', summaryTitle: 'O que você ia levar', free: 'Grátis', button: 'Finalizar minha compra', note: 'Se você já a concluiu, pode ignorar este e-mail.' },
+  lt: { subject: 'Jūsų pirkinys – {tienda} – vis dar laukia', preheader: 'Jūsų pirkimas nebuvo užbaigtas. Galite tęsti ten, kur sustojote.', eyebrow: 'Pirkimas neužbaigtas', title: 'Jums nepavyko užbaigti pirkimo', greeting: 'Sveiki, {nombre},', intro: 'Pastebėjome, kad pradėjote pirkimą – {tienda}, tačiau jis nebuvo užbaigtas. Jūsų užsakymas paruoštas – galite jį užbaigti bet kada.', summaryTitle: 'Ką ketinote įsigyti', free: 'Nemokamai', button: 'Užbaigti pirkimą', note: 'Jei pirkimą jau užbaigėte, šio laiško galite nepaisyti.' },
+};
+export const recoveryCopy = language => RECOVERY_COPY[language] ?? RECOVERY_COPY.en;
 const FINAL_DISCOUNT_TEXT = {
   en: 'Your discount goes from {porcentaje}% to {porcentajeFinal}% on {producto}.',
   es: 'Tu descuento en {producto} pasa del {porcentaje}% al {porcentajeFinal}%.',

@@ -336,6 +336,17 @@ export default defineSchema({
     // manual retries, so each one gets its own idempotency key on Resend.
     email: v.optional(v.object({ status: emailStatus, attempts: v.number(), updatedAt: v.number(), error: v.optional(v.string()), round: v.optional(v.number()) })),
   }).index('by_request', ['requestId']),
+  // Recovery emails sent from "Checkouts fallidos" to someone who typed their email in the
+  // checkout and did not buy. `emailKey` is lib/buyer_email.ts's; `orderId` is the failed
+  // order the email described. `round` gives each manual resend its own idempotency key.
+  recoveryEmails: defineTable({
+    storeId: v.id('stores'),
+    emailKey: v.string(),
+    to: v.string(),
+    orderId: v.id('orders'),
+    authorEmail: v.string(),
+    delivery: v.object({ status: emailStatus, attempts: v.number(), updatedAt: v.number(), error: v.optional(v.string()) }),
+  }).index('by_store_email', ['storeId', 'emailKey']),
   webhookEvents: defineTable({
     stripeEventId: v.string(),
     type: v.string(),
