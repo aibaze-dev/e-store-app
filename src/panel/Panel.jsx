@@ -11,6 +11,7 @@ import { api } from '@/lib/api.js';
 import { authClient } from '@/lib/auth-client.js';
 import { productsPath, storePath, storeSwitchPath } from '@/lib/panel-routes.js';
 import { groupStoresByName } from '@/lib/store-groups.js';
+import { findLanguage } from '../../shared/languages.js';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import ErrorBoundary from '@/components/ErrorBoundary.jsx';
@@ -104,14 +105,27 @@ function SupportBell() {
   </DropdownMenu.Root>;
 }
 
+// Flag of the store's language (its shopping bag without one) and its currency, so the seller
+// sees at a glance which store they are editing: stores of the same book differ only in these.
+function StoreMark({ store, className }) {
+  const language = findLanguage(store?.language);
+  return language
+    ? <span className="workspace-store-flag" role="img" aria-label={language.name}>{language.flag}</span>
+    : <ShoppingBag className={cn('shrink-0', className)} aria-hidden="true" />;
+}
+const StoreMeta = ({ store, fallback }) => <span className="workspace-store-meta">
+  {store?.currency && <span className="workspace-store-currency">{store.currency}</span>}
+  <span className="truncate">{store?.subdomain || fallback}</span>
+</span>;
+
 function StoreSwitcher({ stores, selected, onNavigate, onCloseAutoFocus }) {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const go = to => { navigate(to); onNavigate(); };
   return <DropdownMenu.Root>
     <DropdownMenu.Trigger className="workspace-store-switch" aria-label={`Cambiar tienda: ${selected?.name || 'Seleccionar tienda'}`}>
-      <span className="workspace-store-icon"><ShoppingBag aria-hidden="true" /></span>
-      <span className="min-w-0 flex-1 text-left"><span className="block truncate text-sm font-semibold">{selected?.name || 'Tus tiendas'}</span><span className="mt-1 block truncate text-xs text-muted-foreground">{selected?.subdomain || 'Elegí tu espacio de trabajo'}</span></span>
+      <span className="workspace-store-icon">{selected ? <StoreMark store={selected} /> : <ShoppingBag aria-hidden="true" />}</span>
+      <span className="min-w-0 flex-1 text-left"><span className="block truncate text-sm font-semibold">{selected?.name || 'Tus tiendas'}</span>{selected ? <StoreMeta store={selected} fallback="Sin landing" /> : <span className="mt-1 block truncate text-xs text-muted-foreground">Elegí tu espacio de trabajo</span>}</span>
       <ChevronDown className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
     </DropdownMenu.Trigger>
     <DropdownMenu.Content onCloseAutoFocus={onCloseAutoFocus} className="workspace-store-menu" sideOffset={8} align="start" collisionPadding={12}>
@@ -121,7 +135,7 @@ function StoreSwitcher({ stores, selected, onNavigate, onCloseAutoFocus }) {
       {stores.length === 0 && <p className="px-3 py-3 text-sm text-muted-foreground">Todavía no hay tiendas.</p>}
       {groupStoresByName(stores).map(group => {
         const items = group.stores.map(store => <DropdownMenu.Item key={store._id} className="workspace-store-item" onSelect={() => go(storeSwitchPath(pathname, store._id))}>
-          <ShoppingBag className="size-4 shrink-0 text-primary" aria-hidden="true" /><span className="min-w-0 flex-1"><span className="block truncate">{store.name}</span><span className="block truncate text-xs text-muted-foreground">{store.subdomain || 'Sin landing'}</span></span>{selected?._id === store._id && <Check className="size-4" aria-label="Tienda actual" />}
+          <StoreMark store={store} className="size-4 text-primary" /><span className="min-w-0 flex-1"><span className="block truncate">{store.name}</span><StoreMeta store={store} fallback="Sin landing" /></span>{selected?._id === store._id && <Check className="size-4" aria-label="Tienda actual" />}
         </DropdownMenu.Item>);
         if (items.length === 1) return items[0];
         return <DropdownMenu.Group key={group.stores[0]._id} aria-label={group.label} className="workspace-store-group my-2 rounded-md border-l-4 py-1 pl-1" style={{ '--group-hue': group.hue }}>

@@ -1,4 +1,4 @@
-import { Component, lazy, Suspense, useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { Route, Routes, useNavigate } from 'react-router-dom';
 import { useQuery } from 'convex/react';
 import { api } from '@/lib/api.js';
@@ -14,7 +14,6 @@ import { useStorePresence } from './useStorePresence.js';
 import { useViewTracking } from './useViewTracking.js';
 import { useEarlyLanding } from './early-landing.js';
 import { attributionArgs, captureAttribution } from './attribution.js';
-import { useStoreFavicon } from './favicon.js';
 
 const quizModule = () => import('./Quiz.jsx');
 const Quiz = lazy(quizModule);
@@ -75,25 +74,13 @@ function LandingRoutes({ subdomain, via }) {
   </Routes></Suspense>;
 }
 
-// Every page of the store, /gracias and /soporte included, shows the store's tab icon.
-// Only an icon: if its query fails the site's icon stays and the page carries on.
-function FaviconQuery({ subdomain }) {
-  useStoreFavicon(useQuery(api.storefront.getFavicon, { subdomain }));
-  return null;
-}
-class StoreFavicon extends Component {
-  state = { failed: false };
-  static getDerivedStateFromError() { return { failed: true }; }
-  render() { return this.state.failed ? null : <FaviconQuery subdomain={this.props.subdomain} />; }
-}
-
 // `via` records whether the visit came through the subdomain or the /l/<subdomain> path,
 // so the server sends the buyer back to the same address after paying.
 export default function Storefront({ subdomain, via }) {
   // Read while rendering: the quiz and the checkout navigate to addresses without the
   // campaign parameters, and child effects run before this component's own.
   captureAttribution(subdomain);
-  return <ErrorBoundary language="en-US"><StoreFavicon key={subdomain} subdomain={subdomain} /><Suspense fallback={<Page><PageSkeleton label="Loading" /></Page>}><Routes>
+  return <ErrorBoundary language="en-US"><Suspense fallback={<Page><PageSkeleton label="Loading" /></Page>}><Routes>
     <Route path="gracias" element={<ThankYou via={via} subdomain={subdomain} />} />
     <Route path="soporte" element={<SupportPage subdomain={subdomain} />} />
     <Route path="*" element={<LandingRoutes subdomain={subdomain} via={via} />} />

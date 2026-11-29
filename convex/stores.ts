@@ -113,6 +113,7 @@ export const list = query({
         name: store.name,
         status: store.status,
         currency: store.currency,
+        language: store.language ?? '',
         price: store.offer.price,
         mainProductName: storeProductName(main, store.language) ?? '',
         subdomain: landing?.subdomain ?? '',

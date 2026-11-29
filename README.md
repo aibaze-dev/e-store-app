@@ -469,9 +469,3 @@ Los asistentes de textos de la landing y del quiz y las traducciones usan la API
 Las imágenes del quiz siguen en OpenAI (`convex/quiz_images.ts`), porque Claude no genera imágenes. Configurá en Convex `ANTHROPIC_API_KEY` para los textos y mantené `OPENAI_API_KEY` para las imágenes. `OPENAI_MODEL` ya no se usa.
 
 Verificación local: `pnpm test` (439 pruebas) y `pnpm build` correctos. Claude se simuló con respuestas por streaming, incluidos rechazos y errores; no se hizo ninguna generación real contra la API ni despliegue. Frontend y backend deben desplegarse juntos.
-
-## Favicon de las tiendas (29/11/2026)
-
-En todas las páginas públicas de una tienda (landing, quiz, checkout, oferta, `/gracias` y `/soporte`) el ícono de la pestaña es un SVG generado en `src/storefront/favicon.js`: arriba la bandera del idioma de la tienda y abajo una franja con el código de su moneda (BRL, ARS, USD). La bandera es la que `shared/languages.js` le asigna a cada idioma: es → España, en → Estados Unidos, pt → Brasil, lt → Lituania. Sin idioma, el ícono muestra solo la moneda. La franja usa el color de acento publicado de la tienda (`classicTheme()`: `--sales-accent` y `--sales-on-accent`); los colores de las banderas son los nacionales. Los datos salen de la query pública `storefront.getFavicon` (solo tiendas activas); si falla, queda el ícono del sitio y la página sigue. Al salir de la tienda vuelve el ícono del sitio.
-
-Verificación: `pnpm test` y `pnpm build` correctos. En el navegador, contra la tienda `o-que-jesus-comeria-hoje` en local, se generó su ícono (pt, BRL, acento `#006eff`) y los de los otros idiomas a 128, 32 y 16 px. La query nueva no estaba desplegada, así que en esa prueba `/soporte` quedó con el ícono del sitio sin romperse; el ícono en la pestaña con la query real se ve recién después del próximo deploy.
