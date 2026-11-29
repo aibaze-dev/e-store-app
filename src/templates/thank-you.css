@@ -178,7 +178,14 @@
 .support-field textarea { min-height: 160px; padding: 14px 16px; line-height: 1.55; resize: vertical; }
 .support-field input:focus, .support-field textarea:focus { border-color: var(--classic-action); outline: none; box-shadow: 0 0 0 4px color-mix(in srgb, var(--sales-accent) 18%, transparent); }
 .support-field input::placeholder, .support-field textarea::placeholder { color: color-mix(in srgb, var(--sales-muted) 70%, white); }
-.support-count { justify-self: end; color: var(--sales-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.support-count { flex: none; margin-left: auto; color: var(--sales-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.support-field-foot { display: flex; align-items: flex-start; gap: 12px; }
+.support-hint { display: inline-flex; align-items: center; gap: 4px; color: var(--sales-muted); font-size: 13px; line-height: 1.4; }
+.support-hint.is-met { color: #1f7a4d; }
+.support-hint svg { width: 14px; height: 14px; stroke-width: 3; }
+.support-field-error { color: #b3261e; font-size: 13px; font-weight: 700; line-height: 1.4; }
+.support-field input[aria-invalid='true'], .support-field textarea[aria-invalid='true'] { border-color: #b3261e; }
+.support-field input[aria-invalid='true']:focus, .support-field textarea[aria-invalid='true']:focus { box-shadow: 0 0 0 4px rgb(179 38 30 / 16%); }
 .support-trap { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
 .sales-landing.classic-landing .support-error { padding: 12px 14px; border-radius: 12px; background: #fdecea; color: #9b2c1f; font-size: 14px; }
 .support-submit { justify-self: stretch; min-height: 56px; border-radius: 15px; font-size: 16px; }

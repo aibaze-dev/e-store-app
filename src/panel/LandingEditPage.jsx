@@ -26,7 +26,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { NativeSelect } from '@/components/ui/native-select';
-import { ImageField, VideoField, UploadContext, useMediaUpload } from './ImageField.jsx';
+import { ImageField, SectionVideoField, VideoField, UploadContext, useMediaUpload } from './ImageField.jsx';
 import { Switch } from '@/components/ui/switch';
 import { ErrorAlert, Field, PageSkeleton } from '@/components/Field.jsx';
 import StoreOfferSummary from './StoreOfferSummary.jsx';
@@ -407,13 +407,13 @@ export function LandingConfigurator({ landing, store, products, hash = '', uploa
           {heading('showcase')}
           {image('showcase', 'imageUrl', 'Foto del contenido', 'La sección se publica cuando tiene su foto o su video. Si además cargás un video, se usa como imagen de espera.')}
           {field('showcase', 'imageAlt', 'Descripción de la foto o del video', { maxLength: 240 })}
-          <VideoField label="Video del contenido (opcional)" value={content.showcase.videoUrl} onChange={videoUrl => change('showcase', { videoUrl })} disabled={Boolean(busy)} hint="Se reproduce en silencio con el botón ‘Tocá para escuchar’." />
+          <SectionVideoField label="Video del contenido (opcional)" value={content.showcase.videoUrl} onChange={videoUrl => change('showcase', { videoUrl })} disabled={Boolean(busy)} hint="Se reproduce en silencio con el botón ‘Tocá para escuchar’." />
         </Section>
         <Section id="benefits" attention={checks.benefits} description="La lista numerada de lo que incluye y el recuadro con el precio" hidden={off('benefits')}>
           {heading('benefits')}
           {image('benefits', 'imageUrl', 'Foto del kit (opcional)', 'Si además cargás un video, se usa como imagen de espera.')}
           {field('benefits', 'imageAlt', 'Descripción de la foto o del video', { maxLength: 240 })}
-          <VideoField label="Video del kit (opcional)" value={content.benefits.videoUrl} onChange={videoUrl => change('benefits', { videoUrl })} disabled={Boolean(busy)} hint="Se reproduce en silencio con el botón ‘Tocá para escuchar’." />
+          <SectionVideoField label="Video del kit (opcional)" value={content.benefits.videoUrl} onChange={videoUrl => change('benefits', { videoUrl })} disabled={Boolean(busy)} hint="Se reproduce en silencio con el botón ‘Tocá para escuchar’." />
           {features('benefits', 'elemento', 12)}
           <fieldset className="landing-item-fields"><legend>Recuadro con el precio</legend>
             {toggle('summary', 'Mostrar el recuadro con el valor total y el precio de hoy')}

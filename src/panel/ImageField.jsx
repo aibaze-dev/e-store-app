@@ -6,7 +6,7 @@ import { errorText } from '@/lib/format.js';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { videoSource } from '../../shared/post-purchase.js';
-import { MEDIA, mediaError } from '../../shared/media.js';
+import { MEDIA, isVideoKind, mediaError, mediaSizeError } from '../../shared/media.js';
 import { compressImage } from './compress-image.js';
 import './image-field.css';
 
@@ -39,14 +39,17 @@ export function useMediaUpload() {
 
 export function ImageField(props) { return <MediaField {...props} kind="image" />; }
 export function VideoField(props) { return <MediaField {...props} kind="video" />; }
+// Landing section videos autoplay for every visitor, so they get the tighter `loop` limit.
+export function SectionVideoField(props) { return <MediaField {...props} kind="loop" />; }
 export function FileField(props) { return <MediaField {...props} kind="file" />; }
 
 function MediaField({ kind, label = 'Archivo', hint, value, onChange, compact = false, disabled = false, uploadOnly = false }) {
   const upload = useContext(UploadContext), input = useRef(null), lock = useRef(false), id = useId();
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [filename, setFilename] = useState(''), [library, setLibrary] = useState(false);
   const rule = MEDIA[kind];
-  const noun = kind === 'image' ? 'foto' : kind === 'video' ? 'video' : 'archivo';
-  const Icon = kind === 'image' ? ImageUp : kind === 'video' ? Video : FileUp;
+  const video = isVideoKind(kind);
+  const noun = kind === 'image' ? 'foto' : video ? 'video' : 'archivo';
+  const Icon = kind === 'image' ? ImageUp : video ? Video : FileUp;
   const blocked = disabled || busy || !upload;
   async function pick(file) {
     if (!file || blocked || lock.current || input.current?.matches(':disabled')) return;
@@ -67,20 +70,35 @@ function MediaField({ kind, label = 'Archivo', hint, value, onChange, compact = 
       <div className="image-field-actions">
         <input id={id} ref={input} type="file" accept={rule.types.join(',')} disabled={blocked} hidden onChange={e => pick(e.target.files?.[0])} />
         <Button type="button" variant="outline" size="sm" disabled={blocked} aria-label={`${value ? 'Cambiar' : 'Subir'} ${label.toLowerCase()}`} onClick={() => input.current?.click()}>{busy ? 'Subiendo…' : `${value ? 'Cambiar' : 'Subir'} ${noun}`}</Button>
-        {kind === 'video' && <Button type="button" variant="outline" size="sm" disabled={disabled || busy} aria-label={`Cargar ${label.toLowerCase()} de la librería`} onClick={() => setLibrary(true)}><Library aria-hidden="true" />Cargar de librería</Button>}
+        {video && <Button type="button" variant="outline" size="sm" disabled={disabled || busy} aria-label={`Cargar ${label.toLowerCase()} de la librería`} onClick={() => setLibrary(true)}><Library aria-hidden="true" />Cargar de librería</Button>}
         {value && <Button type="button" variant="ghost" size="sm" disabled={disabled || busy} aria-label={`Quitar ${label.toLowerCase()}`} onClick={() => { onChange(''); setFilename(''); setError(''); }}>Quitar</Button>}
       </div>
     </div>
-    {kind === 'video' && value && videoSource(value)?.kind !== 'embed' && <video className="media-field-video" src={value} controls playsInline preload="metadata" aria-label={label} />}
-    {value && <p className="text-xs break-all text-muted-foreground">{filename || `${kind === 'image' ? 'Imagen cargada' : kind === 'video' ? 'Video cargado' : 'Archivo cargado'}`}</p>}
+    {video && value && videoSource(value)?.kind !== 'embed' && <video className="media-field-video" src={value} controls playsInline preload="metadata" aria-label={label} />}
+    {value && <p className="text-xs break-all text-muted-foreground">{filename || `${kind === 'image' ? 'Imagen cargada' : video ? 'Video cargado' : 'Archivo cargado'}`}</p>}
     <p className="text-xs leading-5 text-muted-foreground">{rule.formats}, hasta {rule.maxMB} MB. Elegí un archivo o arrastralo acá.</p>
     {!upload && <p className="image-field-error" role="alert">La carga de archivos no está disponible. Volvé a abrir el editor.</p>}
     {hint && <p className="text-xs leading-5 text-muted-foreground">{hint}</p>}
     {busy && <p role="status" className="text-xs">Subiendo archivo… Esperá a que termine para guardar.</p>}
     {error && <p className="image-field-error" role="alert">{error}</p>}
-    {kind === 'video' && <VideoLibraryDialog open={library} onOpenChange={setLibrary} current={value}
-      onPick={(url, name) => { onChange(url); setFilename(`De la librería: ${name}`); setError(''); setLibrary(false); }} />}
+    {video && <VideoLibraryDialog open={library} onOpenChange={setLibrary} current={value}
+      onPick={async (url, name) => {
+        setLibrary(false);
+        const tooHeavy = mediaSizeError(kind, await storedSize(url));
+        if (tooHeavy) { setError(tooHeavy); return; }
+        onChange(url); setFilename(`De la librería: ${name}`); setError('');
+      }} />}
   </div>;
+}
+
+// Library videos were uploaded under older or looser limits, so their size is read before reuse.
+// An embed or an unreachable file reports no size and is accepted.
+async function storedSize(url) {
+  if (videoSource(url)?.kind !== 'video') return NaN;
+  try {
+    const response = await fetch(url, { method: 'HEAD' });
+    return response.ok ? Number(response.headers.get('content-length')) : NaN;
+  } catch { return NaN; }
 }
 
 // Reuses a video another store already has: the field gets the same storage URL, so nothing is uploaded again.

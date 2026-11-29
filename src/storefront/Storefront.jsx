@@ -9,7 +9,7 @@ import { plainText } from '../../shared/classic-design.js';
 import ErrorBoundary from '@/components/ErrorBoundary.jsx';
 import { PageSkeleton } from '@/components/Field.jsx';
 import ExitIntentModal from './ExitIntentModal.jsx';
-import ReturnPurchaseBar from './ReturnPurchaseBar.jsx';
+import LandingNotices from './LandingNotices.jsx';
 import { useStorePresence } from './useStorePresence.js';
 import { useViewTracking } from './useViewTracking.js';
 import { useEarlyLanding } from './early-landing.js';
@@ -48,7 +48,7 @@ function Landing({ view, subdomain }) {
   return <>
     <Template view={view} onCta={selected => navigate('checkout', { state: { origin: 'classic', selected } })} />
     <ExitIntentModal view={view} step="landing" onCta={() => navigate('checkout', { state: { focusHeading: true, origin:'classic' } })} />
-    <ReturnPurchaseBar view={view} subdomain={subdomain} />
+    <LandingNotices view={view} subdomain={subdomain} />
   </>;
 }
 

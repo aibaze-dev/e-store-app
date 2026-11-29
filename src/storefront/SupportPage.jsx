@@ -70,7 +70,11 @@ export function SupportView({ data, thread = null, initialEmail = '', onSend, on
   const [website, setWebsite] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  // After the first try to send, each field says what is wrong with it, and keeps saying it live.
+  const [tried, setTried] = useState(false);
   const [sentTo, setSentTo] = useState('');
+  const emailField = useRef(null);
+  const messageField = useRef(null);
 
   // Every text of the page follows the store's language: the editable labels (postLabels) and
   // the fixed ones (supportChatCopy). Only the messages people write stay as written.
@@ -87,16 +91,24 @@ export function SupportView({ data, thread = null, initialEmail = '', onSend, on
   </main>;
 
   const trimmed = message.trim();
-  const valid = EMAIL.test(email.trim()) && trimmed.length >= MESSAGE_MIN && trimmed.length <= MESSAGE_MAX;
+  const emailOk = EMAIL.test(email.trim());
+  const messageOk = trimmed.length >= MESSAGE_MIN && trimmed.length <= MESSAGE_MAX;
+  const emailError = tried && !emailOk ? fixed.emailInvalid : '';
+  const messageError = tried && !messageOk ? purchaseText(fixed, 'messageShort', { minimo: MESSAGE_MIN, faltan: MESSAGE_MIN - trimmed.length }) : '';
 
   async function onSubmit(event) {
     event.preventDefault();
     if (busy) return;
-    if (!valid) { setError(labels.supportError); return; }
-    setBusy(true); setError('');
+    setError('');
+    if (!emailOk || !messageOk) {
+      setTried(true);
+      (emailOk ? messageField : emailField).current?.focus();
+      return;
+    }
+    setBusy(true);
     try {
       const result = await onSend({ email: email.trim(), message: trimmed, ...(website ? { website } : {}) });
-      setMessage('');
+      setMessage(''); setTried(false);
       // With a chat the conversation takes over; without one (no key) the thank-you screen stays.
       if (!result?.chat) setSentTo(email.trim());
     } catch {
@@ -126,13 +138,20 @@ export function SupportView({ data, thread = null, initialEmail = '', onSend, on
           <label className="support-field" htmlFor={`${ids}-email`}>
             <span>{labels.supportEmail}</span>
             <span className="support-input"><Mail aria-hidden="true" />
-              <input id={`${ids}-email`} type="email" inputMode="email" autoComplete="email" required maxLength={254} value={email} onChange={event => setEmail(event.target.value)} placeholder={fixed.emailPlaceholder} />
+              <input ref={emailField} id={`${ids}-email`} aria-invalid={Boolean(emailError)} aria-describedby={emailError ? `${ids}-email-error` : undefined} type="email" inputMode="email" autoComplete="email" required maxLength={254} value={email} onChange={event => setEmail(event.target.value)} placeholder={fixed.emailPlaceholder} />
             </span>
+            {emailError && <small id={`${ids}-email-error`} className="support-field-error">{emailError}</small>}
           </label>
           <label className="support-field" htmlFor={`${ids}-message`}>
             <span>{labels.supportMessage}</span>
-            <textarea id={`${ids}-message`} required rows={6} minLength={MESSAGE_MIN} maxLength={MESSAGE_MAX} value={message} onChange={event => setMessage(event.target.value)} placeholder={labels.supportPlaceholder} aria-describedby={`${ids}-count`} />
-            <small id={`${ids}-count`} className="support-count">{trimmed.length} / {MESSAGE_MAX}</small>
+            <textarea ref={messageField} id={`${ids}-message`} required rows={6} minLength={MESSAGE_MIN} maxLength={MESSAGE_MAX} value={message} onChange={event => setMessage(event.target.value)} placeholder={labels.supportPlaceholder}
+              aria-invalid={Boolean(messageError)} aria-describedby={`${ids}-hint ${ids}-count`} />
+            {/* The minimum is visible before sending; after a try it turns into the error, counting down live. */}
+            <span className="support-field-foot">
+              {messageError ? <small id={`${ids}-hint`} className="support-field-error">{messageError}</small>
+                : <small id={`${ids}-hint`} className={`support-hint${trimmed.length >= MESSAGE_MIN ? ' is-met' : ''}`}>{trimmed.length >= MESSAGE_MIN && <Check aria-hidden="true" />}{purchaseText(fixed, 'messageMin', { minimo: MESSAGE_MIN })}</small>}
+              <small id={`${ids}-count`} className="support-count">{trimmed.length} / {MESSAGE_MAX}</small>
+            </span>
           </label>
           {/* Hidden from people; bots that fill it are ignored by the server. */}
           <input className="support-trap" type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" value={website} onChange={event => setWebsite(event.target.value)} />

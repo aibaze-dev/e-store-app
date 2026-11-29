@@ -115,13 +115,33 @@ function BonusFlow({ bonuses, labels }) {
 // Kit and showcase videos start on their own, muted; one tap turns the sound on and shows the
 // controls (YouTube/Vimeo use their own player to turn it on).
 const SECTION_AUTOPLAY = { autoPlay: true, muted: true };
+
+// Uploaded videos are served from Convex storage and every byte counts as data egress. An
+// autoplaying video downloads as soon as it mounts, even for visitors who never scroll to it,
+// so its source is attached only once the section comes near the viewport.
+function useNearViewport(ref) {
+  const [near, setNear] = useState(false);
+  useEffect(() => {
+    if (near) return;
+    const element = ref.current;
+    if (!element || typeof IntersectionObserver === 'undefined') { setNear(true); return; }
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) setNear(true);
+    }, { rootMargin: '300px 0px' });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [ref, near]);
+  return near;
+}
+
 function SectionVideo({ source, section, labels, label, className = '' }) {
   const [sound, setSound] = useState(false);
   const video = useRef(null);
+  const near = useNearViewport(video);
   const name = section.imageAlt || label;
   if (source.kind === 'embed') return <div className={`cl-kit-media ${className}`}><iframe src={source.src} title={name} loading="lazy" allow="accelerometer; autoplay; encrypted-media; picture-in-picture" allowFullScreen /></div>;
   return <div className={`cl-kit-media ${className}`}>
-    <video ref={video} src={source.src} poster={section.imageUrl || undefined} autoPlay muted loop playsInline controls={sound} aria-label={name} />
+    <video ref={video} src={near ? source.src : undefined} preload={near ? 'auto' : 'none'} poster={section.imageUrl || undefined} autoPlay muted loop playsInline controls={sound} aria-label={name} />
     {!sound && <button type="button" onClick={() => { video.current.muted = false; video.current.currentTime = 0; video.current.play(); setSound(true); }}><Volume2 aria-hidden="true" />{labels.listen}</button>}
   </div>;
 }

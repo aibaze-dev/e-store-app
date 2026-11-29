@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from './api';
 import { backend, signedIn } from './helpers';
-import { MEDIA, mediaError } from '../shared/media.js';
+import { MEDIA, mediaError, mediaSizeError } from '../shared/media.js';
 import { videoSource } from '../shared/post-purchase.js';
 
 const ADMIN = 'uploads@example.com';
@@ -62,5 +62,22 @@ describe('Convex file uploads', () => {
     expect(videoSource(url)).toEqual({ kind: 'video', src: url });
     expect(videoSource(url.replace('.convex.cloud/', '.convex.cloud.evil.example/'))).toBeNull();
     expect(videoSource(url.replace('/api/storage/', '/arbitrary/'))).toBeNull();
+  });
+
+  it('keeps autoplaying section videos lighter than VSLs and tells the admin to compress', () => {
+    expect(MEDIA.loop.maxBytes).toBeLessThan(MEDIA.video.maxBytes);
+    const heavy = 9 * 1024 * 1024;
+    expect(mediaError('video', { type: 'video/mp4', size: heavy })).toBe('');
+    expect(mediaError('loop', { type: 'video/mp4', size: heavy })).toMatch(/pesa 9 MB y el máximo es 6 MB\. Comprimilo/);
+    expect(mediaSizeError('video', 104 * 1024 * 1024)).toMatch(/pesa 104 MB y el máximo es 40 MB/);
+    // Embeds and unreachable library files report no size: nothing to block.
+    expect(mediaSizeError('loop', NaN)).toBe('');
+  });
+
+  it('rejects an oversized section video on the server and deletes it', async () => {
+    const t = backend(), admin = await signedIn(t, ADMIN);
+    const storageId = await stored(t, 'video/mp4', MEDIA.loop.maxBytes + 1);
+    expect(await admin.mutation(api.media.finalize, { storageId, kind: 'loop' })).toEqual({ error: expect.stringContaining('máximo es 6 MB') });
+    expect(await t.run(ctx => ctx.storage.getUrl(storageId))).toBeNull();
   });
 });
