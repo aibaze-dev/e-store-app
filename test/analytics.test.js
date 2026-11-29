@@ -56,6 +56,9 @@ describe('live storefront analytics', () => {
     expect(await t.query(api.storefront.checkoutVisitors, { subdomain: 'analytics' })).toBe(1);
     expect(await rows(t)).toHaveLength(0);
     expect((await admin.query(api.analytics.liveSessions, { storeId: other, sample: 0 })).total).toBe(0);
+    await t.run(ctx => ctx.db.insert('checkoutPresence', { storeId: other, sessionId: crypto.randomUUID(), seenAt: Date.now(), page: 'checkout' }));
+    expect(await admin.query(api.analytics.liveSessions, { sample: Date.now() })).toEqual({ total: 5, landing: 1, checkout: 2, offer: 1, thanks: 1 });
+    expect((await admin.query(api.analytics.liveSessions, { storeId: other, sample: 0 })).total).toBe(1);
     await expect(t.query(api.analytics.liveSessions, { storeId, sample: 0 })).rejects.toThrow();
     await t.run(async ctx => {
       for (const row of await ctx.db.query('checkoutPresence').collect()) {

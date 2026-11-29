@@ -31,7 +31,7 @@ function useLiveSample(storeId) {
       if (document.hidden || pending) return;
       pending = true;
       try {
-        const data = await client.query(api.analytics.liveSessions, { storeId, sample: Date.now() });
+        const data = await client.query(api.analytics.liveSessions, { ...(storeId ? { storeId } : {}), sample: Date.now() });
         if (active) setState({ status: 'Live', data });
       } catch {
         if (active) setState({ status: 'Reintentando', data: null });
@@ -51,7 +51,7 @@ function useLiveSample(storeId) {
   return state;
 }
 
-function Presence({ data, status }) {
+function Presence({ data, status, allStores }) {
   let boundary = 0;
   const segments = data?.total && [...locations, ...secondaryLocations].map(({ key }) => {
     const start = boundary;
@@ -68,7 +68,7 @@ function Presence({ data, status }) {
     <div className="presence-grid">
       <div className="presence-total">
         <div aria-hidden="true" className="presence-ring" style={segments ? { background: `conic-gradient(${segments.join(', ')})` } : undefined}><Store size={22} /></div>
-        <div><p className="presence-number">{data ? number.format(data.total) : '—'}</p><p className="presence-caption">Sesiones en la tienda</p></div>
+        <div><p className="presence-number">{data ? number.format(data.total) : '—'}</p><p className="presence-caption">{allStores ? 'Sesiones en todas las tiendas' : 'Sesiones en la tienda'}</p></div>
       </div>
       {locations.map(({ key, label, icon: Icon }) => {
         const share = data?.total ? data[key] / data.total * 100 : 0;
@@ -92,7 +92,8 @@ function Presence({ data, status }) {
   </section>;
 }
 
+// Without storeId it shows the sessions of every store (global report).
 export default function LiveAnalytics({ storeId }) {
   const presence = useLiveSample(storeId);
-  return <Presence {...presence} />;
+  return <Presence {...presence} allStores={!storeId} />;
 }

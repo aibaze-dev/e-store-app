@@ -36,12 +36,14 @@ export const recordView = mutation({
 
 // A new sample key also refreshes the query after all visitors stop sending heartbeats.
 export const liveSessions = query({
-  args: { storeId: v.id('stores'), sample: v.number() },
+  // Without storeId it counts the sessions of every store (the global report).
+  args: { storeId: v.optional(v.id('stores')), sample: v.number() },
   handler: async (ctx, { storeId }) => {
     await requireAdmin(ctx);
     const cutoff = Date.now() - PRESENCE_WINDOW_MS;
-    const active = await ctx.db.query('checkoutPresence')
-      .withIndex('by_store_seen', q => q.eq('storeId', storeId).gt('seenAt', cutoff)).collect();
+    const active = await (storeId
+      ? ctx.db.query('checkoutPresence').withIndex('by_store_seen', q => q.eq('storeId', storeId).gt('seenAt', cutoff))
+      : ctx.db.query('checkoutPresence').withIndex('by_seen', q => q.gt('seenAt', cutoff))).collect();
     const counts = { total: active.length, landing: 0, checkout: 0, offer: 0, thanks: 0 };
     for (const row of active) counts[row.page ?? 'checkout']++;
     return counts;

@@ -296,7 +296,8 @@ export default defineSchema({
   // One row per storefront session. Rows from older clients represent checkout visits.
   checkoutPresence: defineTable({ storeId: v.id('stores'), sessionId: v.string(), seenAt: v.number(), page: v.optional(presencePage) })
     .index('by_store_session', ['storeId', 'sessionId'])
-    .index('by_store_seen', ['storeId', 'seenAt']),
+    .index('by_store_seen', ['storeId', 'seenAt'])
+    .index('by_seen', ['seenAt']),
 
   quizPublications: defineTable({ storeId: v.id('stores'), landingId: v.id('landings'), content: v.any() }).index('by_store', ['storeId']),
   quizSessions: defineTable({

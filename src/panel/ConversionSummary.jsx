@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { CalendarRange, Info } from 'lucide-react';
+import { createContext, useContext, useEffect, useState } from 'react';
+import { CalendarRange, ChevronDown, Info } from 'lucide-react';
 import { Popover } from 'radix-ui';
 import { Field } from '@/components/Field.jsx';
 import { Button } from '@/components/ui/button';
@@ -13,6 +13,9 @@ import { groupSources } from '../../shared/attribution.js';
 const percent = new Intl.NumberFormat('es-AR', { style: 'percent', maximumFractionDigits: 2 });
 const stagePercent = new Intl.NumberFormat('es-AR', { style: 'percent', maximumFractionDigits: 1 });
 const number = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 2 });
+
+// Open/closed state of «Métricas de Meta Ads», shared by the page so it survives period changes.
+export const MetaDisclosure = createContext(null);
 
 function Metric({ label, value, formula, children, featured = false }) {
   return <div className={featured ? 'min-w-0 rounded-xl bg-muted px-4 pb-4 pt-2' : 'min-w-0 border-t pb-2 pt-1'}>
@@ -125,6 +128,8 @@ function AdTotalsForm({ draft, spendCurrency, currencyOptions, invalid, disabled
 
 export default function ConversionSummary({ total, sources = [], currencies, investment }) {
   const [scope, setScope] = useState('');
+  const localDisclosure = useState(false);
+  const [metaOpen, setMetaOpen] = useContext(MetaDisclosure) ?? localDisclosure;
   const [selectedCode, setSelectedCode] = useState('');
   const campaigns = groupSources(sources, 'campaign').filter(row => row.key);
   const campaign = campaigns.find(row => row.key === scope);
@@ -180,36 +185,49 @@ export default function ConversionSummary({ total, sources = [], currencies, inv
         </Field>}
       </div>
     </header>
-    {saved && <SavedTotals row={saved} label={scopeLabel} />}
-    {/* The Meta totals are saved per store, so the report of all stores has no form. */}
-    {investment && <AdTotalsForm draft={draft} spendCurrency={spendCurrency} currencyOptions={options} invalid={invalid} lifetime={lifetime}
-      disabled={totals === undefined} scopeLabel={scopeLabel}
-      onChange={change} onSpendCurrency={changeSpendCurrency} onShowLifetime={investment.showLifetime} visits={visits} />}
     <div className="space-y-3">
-      <dl className="grid gap-3 sm:grid-cols-3">
-        <Metric featured label="Costo por visita a la landing" value={money(m.costPerVisit)} formula={`Gasto (${money(spend)}) ÷ visitas a la landing (${visits})`}>Cuánto gastaste en publicidad por cada visita registrada. Comparalo con el ingreso por visita para ver si esa visita cubre su costo.</Metric>
+      <dl className="grid gap-3 sm:grid-cols-2">
         <Metric featured label="Ingreso por visita a la landing" value={money(m.incomePerVisit)} formula={`Facturación (${money(amount)}) ÷ visitas a la landing (${visits})`}>Cuánto generó en promedio cada visita, contando pedidos principales y ofertas post-compra.</Metric>
         <Metric featured label="Conversión de visita a compra" value={rate(m.conversion, percent)} formula={`Compras principales (${orders}) ÷ visitas a la landing (${visits}) × 100`}>Cuántas compras pagas hubo por cada 100 visitas, contando el quiz como parte de la landing.</Metric>
       </dl>
       <p className="text-sm leading-6 text-muted-foreground">{visits} visitas a la landing (landing y quiz de esta tienda) · {checkouts} visitas al checkout · {orders} compras principales · {money(amount)} facturados en {code}.</p>
-      {values.spend && spendCurrency !== code && <p className="text-sm">El gasto está en {spendCurrency}. Elegí {spendCurrency} en «Moneda» para calcular los costos y el retorno.</p>}
-      {lifetime && !values.spend && <p className="text-sm">Ingresá el gasto en «Datos de Meta Ads» para ver los costos y el retorno.</p>}
-      {spend === 0 && <p className="text-sm">El gasto es cero. El ROAS se puede calcular cuando hay inversión publicitaria.</p>}
       {mixed && <p className="text-sm">Los importes de facturación y retorno consideran solo los cobros en {code}. Las visitas y compras abarcan todas las monedas.</p>}
     </div>
-    <dl className="grid gap-x-5 sm:grid-cols-2 lg:grid-cols-3">
-      <Metric label="Costo por compra (CPA)" value={money(m.cpa)} formula={`Gasto (${money(spend)}) ÷ compras principales (${orders})`}>Cuánto costó conseguir un pedido principal pagado. Comparalo con el CPA máximo para ver cuánto margen queda para otros costos.</Metric>
-      <Metric label="ROAS estimado" value={m.roas == null ? '—' : number.format(m.roas) + '×'} formula={`Facturación (${money(amount)}) ÷ gasto (${money(spend)})`}>Cuánto facturaste por cada unidad monetaria invertida. A 1× cubrís exactamente la publicidad, antes de comisiones y otros costos.</Metric>
-      <Metric label="Costo por visita al checkout" value={money(m.checkoutCost)} formula={`Gasto (${money(spend)}) ÷ visitas al checkout (${checkouts})`}>Cuánto gastaste por cada visita a la página de pago. Usalo para comparar cuánto le cuesta a cada campaña llevar gente hasta allí.</Metric>
+    <dl className="grid gap-x-5 sm:grid-cols-2">
       <Metric label="Paso de landing a checkout" value={rate(m.checkoutRate)} formula={`Visitas al checkout (${checkouts}) ÷ visitas a la landing (${visits}) × 100`}>Si una campaña trae visitas baratas y pocas llegan al checkout, compará la promesa del anuncio con la oferta que encuentran al entrar.</Metric>
       <Metric label="Paso de checkout a compra" value={rate(m.purchaseRate)} formula={`Compras principales (${orders}) ÷ visitas al checkout (${checkouts}) × 100`}>Si llegan al checkout y pocas personas compran, revisá cuántas intentan pagar y qué pagos se aprueban.</Metric>
     </dl>
     <p className="text-xs leading-5 text-muted-foreground">Los porcentajes comparan volúmenes del período. El checkout admite accesos directos. {campaign ? 'Esta vista usa las visitas y ventas atribuidas a la campaña seleccionada.' : 'El total incluye ventas de todos los canales.'}</p>
-    <dl className="grid gap-x-5 sm:grid-cols-2">
-      <Metric label="CTR del enlace" value={clicks != null && impressions > 0 ? percent.format(clicks / impressions) : '—'} formula="Clics en el enlace ÷ impresiones × 100">Indica cuántos clics recibió el enlace por cada 100 impresiones. Compará anuncios de la misma campaña para ver cuál invita mejor a entrar.</Metric>
-      <Metric label="Visitas de destino por clic" value={clicks > 0 ? percent.format(landingViews / clicks) : '—'} formula={`Visitas a la página de destino (${visits}, landing y quiz) ÷ clics en el enlace × 100`}>Compara las visitas que midió la tienda con los clics que informa Meta. Si hay muchos clics y pocas visitas, comprobá el enlace, la carga en móvil y la medición de la página. Incluye visitas que no vienen de anuncios, así que puede superar el 100 %.</Metric>
-    </dl>
-    <BreakEven metrics={m} money={money} spend={spend} mixed={mixed} purchases={purchases} />
+    <details className="group rounded-xl border" open={metaOpen} onToggle={e => setMetaOpen(e.currentTarget.open)}>
+      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 p-4 sm:px-5 [&::-webkit-details-marker]:hidden">
+        <span className="space-y-0.5">
+          <span className="block text-base font-semibold">Métricas de Meta Ads</span>
+          <span className="block text-sm text-muted-foreground">{investment ? 'Gasto, costos, ROAS, CTR y metas para cubrir publicidad' : 'Los datos de Meta se guardan por tienda: cargalos en las analíticas de cada una'}</span>
+        </span>
+        <ChevronDown className="size-5 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden="true" />
+      </summary>
+      <div className="space-y-6 border-t p-4 sm:p-5">
+        {saved && <SavedTotals row={saved} label={scopeLabel} />}
+        {/* The Meta totals are saved per store, so the report of all stores has no form. */}
+        {investment && <AdTotalsForm draft={draft} spendCurrency={spendCurrency} currencyOptions={options} invalid={invalid} lifetime={lifetime}
+          disabled={totals === undefined} scopeLabel={scopeLabel}
+          onChange={change} onSpendCurrency={changeSpendCurrency} onShowLifetime={investment.showLifetime} visits={visits} />}
+        <div className="space-y-3">
+          <dl className="grid gap-x-5 sm:grid-cols-2 lg:grid-cols-3">
+            <Metric label="Costo por visita a la landing" value={money(m.costPerVisit)} formula={`Gasto (${money(spend)}) ÷ visitas a la landing (${visits})`}>Cuánto gastaste en publicidad por cada visita registrada. Comparalo con el ingreso por visita para ver si esa visita cubre su costo.</Metric>
+            <Metric label="Costo por compra (CPA)" value={money(m.cpa)} formula={`Gasto (${money(spend)}) ÷ compras principales (${orders})`}>Cuánto costó conseguir un pedido principal pagado. Comparalo con el CPA máximo para ver cuánto margen queda para otros costos.</Metric>
+            <Metric label="ROAS estimado" value={m.roas == null ? '—' : number.format(m.roas) + '×'} formula={`Facturación (${money(amount)}) ÷ gasto (${money(spend)})`}>Cuánto facturaste por cada unidad monetaria invertida. A 1× cubrís exactamente la publicidad, antes de comisiones y otros costos.</Metric>
+            <Metric label="Costo por visita al checkout" value={money(m.checkoutCost)} formula={`Gasto (${money(spend)}) ÷ visitas al checkout (${checkouts})`}>Cuánto gastaste por cada visita a la página de pago. Usalo para comparar cuánto le cuesta a cada campaña llevar gente hasta allí.</Metric>
+            <Metric label="CTR del enlace" value={clicks != null && impressions > 0 ? percent.format(clicks / impressions) : '—'} formula="Clics en el enlace ÷ impresiones × 100">Indica cuántos clics recibió el enlace por cada 100 impresiones. Compará anuncios de la misma campaña para ver cuál invita mejor a entrar.</Metric>
+            <Metric label="Visitas de destino por clic" value={clicks > 0 ? percent.format(landingViews / clicks) : '—'} formula={`Visitas a la página de destino (${visits}, landing y quiz) ÷ clics en el enlace × 100`}>Compara las visitas que midió la tienda con los clics que informa Meta. Si hay muchos clics y pocas visitas, comprobá el enlace, la carga en móvil y la medición de la página. Incluye visitas que no vienen de anuncios, así que puede superar el 100 %.</Metric>
+          </dl>
+          {values.spend && spendCurrency !== code && <p className="text-sm">El gasto está en {spendCurrency}. Elegí {spendCurrency} en «Moneda» para calcular los costos y el retorno.</p>}
+          {lifetime && !values.spend && <p className="text-sm">Ingresá el gasto en «Datos de Meta Ads» para ver los costos y el retorno.</p>}
+          {spend === 0 && <p className="text-sm">El gasto es cero. El ROAS se puede calcular cuando hay inversión publicitaria.</p>}
+        </div>
+        <BreakEven metrics={m} money={money} spend={spend} mixed={mixed} purchases={purchases} />
+      </div>
+    </details>
     <div className="space-y-2 border-t pt-4 text-sm leading-6">
       <h3 className="text-base font-semibold">Qué revisar en tus campañas</h3>
       <p>Compará el gasto, las visitas a la landing, las visitas al checkout y las compras de cada campaña en las mismas fechas.</p>

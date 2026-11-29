@@ -6,6 +6,7 @@ import LiveAnalytics from './LiveAnalytics.jsx';
 import PeriodAnalytics from './PeriodAnalytics.jsx';
 import AnalyticsCharts from './AnalyticsCharts.jsx';
 import CampaignAnalytics from './CampaignAnalytics.jsx';
+import { MetaDisclosure } from './ConversionSummary.jsx';
 import { api } from '@/lib/api.js';
 import { errorText, formatDate } from '@/lib/format.js';
 import business from '@/config/businessData.json';
@@ -127,7 +128,6 @@ function PeriodReport({ store, globalView, preset, from, to, adTotals }) {
   }, [globalView, globalReport, daily, rolling, storeId, hourly, lifetime, preset, from, to, retry]);
   const { data, error } = result;
   return <>
-    {hourly && <LiveAnalytics storeId={storeId} />}
     {error ? <div className="space-y-3"><ErrorAlert>{error}</ErrorAlert><Button variant="outline" onClick={() => setRetry(value => value + 1)}>Volver a intentar</Button></div>
       : data ? <>
         <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -180,6 +180,7 @@ export default function StoreAnalyticsPage({ globalView = false }) {
   const [preset, setPreset] = useState('7');
   const [custom, setCustom] = useState(() => presetRange(7));
   const [refresh, setRefresh] = useState(0);
+  const metaDisclosure = useState(false);
   const totals = useQuery(api.adTotals.list, !globalView && store && isAuthenticated ? { storeId: store._id } : 'skip');
   // Unsaved Meta totals of «Todo el historial», per campaign ('' = toda la tienda).
   const [adDrafts, setAdDrafts] = useState({});
@@ -231,7 +232,9 @@ export default function StoreAnalyticsPage({ globalView = false }) {
       </div>}
       {!valid && <p role="alert" className="text-sm text-destructive">Elegí fechas válidas, en orden, con un máximo de 366 días.</p>}
     </section>
-    {valid && (isAuthenticated ? <PeriodReport key={[store?._id, preset, from, to, refresh].join('/')} store={store} globalView={globalView} preset={preset} from={from} to={to} adTotals={adTotals} /> : <PageSkeleton label="Conectando con las analíticas" />)}
+    {/* Live presence does not depend on the period, so it stays mounted while the period changes. */}
+    {isAuthenticated && <LiveAnalytics storeId={globalView ? undefined : store._id} />}
+    {valid && (isAuthenticated ? <MetaDisclosure.Provider value={metaDisclosure}><PeriodReport key={[store?._id, preset, from, to, refresh].join('/')} store={store} globalView={globalView} preset={preset} from={from} to={to} adTotals={adTotals} /></MetaDisclosure.Provider> : <PageSkeleton label="Conectando con las analíticas" />)}
     {unsaved && <AdTotalsSaveBar drafts={pendingDrafts} totals={totals} storeId={store._id}
       onSaved={campaign => setAdDrafts(({ [campaign]: _saved, ...rest }) => rest)} onDiscard={() => setAdDrafts({})} />}
   </div>;
