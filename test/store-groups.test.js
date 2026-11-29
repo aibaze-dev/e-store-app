@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { groupStoresByName } from '../src/lib/store-groups.js';
+import { groupStoresByLanguage, groupStoresByName } from '../src/lib/store-groups.js';
 
 const store = (_id, name) => ({ _id, name });
 
@@ -32,4 +32,16 @@ it('groups duplicate names and explicit variants while keeping distinct names se
     [shops[0], shops[2], shops[3]], [shops[1]], [shops[4]],
   ]);
   expect(groupStoresByName([])).toEqual([]);
+});
+
+it('groups stores by language in the store language order, leaving stores without one last', () => {
+  const shops = [
+    { _id: '1', name: 'A', language: 'pt' }, { _id: '2', name: 'B' }, { _id: '3', name: 'C', language: 'es' },
+    { _id: '4', name: 'D', language: 'pt' }, { _id: '5', name: 'E', language: 'en' },
+  ];
+  const groups = groupStoresByLanguage(shops);
+  expect(groups.map(group => [group.key, group.label, group.stores.map(store => store._id)])).toEqual([
+    ['es', 'Español', ['3']], ['en', 'Inglés', ['5']], ['pt', 'Portugués', ['1', '4']], ['', 'Sin idioma', ['2']],
+  ]);
+  expect(new Set(groups.map(group => group.hue)).size).toBe(4);
 });

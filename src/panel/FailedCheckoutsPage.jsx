@@ -13,6 +13,12 @@ import { useStoreWorkspace } from './StoreWorkspace.jsx';
 const ROLE_LABELS = { main: 'Principal', bonus: 'Bono', upsell: 'Extra', post_purchase: 'Post-compra' };
 const RECOVERY_LABELS = { pending: 'Enviando email…', sent: 'Email enviado', failed: 'El email falló', skipped: 'Email no enviado' };
 const RECOVERY_ERRORS = { ...EMAIL_ERRORS, status_changed: 'ya compró' };
+// Who still has to be contacted, and who already got (or is getting) the recovery email.
+const TABS = { unsent: 'Sin enviar', sent: 'Enviados' };
+const EMPTY_TABS = {
+  unsent: ['No queda nadie sin enviar', 'Todas las personas de la lista ya recibieron el email de recuperación. Las ves en «Enviados».'],
+  sent: ['Todavía no enviaste ningún email', 'Cuando toques «Enviar email» en una persona, pasa a esta pestaña con el estado del envío.'],
+};
 
 // Campaign and ad of the link that brought the person, when the order has them.
 const campaignLabel = attribution => attribution ? [attribution.campaign || attribution.campaignId, attribution.content || attribution.adId].filter(Boolean).join(' › ') || attribution.source || '' : '';
@@ -44,7 +50,10 @@ function RecoveryCell({ storeId, row, canSend }) {
 // "Checkouts fallidos": who left their email in the checkout and did not buy (convex/recovery.ts).
 export default function FailedCheckoutsPage() {
   const { store } = useStoreWorkspace();
+  const [tab, setTab] = useState('unsent');
   const rows = useQuery(api.recovery.failedCheckouts, store ? { storeId: store._id } : 'skip');
+  const byTab = rows && { unsent: rows.filter(row => !row.recovery), sent: rows.filter(row => row.recovery) };
+  const visible = byTab?.[tab];
   const canSend = useQuery(api.contactRequests.canReply, {});
   const language = findLanguage(store?.language)?.name || 'Inglés';
   return <div className="space-y-6">
@@ -60,11 +69,19 @@ export default function FailedCheckoutsPage() {
       <p>Cuando alguien escriba su email en el checkout y el pago venza sin completarse, aparece acá.</p>
     </EmptyState>}
     {rows?.length > 0 && <>
-      <p className="text-sm text-muted-foreground">{rows.length === 1 ? '1 persona' : `${rows.length} personas`}{rows.length >= 200 ? ' (las 200 más recientes)' : ''}</p>
+      <div className="catalog-segmented" role="group" aria-label="Filtrar por envío del email de recuperación">
+        {Object.entries(TABS).map(([value, label]) =>
+          <button type="button" key={value} aria-pressed={tab === value} className={tab === value ? 'is-active' : ''} onClick={() => setTab(value)}>{label} ({byTab[value].length})</button>
+        )}
+      </div>
+      {rows.length >= 200 && <p className="text-sm text-muted-foreground">Se muestran las 200 personas con el intento más reciente.</p>}
+      {visible.length === 0 && <EmptyState title={EMPTY_TABS[tab][0]}><p>{EMPTY_TABS[tab][1]}</p></EmptyState>}
+    </>}
+    {visible?.length > 0 && <>
       <div className="rounded-xl border bg-card">
         <Table>
           <TableHeader><TableRow><TableHead>Último intento</TableHead><TableHead>Persona</TableHead><TableHead>Qué iba a comprar</TableHead><TableHead>Total</TableHead><TableHead>Estado</TableHead><TableHead>Recuperación</TableHead></TableRow></TableHeader>
-          <TableBody>{rows.map(row => <TableRow key={row.email.toLowerCase()}>
+          <TableBody>{visible.map(row => <TableRow key={row.email.toLowerCase()}>
             <TableCell className="whitespace-nowrap">{formatDate(row.lastAttemptAt)}
               {row.attempts > 1 && <span className="block text-xs text-muted-foreground">{row.attempts} intentos desde {formatDate(row.firstAttemptAt)}</span>}</TableCell>
             <TableCell className="min-w-44">{row.name && <span className="block">{row.name}</span>}
