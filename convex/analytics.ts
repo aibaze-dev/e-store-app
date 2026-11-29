@@ -175,6 +175,7 @@ export const rollingActivity = action({
 });
 
 // Totals are bounded by days, stores and currencies, independently of traffic volume.
+// Each store also gets its visits and purchases per day, in the order of `days`.
 export const globalReport = action({
   args: { from: v.string(), to: v.string() },
   handler: async (ctx, { from, to }) => {
@@ -192,6 +193,8 @@ export const globalReport = action({
     const days = new Map<string, ReturnType<typeof counts>>();
     const stores = new Map<string, ReturnType<typeof counts>>();
     for (let day = from; day <= to; day = shiftDate(day, 1)) days.set(day, counts());
+    const dayIndex = new Map(Array.from(days.keys(), (day, index) => [day, index]));
+    const daily = new Map<string, { views: number[]; purchases: number[] }>();
     const read = makeFunctionReference<'query'>('analytics:readActivityTimes');
     for (const series of ['visits', 'purchases'] as const) {
       if (start >= end) break;
@@ -199,11 +202,16 @@ export const globalReport = action({
       for (;;) {
         const result = await ctx.runQuery(read, { start, end, series, paginationOpts: { cursor, numItems: 250 } });
         for (const row of result.page) {
-          const day = days.get(series === 'visits' ? row.day : dateKey(row.at, business.timeZone));
+          const dayKey = series === 'visits' ? row.day : dateKey(row.at, business.timeZone);
+          const day = days.get(dayKey);
           if (!day) continue;
           const device = row.deviceType ?? 'unknown';
           devices[device as keyof typeof devices][series === 'visits' ? 'views' : 'purchases']++;
-          if (!stores.has(row.storeId)) stores.set(row.storeId, counts());
+          if (!stores.has(row.storeId)) {
+            stores.set(row.storeId, counts());
+            daily.set(row.storeId, { views: Array(days.size).fill(0), purchases: Array(days.size).fill(0) });
+          }
+          daily.get(row.storeId)![series === 'visits' ? 'views' : 'purchases'][dayIndex.get(dayKey)!]++;
           for (const target of [total, day, stores.get(row.storeId)!]) {
             if (series === 'visits') {
               target.views++;
@@ -223,7 +231,7 @@ export const globalReport = action({
     return {
       asOf, total, devices,
       days: Array.from(days, ([day, metrics]) => ({ day, ...metrics })),
-      stores: Array.from(stores, ([storeId, metrics]) => ({ storeId, ...metrics })),
+      stores: Array.from(stores, ([storeId, metrics]) => ({ storeId, ...metrics, daily: daily.get(storeId)! })),
     };
   },
 });

@@ -402,8 +402,8 @@ describe('global analytics', () => {
       expect.objectContaining({ day: today, views: 252, purchases: 3, revenue: { USD: 250, CLP: 2000 } }),
     ]);
     expect(report.stores).toEqual(expect.arrayContaining([
-      expect.objectContaining({ storeId, views: 250, purchases: 2, revenue: { USD: 1100 } }),
-      expect.objectContaining({ storeId: secondStore, views: 2, purchases: 2, revenue: { CLP: 2000, USD: 200 } }),
+      expect.objectContaining({ storeId, views: 250, purchases: 2, revenue: { USD: 1100 }, daily: { views: [0, 250], purchases: [1, 1] } }),
+      expect.objectContaining({ storeId: secondStore, views: 2, purchases: 2, revenue: { CLP: 2000, USD: 200 }, daily: { views: [0, 2], purchases: [0, 2] } }),
     ]));
   });
 });

@@ -181,9 +181,10 @@ export default function ConversionSummary({ total, sources = [], currencies, inv
       </div>
     </header>
     {saved && <SavedTotals row={saved} label={scopeLabel} />}
-    <AdTotalsForm draft={draft} spendCurrency={spendCurrency} currencyOptions={options} invalid={invalid} lifetime={lifetime}
+    {/* The Meta totals are saved per store, so the report of all stores has no form. */}
+    {investment && <AdTotalsForm draft={draft} spendCurrency={spendCurrency} currencyOptions={options} invalid={invalid} lifetime={lifetime}
       disabled={totals === undefined} scopeLabel={scopeLabel}
-      onChange={change} onSpendCurrency={changeSpendCurrency} onShowLifetime={investment?.showLifetime} visits={visits} />
+      onChange={change} onSpendCurrency={changeSpendCurrency} onShowLifetime={investment.showLifetime} visits={visits} />}
     <div className="space-y-3">
       <dl className="grid gap-3 sm:grid-cols-3">
         <Metric featured label="Costo por visita a la landing" value={money(m.costPerVisit)} formula={`Gasto (${money(spend)}) ÷ visitas a la landing (${visits})`}>Cuánto gastaste en publicidad por cada visita registrada. Comparalo con el ingreso por visita para ver si esa visita cubre su costo.</Metric>

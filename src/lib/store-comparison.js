@@ -1,0 +1,58 @@
+import { funnelMetrics } from './funnel-metrics.js';
+
+const SORTS = {
+  purchases: row => row.purchases,
+  views: row => row.views,
+  // A store without landing visits has no conversion; it goes after the ones that do.
+  conversion: row => row.conversion ?? -1,
+};
+
+// Rows of «Comparar tiendas», ranked by `sort`. Every store is listed: one without
+// activity in the period gets zeros. `metrics` are the per-store rows of the global report.
+export function compareStores(stores, metrics, sort = 'purchases') {
+  const byStore = new Map(metrics.map(row => [row.storeId, row]));
+  const rows = stores.map(store => {
+    const { views = 0, landingViews = 0, checkoutViews = 0, purchases = 0, checkoutPurchases = 0, revenue = {} } = byStore.get(store._id) ?? {};
+    // Same formula as «Conversión de visita a compra» in each store's own report.
+    const { conversion } = funnelMetrics({ landingViews, checkoutViews, purchases: checkoutPurchases });
+    return { store, views, landingViews, checkoutViews, purchases, checkoutPurchases, revenue, conversion };
+  });
+  const value = SORTS[sort] ?? SORTS.purchases;
+  return rows.sort((a, b) => value(b) - value(a) || b.purchases - a.purchases || b.views - a.views || a.store.name.localeCompare(b.store.name));
+}
+
+export const MAX_COMPARED_STORES = 5;
+
+// The stores the daily charts start with: the ones that lead in purchases, then visits.
+export function defaultComparedStores(rows) {
+  return rows.filter(row => row.views || row.purchases).slice(0, MAX_COMPARED_STORES).map(row => row.store._id);
+}
+
+// Color slot of each compared store. A store keeps its slot while it stays selected, so
+// adding or removing another store never repaints it; a new store takes the first free slot.
+export function toggleComparedStore(slots, storeId) {
+  const next = new Map(slots);
+  if (next.has(storeId)) next.delete(storeId);
+  else if (next.size < MAX_COMPARED_STORES) {
+    const used = new Set(next.values());
+    let slot = 0;
+    while (used.has(slot)) slot++;
+    next.set(storeId, slot);
+  }
+  return next;
+}
+
+// One point per day of the report for `measure` ('views' or 'purchases'): a value per
+// compared store, plus `others` with the sum of the remaining stores.
+export function storeDailyPoints(days, metrics, compared, measure) {
+  return days.map(({ day }, index) => {
+    const point = { day, others: 0 };
+    for (const id of compared) point[id] = 0;
+    for (const row of metrics) {
+      const value = row.daily?.[measure][index] ?? 0;
+      if (compared.includes(row.storeId)) point[row.storeId] = value;
+      else point.others += value;
+    }
+    return point;
+  });
+}
