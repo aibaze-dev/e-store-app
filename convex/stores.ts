@@ -1,4 +1,4 @@
-import { forStore, setAddress, resolveAddress, purchaseContent, publishPurchase } from './lib/landing_records';
+import { forStore, setAddress, resolveAddress, storedPurchase, publishPurchase } from './lib/landing_records';
 import { v } from 'convex/values';
 import { mutation, query, type MutationCtx } from './lib/functions';
 import { requireAdmin } from './lib/permissions';
@@ -214,7 +214,7 @@ export const setDirectCheckout = mutation({
     if (!store) fail('La tienda ya no existe.');
     if (enabled) {
       const rows = await ctx.db.query('landings').withIndex('by_store', q => q.eq('storeId', id)).collect();
-      if (rows.length === 0) await ctx.db.insert('landings', { storeId: id, subdomain: await resolveAddress(ctx, id), template: 'classic', draft: await purchaseContent(ctx, store, true) });
+      if (rows.length === 0) await ctx.db.insert('landings', { storeId: id, subdomain: await resolveAddress(ctx, id), template: 'classic', draft: await storedPurchase(ctx, store, true) });
       // The first time, the saved checkout texts go live with it.
       if (!store.purchasePublished) await publishPurchase(ctx, store);
     }

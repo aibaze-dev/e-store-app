@@ -75,6 +75,19 @@ describe('a store that sells only through its quiz', () => {
     expect(await checkoutView(f)).toMatchObject({ home: 'landing', content: { guarantee: { text: 'Publicada' } } });
   });
 
+  it('paints the checkout and its popups with the quiz color until a landing is published', async () => {
+    const f = await fixture();
+    const quiz = createQuizTemplate('Guía');
+    await saveQuiz(f, { ...quiz, identity: { ...quiz.identity, color: '#e83e8c' } });
+    await saveLanding(f, { ...content, style: { accentColor: '#f56b20', buttonColor: '#112233' } });
+    await publishQuiz(f);
+    expect((await checkoutView(f)).content.style).toEqual({ accentColor: '#e83e8c', buttonColor: '' });
+    // The saved texts keep the landing's own color for the day it is published.
+    expect((await f.t.run(ctx => ctx.db.get(f.storeId))).purchasePublished.style.accentColor).toBe('#f56b20');
+    await f.admin.mutation(api.landings.publish, { storeId: f.storeId });
+    expect((await checkoutView(f)).content.style.accentColor).toBe('#f56b20');
+  });
+
   it('publishes the checkout texts on their own, for admins only', async () => {
     const f = await fixture();
     await saveQuiz(f);

@@ -1,5 +1,5 @@
 import type { MutationCtx, Id } from './functions';
-import { forStore, resolveAddress, purchaseContent, publishPurchase } from './landing_records';
+import { forStore, resolveAddress, storedPurchase, publishPurchase } from './landing_records';
 import { fail } from './validation';
 import { assertQuiz } from '../../shared/quiz.js';
 import { isStoreLanguage } from '../../shared/languages.js';
@@ -10,7 +10,7 @@ export async function saveQuizDraft(ctx:MutationCtx,storeId:Id<'stores'>,address
  const quiz=checkedQuiz(value);const subdomain=await resolveAddress(ctx,storeId,address);
  const landing=await forStore(ctx,storeId,'quiz');
  if(landing){await ctx.db.patch(landing._id,{quizDraft:quiz});return landing._id;}
- return ctx.db.insert('landings',{storeId,subdomain,template:'quiz',draft:await purchaseContent(ctx,store,true),quizDraft:quiz});
+ return ctx.db.insert('landings',{storeId,subdomain,template:'quiz',draft:await storedPurchase(ctx,store,true),quizDraft:quiz});
 }
 export async function publishQuiz(ctx:MutationCtx,storeId:Id<'stores'>){
  const landing=await forStore(ctx,storeId,'quiz');if(!landing?.quizDraft)fail('Guardá el quiz antes de publicar.');
