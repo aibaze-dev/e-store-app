@@ -7,6 +7,7 @@ export const CURRENCIES = [
   { code: 'USD', name: 'Dólar estadounidense', digits: 2, locale: 'en-US' },
   { code: 'EUR', name: 'Euro', digits: 2, locale: 'es-ES' },
   { code: 'GBP', name: 'Libra esterlina', digits: 2, locale: 'en-GB' },
+  { code: 'PLN', name: 'Esloti polaco', digits: 2, locale: 'pl-PL' },
   { code: 'CAD', name: 'Dólar canadiense', digits: 2, locale: 'en-CA' },
   { code: 'AUD', name: 'Dólar australiano', digits: 2, locale: 'en-AU' },
   { code: 'MXN', name: 'Peso mexicano', digits: 2, locale: 'es-MX' },

@@ -8,9 +8,10 @@ import { storefrontMoney as money } from '@/lib/storefront-money.js';
 import { POST_PURCHASE_CONTENT, postPurchaseContent, videoSource } from '../../shared/post-purchase.js';
 import { usePreviewSection } from './PreviewEditing.jsx';
 import { Video, postPurchaseStage } from './PostPurchaseContent.jsx';
+import { storefrontCopy } from '../../shared/storefront-copy.js';
 
 const PlainTitle = props => <h2 data-slot="dialog-title" className="text-2xl font-semibold tracking-tight" {...props} />;
-function OfferTimer({ deadline }) {
+function OfferTimer({ deadline, label }) {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     let tick;
@@ -24,7 +25,7 @@ function OfferTimer({ deadline }) {
     document.addEventListener('visibilitychange', update);
     return () => { clearInterval(tick); document.removeEventListener('visibilitychange', update); };
   }, [deadline]);
-  return <div className="post-offer-timer" data-running={now < deadline} role="timer" aria-label="Offer countdown" aria-live="off">
+  return <div className="post-offer-timer" data-running={now < deadline} role="timer" aria-label={label} aria-live="off">
     {checkoutTimeLeft(deadline, now)}
   </div>;
 }
@@ -58,7 +59,7 @@ export default function PostPurchaseOfferCard({ offer, currency, stage, deadline
   const ctaText = final ? copy.finalCtaText || defaults.finalCtaText : discounted ? copy.downsellCtaText || defaults.downsellCtaText : copy.ctaText || defaults.ctaText;
   const hasVideo = video.enabled && Boolean(videoSource(video.url));
   const showBenefits = !payment && benefits.enabled && benefits.items.length > 0;
-  const timer = deadline && <OfferTimer deadline={deadline} />;
+  const timer = deadline && <OfferTimer deadline={deadline} label={storefrontCopy(offer.content?.language).offerCountdown} />;
 
   return <>
     <div {...edit(editorSection ?? (final ? 'postPurchaseFinal' : discounted ? 'postPurchaseDownsell' : 'postPurchase'))} className="space-y-2 pr-8">

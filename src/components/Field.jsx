@@ -22,7 +22,7 @@ export function ErrorAlert({ children }) {
 export function PageSkeleton({ label = 'Cargando' }) {
   return <div className="space-y-4" role="status" aria-label={label}>
     <Skeleton className="h-9 w-64 max-w-full" /><Skeleton className="h-28 w-full" /><Skeleton className="h-28 w-full" />
-    <span className="sr-only">{label}…</span>
+    {label && <span className="sr-only">{label}…</span>}
   </div>;
 }
 

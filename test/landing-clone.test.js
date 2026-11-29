@@ -13,7 +13,7 @@ async function fixture() {
   const t = backend();
   const admin = await signedIn(t, ADMIN);
   const main = await admin.mutation(api.products.create, product('Ebook', 'main'));
-  const store = name => admin.mutation(api.stores.create, { name, status: 'active', currency: 'usd', offer: { mainProductId: main, price: 2700, bonuses: [], upsells: [] }, postPurchase: { enabled: false, price: 0 }, tracking: { metaPixelIds: [] } });
+  const store = name => admin.mutation(api.stores.create, { language: 'en', name, status: 'active', currency: 'usd', offer: { mainProductId: main, price: 2700, bonuses: [], upsells: [] }, postPurchase: { enabled: false, price: 0 }, tracking: { metaPixelIds: [] } });
   const source = await store('Origen'), draftOnly = await store('Solo borrador'), target = await store('Nueva');
   const save = (storeId, subdomain, title) => admin.mutation(api.landings.saveDraft, { storeId, subdomain, template: 'classic', draft: landing(title) });
   await save(source, 'origen', 'Landing publicada');

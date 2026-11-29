@@ -3,7 +3,7 @@ import { storeProductCopy } from '../../shared/artifact-registry.js';
 import { findLanguage } from '../../shared/languages.js';
 import { mainDiscountPrices } from '../../shared/post-purchase.js';
 import { POST_LABEL_FIELDS, POST_LABEL_GROUPS, postLabelDefaults, POST_OPTIONAL_FIELDS, POST_OPTION_FIELDS, POPUP_OPTION_FIELDS, LANDING_EXIT_FIELDS, LANDING_EXIT_OPTIONAL_FIELDS, BACK_POPUP_FIELDS, BACK_POPUP_OPTIONAL_FIELDS, postOptions, popupOptions, landingExitConfig, backPopupConfig, offerProductText, PURCHASE_PREVIEW_STATES, POPUP_PREVIEW_TARGETS } from '../../shared/purchase-copy.js';
-import { CHECKOUT_FIELDS, CHECKOUT_DEFAULTS, CHECKOUT_OPTIONAL_FIELDS } from '../../shared/checkout-copy.js';
+import { CHECKOUT_FIELDS, CHECKOUT_OPTIONAL_FIELDS } from '../../shared/checkout-copy.js';
 import { CopyFields, CopyGroup, OptionFields } from './PurchaseCopyFields.jsx';
 import PopupJourney from './PopupJourney.jsx';
 import { LANDING_LABEL_FIELDS, NOTICE_REGIONS } from '../../shared/landing-copy.js';
@@ -85,7 +85,10 @@ export default function LandingEditPage() {
 }
 
 export function LandingConfigurator({ landing, store, products, hash = '', uploading = false, onSave, onTranslate }) {
-  const [form, setForm] = useState(() => ({ subdomain: landing?.subdomain ?? '', content: normalizeContent({ ...landing?.draft, checkout: checkoutConfig({ content: landing?.draft, checkout: store.checkout }) }) }));
+  // The draft is written in its own language until it is published: a translation waiting, or the store's.
+  const savedLanguage = store.draftLanguage || store.language;
+  const [form, setForm] = useState(() => ({ subdomain: landing?.subdomain ?? '', content: normalizeContent({ ...landing?.draft, checkout: checkoutConfig({ content: landing?.draft, checkout: store.checkout, store: { language: savedLanguage } }) }, savedLanguage) }));
+  const language = form.productLanguage || savedLanguage;
   const [saving, setBusy] = useState('');
   const busy = saving || (uploading ? 'upload' : '');
   const [error, setError] = useState('');
@@ -101,7 +104,7 @@ export function LandingConfigurator({ landing, store, products, hash = '', uploa
   const [postAsModal, setPostAsModal] = useState(true);
   const [saved, setSaved] = useState(() => JSON.stringify(form));
   const errorRef = useRef(null);
-  const checkoutDefaults = checkoutConfig({ content: { ...form.content, checkout: undefined }, checkout: store.checkout });
+  const checkoutDefaults = checkoutConfig({ content: { ...form.content, checkout: undefined }, checkout: store.checkout, store: { language } });
   const content = { ...form.content, checkout: { ...checkoutDefaults, ...form.content.checkout } };
   const storeId = store._id;
   const dirty = JSON.stringify(form) !== saved;
@@ -146,7 +149,7 @@ export function LandingConfigurator({ landing, store, products, hash = '', uploa
   const applyGenerated = async generated => {
     const next = {
       subdomain: form.subdomain || slug(store.name),
-      content: generated.importedContent ? normalizeContent(generated.importedContent) : mergeGeneratedContent(content, generated),
+      content: generated.importedContent ? normalizeContent(generated.importedContent, generated.language) : mergeGeneratedContent(content, generated),
       ...(generated.importedContent ? { productLanguage: generated.language } : form.productLanguage ? { productLanguage: form.productLanguage } : {}),
     };
     setError(''); setNotice('');
@@ -165,15 +168,15 @@ export function LandingConfigurator({ landing, store, products, hash = '', uploa
   const applyCloned = copied => {
     const next = {
       subdomain: store.subdomain || form.subdomain || slug(store.name),
-      content: normalizeContent(copied),
+      content: normalizeContent(copied, language),
     };
     setError(''); setForm(next); setSaved(JSON.stringify(next)); setShowPreview(true);
     setNotice('Landing y oferta copiadas. La landing quedó como borrador: revisá los textos y publicala.');
   };
   // Translates what the form shows now, unsaved changes included, and saves it as the draft.
-  const applyTranslation = async language => {
-    const { content: translated, kept } = await onTranslate({ language, content: form.content });
-    const next = { ...form, subdomain: form.subdomain || slug(store.name), content: normalizeContent(translated), productLanguage: language };
+  const applyTranslation = async target => {
+    const { content: translated, kept } = await onTranslate({ language: target, content: form.content });
+    const next = { ...form, subdomain: form.subdomain || slug(store.name), content: normalizeContent(translated, target), productLanguage: target };
     setError(''); setNotice(''); setForm(next); setShowPreview(true);
     try {
       await onSave(next, 'save');
@@ -204,7 +207,7 @@ export function LandingConfigurator({ landing, store, products, hash = '', uploa
     if (!product) return product;
     // Unsaved product texts (edited, translated or imported) show across the whole preview.
     const own = form.content.offerProducts?.[id];
-    const copy = storeProductCopy(product, store.language);
+    const copy = storeProductCopy(product, language);
     const description = own?.description;
     return { ...product, productId: product._id, ...copy, ...(own?.name !== undefined && { name: own.name }),
       ...(description !== undefined && (product.shortDescription ? { shortDescription: description } : { description })) };
@@ -220,7 +223,7 @@ export function LandingConfigurator({ landing, store, products, hash = '', uploa
     } : null,
     subdomain: form.subdomain, checkout: store.checkout,
     downsell: store.downsell?.enabled ? { ...store.downsell, ...mainDiscountPrices(store.offer.price, store.downsell.percent) } : null,
-    content, store: { name: store.name, currency: store.currency, language: store.language },
+    content, store: { name: store.name, currency: store.currency, language },
     offer: {
       main: { ...mainProduct, price: store.offer.price, compareAtPrice: referencePrice(mainProduct, store.offer.compareAtPrice) },
       bonuses: store.offer.bonuses.flatMap(bonus => {
@@ -527,7 +530,7 @@ export function LandingConfigurator({ landing, store, products, hash = '', uploa
         <p className="text-sm leading-6 text-muted-foreground">Los textos del formulario de pago y el idioma de Stripe se comparten con la pestaña Checkout. En Popups podés ver cuándo aparece cada oferta.</p>
         <div className="grid gap-3">{Object.entries(POST_LABEL_GROUPS).map(([group, title]) => {
           const fields = Object.fromEntries(Object.entries(POST_LABEL_FIELDS).filter(([, field]) => field.group === group));
-          return <CopyGroup key={group} title={title} count={Object.keys(fields).length}><CopyFields fields={fields} value={content.postLabels} defaults={postLabelDefaults(store.language)} optional={POST_OPTIONAL_FIELDS} onChange={patch => change('postLabels', patch)} disabled={Boolean(busy)} /></CopyGroup>;
+          return <CopyGroup key={group} title={title} count={Object.keys(fields).length}><CopyFields fields={fields} value={content.postLabels} defaults={postLabelDefaults(language)} optional={POST_OPTIONAL_FIELDS} onChange={patch => change('postLabels', patch)} disabled={Boolean(busy)} /></CopyGroup>;
         })}</div>
       </Section>
         <Section id="postPurchase" attention={checks.postPurchase} description="La oferta que se muestra después del pago">
@@ -576,13 +579,13 @@ export function LandingConfigurator({ landing, store, products, hash = '', uploa
         <OptionFields fields={Object.fromEntries(['postOnReturn', 'postOnExit', 'postDownsell', 'postFinal'].map(key => [key, POPUP_OPTION_FIELDS[key]]))} value={popupOptions(content)} onChange={patch => change('popupOptions', patch)} disabled={Boolean(busy)} />
         <Link className="inline-block text-sm underline underline-offset-4" to={`/panel/tiendas/${storeId}/downsell`}>Configurar descuento y video de la oferta principal</Link>
       </section>
-      <Section id="popupLanding" description="Aviso de salida, una vez por sesión" defaultOpen><CopyFields fields={LANDING_EXIT_FIELDS} value={content.landingExit} defaults={landingExitConfig({ content: { ...content, landingExit: {} } })} optional={LANDING_EXIT_OPTIONAL_FIELDS} onChange={patch => change('landingExit', patch)} disabled={Boolean(busy)} /></Section>
+      <Section id="popupLanding" description="Aviso de salida, una vez por sesión" defaultOpen><CopyFields fields={LANDING_EXIT_FIELDS} value={content.landingExit} defaults={landingExitConfig({ store: { language }, content: { ...content, landingExit: {} } })} optional={LANDING_EXIT_OPTIONAL_FIELDS} onChange={patch => change('landingExit', patch)} disabled={Boolean(busy)} /></Section>
       <Section id="popupCheckout" description="Aviso cuando el mouse sale del checkout">
-        <CopyFields maxLength={600} fields={Object.fromEntries(Object.entries(CHECKOUT_FIELDS).filter(([, field]) => field.group === 'exit'))} value={content.checkout} defaults={CHECKOUT_DEFAULTS} optional={CHECKOUT_OPTIONAL_FIELDS} onChange={patch => change('checkout', patch)} disabled={Boolean(busy)} />
+        <CopyFields maxLength={600} fields={Object.fromEntries(Object.entries(CHECKOUT_FIELDS).filter(([, field]) => field.group === 'exit'))} value={content.checkout} defaults={checkoutDefaults} optional={CHECKOUT_OPTIONAL_FIELDS} onChange={patch => change('checkout', patch)} disabled={Boolean(busy)} />
       </Section>
-      <Section id="popupBack" description="Pop-up al pedir un descuento, página de la oferta y pop-up de descuento final"><CopyFields fields={BACK_POPUP_FIELDS} value={content.backPopup} defaults={backPopupConfig({ store, content: { checkout: content.checkout }, downsell: store.downsell })} optional={BACK_POPUP_OPTIONAL_FIELDS} onChange={patch => change('backPopup', patch)} disabled={Boolean(busy)} />
+      <Section id="popupBack" description="Pop-up al pedir un descuento, página de la oferta y pop-up de descuento final"><CopyFields fields={BACK_POPUP_FIELDS} value={content.backPopup} defaults={backPopupConfig({ store: { language }, content: { checkout: content.checkout }, downsell: store.downsell })} optional={BACK_POPUP_OPTIONAL_FIELDS} onChange={patch => change('backPopup', patch)} disabled={Boolean(busy)} />
         {offerItems.length > 0 && <fieldset className="landing-item-fields"><legend>Productos en /oferta</legend>
-          <p className="text-sm text-muted-foreground">Se guardan en el producto del catálogo, en {findLanguage(form.productLanguage || store.language || 'en')?.name.toLowerCase()}. Todas las tiendas que lo venden en ese idioma muestran el mismo texto, y si cambiás el producto de la oferta se usan los textos del nuevo.</p>
+          <p className="text-sm text-muted-foreground">Se guardan en el producto del catálogo, en {findLanguage(language || 'en')?.name.toLowerCase()}. Todas las tiendas que lo venden en ese idioma muestran el mismo texto, y si cambiás el producto de la oferta se usan los textos del nuevo.</p>
           {offerItems.map((item, index) => {
             const text = offerProductText(item, content);
             return <div key={item.productId} className="grid gap-3">
@@ -594,7 +597,7 @@ export function LandingConfigurator({ landing, store, products, hash = '', uploa
       </Section>
       <Section id="popupPost" description="Oferta inicial, descuento y última oportunidad"><p className="text-sm leading-6">Los títulos, descripciones y botones de estas tres variantes se editan en Post-compra. El mapa superior permite ver cada una y sus estados de pago.</p><Button type="button" variant="outline" onClick={() => selectTab('post')}>Editar textos de post-compra</Button></Section>
     </>,
-    checkout: <CheckoutContentFields copy={content.checkout} onChange={patch => change('checkout', patch)} disabled={Boolean(busy)} storeId={storeId} onOpenPopups={() => openSection('popupCheckout')}>
+    checkout: <CheckoutContentFields copy={content.checkout} defaults={checkoutDefaults} language={language} onChange={patch => change('checkout', patch)} disabled={Boolean(busy)} storeId={storeId} onOpenPopups={() => openSection('popupCheckout')}>
     <Section id="checkoutTimer" description="El texto que acompaña al contador durante el pago" defaultOpen>
       {field('promotion', 'timerLabel', 'Texto del contador en el checkout', { maxLength: 120 })}
       <p className="text-xs leading-6 text-muted-foreground">El contador se comparte con la landing. Cambiar este texto no modifica precios ni bloquea pagos.</p>
@@ -620,7 +623,7 @@ export function LandingConfigurator({ landing, store, products, hash = '', uploa
     </Tabs.List>
     <div hidden={activeTab !== 'landing'}><LandingWizard storeId={storeId} content={content} hasContent={Boolean(content.hero.title)} disabled={Boolean(busy)} onApply={applyGenerated} onClone={applyCloned} /></div>
     {/* Also on the Checkout tab and without a landing title: a store that sells only through its quiz or its checkout translates those texts here. */}
-    {onTranslate && <div hidden={!['landing', 'checkout'].includes(activeTab)}><TranslateControl what={content.hero.title ? 'la landing' : 'el checkout'} disabled={Boolean(busy)} onBusy={value => setBusy(value ? 'translate' : '')} onTranslate={applyTranslation} /></div>}
+    {onTranslate && <div hidden={!['landing', 'checkout'].includes(activeTab)}><TranslateControl what={content.hero.title ? 'la landing' : 'el checkout'} currentLanguage={language} disabled={Boolean(busy)} onBusy={value => setBusy(value ? 'translate' : '')} onTranslate={applyTranslation} /></div>}
     {(todo.length > 0 || optional > 0) && <section className={`landing-attention-summary ${todo.length > 0 ? 'is-need' : ''}`} aria-labelledby="landing-attention-title">
       <h2 id="landing-attention-title">{todo.length > 0 && <TriangleAlert aria-hidden="true" />}{todo.length > 0 ? `Qué revisar antes de publicar (${todo.length})` : 'Nada pendiente para publicar'}</h2>
       {todo.length > 0 && <ul>{todo.map((item, index) => <li key={index}><button type="button" onClick={() => openSection(item.id)}><span>{SECTIONS[item.id][0]}</span><span><strong>{SECTIONS[item.id][1]}</strong>{item.text}</span></button></li>)}</ul>}

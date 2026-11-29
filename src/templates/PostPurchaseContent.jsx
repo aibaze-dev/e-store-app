@@ -277,8 +277,8 @@ export function PurchaseResult({ status = 'paid', presentation = {}, storeName, 
 // No payment session or tracking is started by these preview actions.
 export function PostPurchasePreview({ view, stage = 'offer', modal = true, state = 'offer', onStageChange }) {
   const [deadline] = useState(() => postOfferDeadline());
-  const content = normalizeContent(view.content);
   const language = view.store?.language ?? '';
+  const content = normalizeContent(view.content, language);
   const labels = postLabels(content, language);
   // The offer card reads its labels from its own content: it carries the store's language too.
   const offerContent = { ...view.content, language };

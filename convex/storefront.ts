@@ -9,6 +9,15 @@ import { liveDeliveries } from './lib/deliveries';
 
 // Public functions: no session required, so they only return what a visitor may see.
 
+// Loading and unavailable pages may have no published offer to read the language from.
+export const getLanguage = query({
+  args: { subdomain: v.string() },
+  handler: async (ctx, { subdomain }) => {
+    const store = await publicStore(ctx, subdomain);
+    return store?.status === 'active' ? store.language ?? 'en' : null;
+  },
+});
+
 export const getLanding = query({
   args: { subdomain: v.string() },
   handler: async (ctx, { subdomain }) => {

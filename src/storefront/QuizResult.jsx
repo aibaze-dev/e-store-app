@@ -4,6 +4,10 @@ import { storefrontMoney } from '@/lib/storefront-money.js';
 import { createConfetti, tint } from './confetti.js';
 import { displayRef, evaluate, gaugeFor, matches, personalize, resolveRef, statPercent } from '../../shared/quiz.js';
 import { QUIZ_COPY, quizText } from '../../shared/quiz-copy.js';
+import { tieTexts } from '../../shared/locales/index.js';
+
+// The store's promotion line: its default follows the store's language, like on the landing.
+const promotionMessage = view => tieTexts('promotion', { message: view?.content?.promotion?.message }, view?.store?.language).message;
 
 // The chart library is large and only result pages with a chart block need it.
 const QuizChart = lazy(() => import('./QuizChart.jsx'));
@@ -170,7 +174,7 @@ export function OfferCard({ block: config = {}, view, t, copy, onCheckout, busy,
   const { main, bonuses = [] } = view.offer;
   const price = main.price, compare = Number.isFinite(config.compareAtPrice) && config.compareAtPrice > 0 ? config.compareAtPrice : main.compareAtPrice;
   const was = compare > price ? compare : null, save = was ? Math.round((was - price) / was * 100) : 0;
-  const promotion = view.content?.promotion?.enabled && String(view.content.promotion.message || '').trim();
+  const promotion = view.content?.promotion?.enabled && String(promotionMessage(view) || '').trim();
   const sales = view.activity?.sales >= 10 ? view.activity.sales : 0;
   const showBonuses = config.showBonuses !== false && bonuses.length > 0;
   const badge = t(config.badge) || (save > 0 ? quizText(copy, 'save', { porcentaje: save }) : '');
@@ -199,7 +203,7 @@ export function QuizBlocks({ blocks = [], context, view, copy = QUIZ_COPY.en, on
     if (b.type === 'video' && !b.videoUrl) return null;
     if (b.type === 'guarantee' && !hasGuarantee(b)) return null;
     if (b.type === 'offer' && !view?.offer) return null;
-    if (b.type === 'promotion' && !(view?.content?.promotion?.enabled && view.content.promotion.message)) return null;
+    if (b.type === 'promotion' && !(view?.content?.promotion?.enabled && promotionMessage(view))) return null;
     const data = (b.points || []).map(p => ({ label: t(p.label), value: evaluate(p.expression, context) }));
     const value = b.ref ? resolveRef(b.ref, context) : null;
     const plain = ['planSummary', 'rating', 'nowAfter', 'gauge', 'stats', 'offer', 'guarantee'].includes(b.type);
@@ -225,7 +229,7 @@ export function QuizBlocks({ blocks = [], context, view, copy = QUIZ_COPY.en, on
       {['line', 'bar'].includes(b.type) && <><div className="quiz-chart" role="img" aria-label={t(b.title)}><Suspense fallback={<div style={{ height: CHART_HEIGHT }} />}><QuizChart type={b.type} data={data} name={t(b.legend) || copy.chartValue} height={CHART_HEIGHT} /></Suspense></div><table className="quiz-data"><caption>{t(b.legend) || copy.chartValues}</caption><tbody>{data.map((p, i) => <tr key={i}><th>{p.label}</th><td>{p.value ?? '—'}</td></tr>)}</tbody></table></>}
       {['benefits', 'testimonials'].includes(b.type) && (b.items || []).map((item, i) => <article key={i}><Img src={item.imageUrl} className="quiz-image" /><h3>{t(item.title)}</h3><p>{t(item.text)}</p></article>)}
       {b.type === 'faq' && (b.items || []).map((item, i) => <details key={i}><summary>{t(item.title)}</summary><p>{t(item.text)}</p></details>)}
-      {b.type === 'promotion' && <p className="quiz-offer-promo">{view.content.promotion.message}</p>}
+      {b.type === 'promotion' && <p className="quiz-offer-promo">{promotionMessage(view)}</p>}
     </section>;
   });
 }

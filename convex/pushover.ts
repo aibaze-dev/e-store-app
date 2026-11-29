@@ -1,5 +1,6 @@
 import { v } from 'convex/values';
 import { internal } from './_generated/api';
+import { saleLabel } from './discord';
 import { money } from './emails';
 import { internalAction, type Id, type MutationCtx } from './lib/functions';
 
@@ -20,7 +21,7 @@ export const notifySale = internalAction({
     const body = new URLSearchParams({
       token, user,
       title: '💸 Nueva venta',
-      message: `Venta · ${money(sale.total, sale.currency)}`,
+      message: sale.storeName.trim() ? saleLabel(sale, ' · ') : `Venta · ${money(sale.total, sale.currency)}`,
       sound: 'cashregister',
     });
     try {

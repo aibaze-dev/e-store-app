@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useAction, useConvexAuth, useMutation, useQuery } from 'convex/react';
 import { BarChart3, CalendarDays, LoaderCircle, RefreshCw, Save } from 'lucide-react';
 import GlobalAnalyticsResults from './GlobalAnalyticsResults.jsx';
+import RecentSales from './RecentSales.jsx';
 import LiveAnalytics from './LiveAnalytics.jsx';
 import PeriodAnalytics from './PeriodAnalytics.jsx';
 import AnalyticsCharts from './AnalyticsCharts.jsx';
@@ -234,6 +235,7 @@ export default function StoreAnalyticsPage({ globalView = false }) {
     </section>
     {/* Live presence does not depend on the period, so it stays mounted while the period changes. */}
     {isAuthenticated && <LiveAnalytics storeId={globalView ? undefined : store._id} />}
+    {isAuthenticated && globalView && <RecentSales />}
     {valid && (isAuthenticated ? <MetaDisclosure.Provider value={metaDisclosure}><PeriodReport key={[store?._id, preset, from, to, refresh].join('/')} store={store} globalView={globalView} preset={preset} from={from} to={to} adTotals={adTotals} /></MetaDisclosure.Provider> : <PageSkeleton label="Conectando con las analíticas" />)}
     {unsaved && <AdTotalsSaveBar drafts={pendingDrafts} totals={totals} storeId={store._id}
       onSaved={campaign => setAdDrafts(({ [campaign]: _saved, ...rest }) => rest)} onDiscard={() => setAdDrafts({})} />}

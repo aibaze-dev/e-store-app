@@ -56,7 +56,7 @@ async function fixture() {
   const t = backend();
   const admin = await signedIn(t, ADMIN);
   const main = await admin.mutation(api.products.create, product('Ebook', 'main'));
-  const store = { name: 'Tienda', status: 'active', currency: 'usd', offer: { mainProductId: main, price: 2700, bonuses: [], upsells: [] }, postPurchase: { enabled: false, price: 0 }, tracking: { metaPixelIds: [] } };
+  const store = { language: 'en', name: 'Tienda', status: 'active', currency: 'usd', offer: { mainProductId: main, price: 2700, bonuses: [], upsells: [] }, postPurchase: { enabled: false, price: 0 }, tracking: { metaPixelIds: [] } };
   const storeId = await admin.mutation(api.stores.create, store);
   return { t, admin, store, storeId };
 }
@@ -105,7 +105,7 @@ describe('saving a landing', () => {
     await admin.mutation(api.quizzes.publish, { storeId });
     await admin.mutation(api.stores.updateCheckout, { id: storeId, checkout: { notifications: false, liveVisitors: true, upsellTitle: 'Extras', upsellReferences: [] } });
     await admin.mutation(api.stores.update, { id: storeId, ...store, downsell });
-    expect(Object.keys((await state()).store).sort()).toEqual(['_creationTime', '_id', 'checkout', 'currency', 'downsell', 'name', 'offer', 'postPurchase', 'purchaseDraft', 'purchasePublished', 'status', 'subdomain', 'tracking']);
+    expect(Object.keys((await state()).store).sort()).toEqual(['_creationTime', '_id', 'checkout', 'currency', 'downsell', 'language', 'name', 'offer', 'postPurchase', 'purchaseDraft', 'purchasePublished', 'status', 'subdomain', 'tracking']);
 
     // Store settings: the address, the purchase pages, the checkout and the downsell stay.
     await step(() => admin.mutation(api.stores.update, { id: storeId, ...store, name: 'Otro nombre', tracking: { metaPixelIds: ['1234567890', '9876543210'] } }), { store: ['name', 'tracking'] });

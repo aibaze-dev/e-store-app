@@ -8,6 +8,9 @@ import { storeProductName } from '../shared/artifact-registry.js';
 import { videoSource } from '../shared/post-purchase.js';
 import { MAX_PIXELS } from '../shared/pixels.js';
 import { currencyDigits } from '../shared/currencies.js';
+import { moveContent } from '../shared/locales/index.js';
+
+const DOWNSELL_TEXT_KEYS = ['modalTitle', 'modalSubtitle', 'acceptText', 'declineText', 'pageTitle', 'pageSubtitle'] as const;
 
 // Every new store starts selling this catalog product; the offer and its price are edited afterwards.
 export const DEFAULT_MAIN_PRODUCT_ID = 'jn767wae0v4t9kz552xg7gben98k3vf1';
@@ -34,8 +37,12 @@ const fields = {
 async function clean(ctx: MutationCtx, args: {
   name: string; status: 'draft' | 'active'; currency: string; language?: typeof storeLanguage.type;
   offer: typeof storeOffer.type; postPurchase: typeof storePostPurchase.type; downsell?: typeof storeDownsell.type; tracking: { metaPixelIds: string[] };
-}) {
-  const { offer, postPurchase, downsell } = args;
+}, shownLanguage = args.language) {
+  const { offer, postPurchase } = args;
+  // The form shows the downsell texts nobody rewrote in the store's language (`shownLanguage`, the
+  // one it had when the form opened). They are saved as their English defaults, like the rest of
+  // the content, so they keep following the store's language.
+  const downsell = args.downsell && { ...args.downsell, ...moveContent({ backPopup: Object.fromEntries(DOWNSELL_TEXT_KEYS.map(key => [key, args.downsell![key]])) }, shownLanguage, 'en').backPopup } as typeof storeDownsell.type;
   const compareAtPrice = offer.compareAtPrice === undefined ? undefined : cleanAmount(offer.compareAtPrice, 'Precio de referencia');
   if (compareAtPrice !== undefined && compareAtPrice <= offer.price) fail('El precio de referencia debe ser mayor al precio de venta.');
   const main = await ctx.db.get(offer.mainProductId);
@@ -147,6 +154,9 @@ export const create = mutation({
   },
   handler: async (ctx, { subdomain, offer, postPurchase, tracking, ...args }) => {
     await requireAdmin(ctx);
+    // A store is born in a language: every text it starts with, Stripe's form and its purchase
+    // notices follow it. Stores saved before this rule have none and read as English.
+    if (!args.language) fail('Idioma: elegí en qué idioma vende la tienda.');
     let defaultOffer = offer;
     if (!defaultOffer) {
       const mainProductId = ctx.db.normalizeId('products', DEFAULT_MAIN_PRODUCT_ID);
@@ -181,7 +191,7 @@ export const update = mutation({
     await requireAdmin(ctx);
     const existing = await ctx.db.get(id);
     if (!existing) fail('La tienda ya no existe.');
-    const next = await clean(ctx, args);
+    const next = await clean(ctx, args, existing.language);
     // Checkout settings are edited on their own screen; keep them, minus extras that left the offer.
     const checkout = existing.checkout && {
       ...existing.checkout,

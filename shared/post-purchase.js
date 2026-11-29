@@ -1,19 +1,23 @@
-export const POST_PURCHASE_CONTENT = {
+import { defaultTexts, tieTexts, withDefaultTexts } from './locales/index.js';
+
+// The post-purchase offer. Its texts are `sections` in each language of shared/locales; this is
+// the English one, for content that has no store to follow.
+export const POST_PURCHASE_CONTENT = withDefaultTexts({
   postPurchase: {
-    eyebrow: 'A special offer for you', title: '', subtitle: '', description: '',
-    ctaText: 'Yes, add it to my order', declineText: 'No thanks',
+    eyebrow: '', title: '', subtitle: '', description: '',
+    ctaText: '', declineText: '',
     // Second step: same product, lower price. The discount badge and prices are shown apart.
-    downsellTitle: 'Get the same offer for less',
-    downsellText: 'Your purchase unlocks a discount on this product. Get the same content and instant access for less. This price is available only here.',
-    downsellCtaText: 'Get this price',
+    downsellTitle: '',
+    downsellText: '',
+    downsellCtaText: '',
     // Last step: the lowest price of the whole offer. After a "No" the modal never comes back.
-    finalTitle: 'Last chance to get our lowest price',
-    finalText: 'This is our final price for this product. Add it to your order for instant access. The offer ends when you close this window.',
-    finalCtaText: 'Get the final offer',
+    finalTitle: '',
+    finalText: '',
+    finalCtaText: '',
   },
-  postPurchaseBenefits: { enabled: true, title: 'What this offer includes', subtitle: '', items: [] },
-  postPurchaseVideo: { enabled: false, title: 'Explore this offer', url: '' },
-};
+  postPurchaseBenefits: { enabled: true, title: '', subtitle: '', items: [] },
+  postPurchaseVideo: { enabled: false, title: '', url: '' },
+});
 
 // Last post-purchase discount: 10 more points than the store's downsell, or 10% without
 // one, never above 90%. The server charges it with this same rule.
@@ -35,20 +39,11 @@ export function finalPostPurchasePercent(postPurchase = {}) {
 // Pages of the post-purchase preview and the modal step each one shows.
 export const POST_PURCHASE_PREVIEW_STAGES = { post: 'offer', 'post-downsell': 'downsell', 'post-final': 'final' };
 
-// Texts saved while these were the defaults follow the current defaults instead.
-const LEGACY_DEFAULTS = {
-  downsellTitle: 'Una oportunidad más',
-  downsellText: 'Sumá este producto con un descuento especial.',
-  downsellCtaText: 'Sí, lo quiero con descuento',
-};
-
-export function postPurchaseContent(content = {}) {
-  const merged = Object.fromEntries(Object.entries(POST_PURCHASE_CONTENT).map(([key, defaults]) => [key, { ...defaults, ...content[key] }]));
-  for (const [field, legacy] of Object.entries(LEGACY_DEFAULTS)) {
-    if (merged.postPurchase[field] === legacy) merged.postPurchase[field] = POST_PURCHASE_CONTENT.postPurchase[field];
-  }
+// Texts that are still a default (of any language, or one retired since) follow the language.
+export function postPurchaseContent(content = {}, language = content?.language) {
+  const merged = Object.fromEntries(Object.entries(POST_PURCHASE_CONTENT).map(([key, defaults]) => [key, tieTexts(key, { ...defaults, ...content[key] }, language)]));
   for (const field of ['finalTitle', 'finalText', 'finalCtaText']) {
-    if (typeof merged.postPurchase[field] !== 'string') merged.postPurchase[field] = POST_PURCHASE_CONTENT.postPurchase[field];
+    if (typeof merged.postPurchase[field] !== 'string') merged.postPurchase[field] = defaultTexts('postPurchase', language)[field];
   }
   return merged;
 }

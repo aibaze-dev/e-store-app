@@ -22,7 +22,7 @@ async function campaign(change = {}) {
   for (const [key, name] of [['main', 'Ebook principal'], ['bonus', 'Plantillas'], ['upsell', 'Audiolibro'], ['post', 'Curso avanzado']]) {
     ids[key] = await admin.mutation(api.products.create, product(name, key));
   }
-  const store = {
+  const store = { language: 'en',
     name: 'Campaña', status: 'active', currency: 'usd',
     offer: { mainProductId: ids.main, price: 2700, bonuses: [{ productId: ids.bonus }], upsells: [{ productId: ids.upsell, price: 900, displayOrder: 0 }] },
     postPurchase: { enabled: true, productId: ids.post, price: 4700, downsellPercent: 30 },

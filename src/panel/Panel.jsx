@@ -21,6 +21,7 @@ import { StoreWorkspaceContext } from './StoreWorkspace.jsx';
 import GlobalResourcesPage, { globalResources } from './GlobalResourcesPage.jsx';
 import ProductsPage from './ProductsPage.jsx';
 import ArtifactsPage from './ArtifactsPage.jsx';
+import LanguagesPage from './LanguagesPage.jsx';
 import ProductFormPage from './ProductFormPage.jsx';
 import StoresPage from './StoresPage.jsx';
 import StoreFormPage from './StoreFormPage.jsx';
@@ -278,6 +279,7 @@ function Workspace({ user }) {
         <Route path="tiendas/:storeId/soporte" element={<Suspense fallback={<PageSkeleton label="Cargando" />}><SupportInboxPage /></Suspense>} />
         <Route path="productos" element={<ProductsPage />} />
         <Route path="artefactos" element={<ArtifactsPage />} />
+        <Route path="idiomas" element={<LanguagesPage />} />
         <Route path="artefactos/:artifactSlug" element={<ProductFormPage artifactMode />} />
         <Route path="productos/nuevo" element={<ProductFormPage />} />
         <Route path="productos/:productId" element={<ProductFormPage />} />

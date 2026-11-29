@@ -16,6 +16,12 @@ describe('exit intent copy', () => {
     expect(copy.bullets).toEqual(['Get the e-book as soon as your payment is confirmed', 'One-time payment', 'Secure checkout']);
     expect(JSON.stringify(copy)).not.toMatch(/guarantee|sav(e|ings)|bonus|\$/i);
   });
+  it('uses the store language for the discount button even when the payment form uses English', () => {
+    const checkout = view({}, { checkout: { paymentLocale: 'en' } });
+    expect(exitIntentCopy({ ...checkout, store: { language: 'pt' } }, 'checkout', money).discountButton).toBe('Não, quero um desconto');
+    expect(exitIntentCopy(checkout, 'checkout', money).discountButton).toBe('No, I want a discount');
+  });
+
   it('uses the real bonuses, savings and guarantee days, within four bullets', () => {
     const full = view(
       { main: { name: 'Guía', price: 2700, compareAtPrice: 5400 }, bonuses: [{ name: 'Plantillas', referenceValue: 2700 }, { name: 'Checklist' }] },

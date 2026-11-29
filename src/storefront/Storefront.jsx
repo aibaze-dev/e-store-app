@@ -6,6 +6,8 @@ import { trackPageView } from '@/lib/pixel.js';
 import { clarityTags, startClarity } from '@/lib/clarity.js';
 import { templateFor } from '@/templates/index.js';
 import { plainText } from '../../shared/classic-design.js';
+import { browserLanguage, storeLocale } from '../../shared/languages.js';
+import { storefrontCopy } from '../../shared/storefront-copy.js';
 import ErrorBoundary from '@/components/ErrorBoundary.jsx';
 import { PageSkeleton } from '@/components/Field.jsx';
 import ExitIntentModal from './ExitIntentModal.jsx';
@@ -26,11 +28,19 @@ const DownsellOffer = lazy(() => checkoutPages().then(module => ({ default: modu
 const ThankYou = lazy(() => checkoutPages().then(module => ({ default: module.ThankYou })));
 const SupportPage = lazy(() => import('./SupportPage.jsx'));
 
-const Page = ({ children }) => <main className="mx-auto max-w-2xl space-y-6 px-5 py-10 sm:px-6">{children}</main>;
-const Unavailable = () => <Page>
-  <h1 className="text-3xl font-semibold tracking-tight">This page is unavailable</h1>
-  <p className="leading-7 text-muted-foreground">This offer could not be found. It may no longer be available.</p>
-</Page>;
+function StorefrontStatus({ subdomain, store, unavailable = false }) {
+  const publicLanguage = useQuery(api.storefront.getLanguage, store ? 'skip' : { subdomain });
+  // Wait for the store language before announcing text. A missing store uses the browser language.
+  const resolvingLanguage = !store && publicLanguage === undefined;
+  const language = store ? store.language ?? 'en' : publicLanguage ?? browserLanguage();
+  const copy = storefrontCopy(language);
+  return <main lang={storeLocale(language)} className="mx-auto max-w-2xl space-y-6 px-5 py-10 sm:px-6">
+    {unavailable && !resolvingLanguage ? <>
+      <h1 className="text-3xl font-semibold tracking-tight">{copy.unavailableTitle}</h1>
+      <p className="leading-7 text-muted-foreground">{copy.unavailableOffer}</p>
+    </> : <PageSkeleton label={resolvingLanguage ? null : copy.loading} />}
+  </main>;
+}
 
 function Landing({ view, subdomain }) {
   useStorePresence(view.subdomain, 'landing');
@@ -59,12 +69,14 @@ function LandingRoutes({ subdomain, via }) {
   const classic = live === undefined ? early : live;
   // Asked for up front so the checkout opens at once; the landing does not wait for it.
   const view = useQuery(api.storefront.getCheckout, { subdomain });
-  const loading = <Page><PageSkeleton label="Loading" /></Page>;
+  const store = view?.store ?? classic?.store;
+  const loading = <StorefrontStatus subdomain={subdomain} store={store} />;
+  const unavailable = <StorefrontStatus subdomain={subdomain} store={store} unavailable />;
   const ready = element => view === undefined ? loading : element;
   // Without a published landing the store's address opens what it does have: the quiz or the
   // checkout. The campaign parameters travel along.
   const { search, hash } = useLocation();
-  const home = view?.home === 'quiz' || view?.home === 'checkout' ? <Navigate to={{ pathname: view.home, search, hash }} replace /> : <Unavailable />;
+  const home = view?.home === 'quiz' || view?.home === 'checkout' ? <Navigate to={{ pathname: view.home, search, hash }} replace /> : unavailable;
   // Recordings of the funnel of a store that exists: landing, quiz, checkout and offer.
   const exists = Boolean(classic || view);
   useEffect(() => { if (exists) startClarity(clarityTags(subdomain, attributionArgs(subdomain).attribution)); }, [exists, subdomain]);
@@ -72,9 +84,9 @@ function LandingRoutes({ subdomain, via }) {
     <Route index element={classic === undefined ? loading : classic ? <Landing view={classic} subdomain={subdomain} /> : ready(home)} />
     {/* The quiz starts on its own data; offer blocks appear once the store's view arrives. */}
     <Route path="quiz/*" element={<Suspense fallback={loading}><Quiz subdomain={subdomain} view={view}/></Suspense>} />
-    <Route path="checkout" element={ready(view ? <Checkout view={view} via={via} /> : <Unavailable />)} />
-    <Route path="oferta" element={ready(view?.downsell ? <DownsellOffer view={view} via={via} /> : <Unavailable />)} />
-    <Route path="*" element={ready(<Unavailable />)} />
+    <Route path="checkout" element={ready(view ? <Checkout view={view} via={via} /> : unavailable)} />
+    <Route path="oferta" element={ready(view?.downsell ? <DownsellOffer view={view} via={via} /> : unavailable)} />
+    <Route path="*" element={ready(unavailable)} />
   </Routes></Suspense>;
 }
 
@@ -84,7 +96,8 @@ export default function Storefront({ subdomain, via }) {
   // Read while rendering: the quiz and the checkout navigate to addresses without the
   // campaign parameters, and child effects run before this component's own.
   captureAttribution(subdomain);
-  return <ErrorBoundary language="en-US"><Suspense fallback={<Page><PageSkeleton label="Loading" /></Page>}><Routes>
+  // A store that fails to load has no language to read: the visitor's browser picks one.
+  return <ErrorBoundary copy={storefrontCopy(browserLanguage())}><Suspense fallback={<StorefrontStatus subdomain={subdomain} />}><Routes>
     <Route path="gracias" element={<ThankYou via={via} subdomain={subdomain} />} />
     <Route path="soporte" element={<SupportPage subdomain={subdomain} />} />
     <Route path="*" element={<LandingRoutes subdomain={subdomain} via={via} />} />

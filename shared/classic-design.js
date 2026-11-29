@@ -1,21 +1,24 @@
+import { withDefaultTexts } from './locales/index.js';
+
 // Shared by the classic editor, renderer and server. New sections are opt-in.
 export const CLASSIC_ACCENT = '#f56b20';
-export const CLASSIC_STORY = {
-  introduction: { enabled: false, eyebrow: 'A new way to get started', title: '', subtitle: '', text: '', badge: '' },
-  transformation: { enabled: false, eyebrow: 'Before and after', title: '', subtitle: '', imageUrl: '', imageAlt: '' },
-  about: { enabled: false, eyebrow: 'About us', title: '', subtitle: '', text: '', imageUrl: '', imageAlt: '', signature: '' },
-  showcase: { enabled: false, eyebrow: 'What’s inside', title: '', subtitle: '', imageUrl: '', imageAlt: '', videoUrl: '' },
-  comparison: { enabled: false, eyebrow: 'Choose how to get started', title: '', subtitle: '', items: [], badge: '', ctaText: '' },
+// Their headings are `sections` in each language of shared/locales; these are the English ones.
+export const CLASSIC_STORY = withDefaultTexts({
+  introduction: { enabled: false, eyebrow: '', title: '', subtitle: '', text: '', badge: '' },
+  transformation: { enabled: false, eyebrow: '', title: '', subtitle: '', imageUrl: '', imageAlt: '' },
+  about: { enabled: false, eyebrow: '', title: '', subtitle: '', text: '', imageUrl: '', imageAlt: '', signature: '' },
+  showcase: { enabled: false, eyebrow: '', title: '', subtitle: '', imageUrl: '', imageAlt: '', videoUrl: '' },
+  comparison: { enabled: false, eyebrow: '', title: '', subtitle: '', items: [], badge: '', ctaText: '' },
   // Blocks taken from long-form sales pages. Bonus cards and the value summary read the store's offer.
-  highlights: { enabled: false, eyebrow: 'What you get', title: 'Made to be easy to use', subtitle: '', items: [] },
-  offerTimer: { enabled: false, eyebrow: 'Limited-time offer', title: 'Get the complete package today', subtitle: '', badge: '', priceNote: 'One-time payment · no subscription', text: '', ctaText: '', note: '' },
-  bonusCards: { enabled: false, eyebrow: 'Included with your purchase', title: 'Bonuses that come with it, free', subtitle: '', ctaText: '', note: '' },
-  valueStack: { enabled: false, eyebrow: 'Everything you get', title: 'All of this for a single payment', subtitle: '', items: [], ctaText: '', note: '' },
+  highlights: { enabled: false, eyebrow: '', title: '', subtitle: '', items: [] },
+  offerTimer: { enabled: false, eyebrow: '', title: '', subtitle: '', badge: '', priceNote: '', text: '', ctaText: '', note: '' },
+  bonusCards: { enabled: false, eyebrow: '', title: '', subtitle: '', ctaText: '', note: '' },
+  valueStack: { enabled: false, eyebrow: '', title: '', subtitle: '', items: [], ctaText: '', note: '' },
   // A seal the seller uploads plus a promise. Visual only: it does not read the store's guarantee.
-  riskFree: { enabled: false, title: 'Zero risk for you', text: '', imageUrl: '', imageAlt: '' },
+  riskFree: { enabled: false, title: '', text: '', imageUrl: '', imageAlt: '' },
   // The order builder lists the store's extras; it only shows when the store has any.
-  combo: { enabled: true, eyebrow: 'Build your bundle', title: 'Your order', subtitle: '', upsellText: 'Add extras at a discount with this order', allText: 'Add all extras', ctaText: 'Go to checkout', note: 'Secure checkout' },
-};
+  combo: { enabled: true, eyebrow: '', title: '', subtitle: '', upsellText: '', allText: '', ctaText: '', note: '' },
+});
 
 // Landing texts accept two marks: *resaltado* and **negrita**. Anywhere else they are removed.
 export function plainText(text) {

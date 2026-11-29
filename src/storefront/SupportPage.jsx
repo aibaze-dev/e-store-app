@@ -6,21 +6,13 @@ import { api } from '@/lib/api.js';
 import { PageSkeleton } from '@/components/Field.jsx';
 import { PurchaseLanding } from '@/templates/PostPurchaseContent.jsx';
 import { postLabels, purchaseText, supportChatCopy } from '../../shared/purchase-copy.js';
-import { STORE_LANGUAGE_CODES } from '../../shared/languages.js';
+import { browserLanguage, storeLocale } from '../../shared/languages.js';
+import { storefrontCopy } from '../../shared/storefront-copy.js';
 import { forgetChat, isChatKey, readChat, readEmail, saveChat, saveEmail } from './support-chat.js';
 
 const MESSAGE_MIN = 10;
 const MESSAGE_MAX = 2000;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-const LOCALES = { es: 'es', pt: 'pt-BR', en: 'en-US', lt: 'lt-LT' };
-
-// Before the store answers (or when it does not exist) its language is unknown: the visitor's
-// browser language picks between the store languages, English otherwise.
-function browserLanguage() {
-  const code = typeof navigator === 'undefined' ? '' : (navigator.language || '').slice(0, 2).toLowerCase();
-  return STORE_LANGUAGE_CODES.includes(code) ? code : 'en';
-}
 
 // Public support page of a store, linked from the purchase email and the thank-you page.
 // The first message opens a conversation (contactRequests); from then on it is a chat with the
@@ -82,11 +74,11 @@ export function SupportView({ data, thread = null, initialEmail = '', onSend, on
   const fixed = supportChatCopy(language);
   useEffect(() => { if (data) document.title = `${labels.supportPageTitle} · ${data.presentation.brandName || data.storeName}`; }, [data, labels.supportPageTitle]);
   // Screen readers and the browser's translator read the page in the store's language.
-  useEffect(() => { document.documentElement.lang = LOCALES[language] ?? 'en-US'; }, [language]);
+  useEffect(() => { document.documentElement.lang = storeLocale(language); }, [language]);
 
-  if (data === undefined) return <main className="mx-auto max-w-2xl px-5 py-10 sm:px-6"><PageSkeleton label={fixed.loading} /></main>;
+  if (data === undefined) return <main className="mx-auto max-w-2xl px-5 py-10 sm:px-6"><PageSkeleton label={storefrontCopy(language).loading} /></main>;
   if (data === null) return <main className="mx-auto max-w-2xl space-y-6 px-5 py-10 sm:px-6">
-    <h1 className="text-3xl font-semibold tracking-tight">{fixed.unavailableTitle}</h1>
+    <h1 className="text-3xl font-semibold tracking-tight">{storefrontCopy(language).unavailableTitle}</h1>
     <p className="leading-7 text-muted-foreground">{fixed.unavailableText}</p>
   </main>;
 
@@ -183,7 +175,7 @@ function dayLabel(at, locale) {
 // The conversation: the buyer's messages on the right, the store's on the left, live.
 export function SupportChat({ thread, language, storeName, onReply, onNewChat }) {
   const copy = supportChatCopy(language);
-  const locale = LOCALES[language] ?? 'en-US';
+  const locale = storeLocale(language);
   const id = useId();
   const scroller = useRef(null);
   const field = useRef(null);

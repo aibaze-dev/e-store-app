@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { artifactNameFor, brandNameFor, LANGUAGE_KEY, LANGUAGES, languageFromSearch, readStoredLanguage, storeLanguage, suggestedLanguage } from '../src/artifacts/i18n.js';
 import { artifacts } from '../src/artifacts/registry.js';
 import { ARTIFACT_LANGUAGE_CODES, STORE_LANGUAGE_CODES } from '../shared/languages.js';
-import { LANGUAGES as TRANSLATION_LANGUAGES } from '../shared/translate.js';
 import { QUESTIONS } from '../src/artifacts/ai-knowledge/questions.js';
 import { createExam, gradeExam, localizeQuestion } from '../src/artifacts/ai-knowledge/quiz.js';
 import { STRINGS as QUIZ_STRINGS } from '../src/artifacts/ai-knowledge/strings.js';
@@ -52,8 +51,7 @@ describe('artifact language selection', () => {
     expect(artifactNameFor(artifacts[0], 'en')).toBe(artifacts[0].name);
   });
 
-  it('offers stores the languages the landing translator supports; artifacts cover a subset', () => {
-    expect(Object.keys(TRANSLATION_LANGUAGES).sort()).toEqual([...STORE_LANGUAGE_CODES].sort());
+  it('writes the artifacts in a subset of the store languages', () => {
     expect(LANGUAGES.map(language => language.code).sort()).toEqual([...ARTIFACT_LANGUAGE_CODES].sort());
     for (const code of ARTIFACT_LANGUAGE_CODES) expect(STORE_LANGUAGE_CODES).toContain(code);
   });

@@ -15,7 +15,7 @@ async function store(subdomain = 'soporte-test', status = 'active') {
   const t = backend();
   const admin = await signedIn(t, ADMIN);
   const productId = await admin.mutation(api.products.create, product('Libro', subdomain));
-  const storeId = await admin.mutation(api.stores.create, { name: 'Ateneo', status, currency: 'USD', offer: { mainProductId: productId, price: 1000, bonuses: [], upsells: [] }, postPurchase: { enabled: false, price: 0 }, tracking: { metaPixelIds: [] } });
+  const storeId = await admin.mutation(api.stores.create, { language: 'en', name: 'Ateneo', status, currency: 'USD', offer: { mainProductId: productId, price: 1000, bonuses: [], upsells: [] }, postPurchase: { enabled: false, price: 0 }, tracking: { metaPixelIds: [] } });
   await admin.mutation(api.landings.saveDraft, { storeId, subdomain, template: 'classic', draft: content });
   await admin.mutation(api.landings.publish, { storeId });
   return { t, admin, storeId, subdomain };
@@ -72,7 +72,7 @@ describe('public support form', () => {
     const page = await t.query(api.contact_requests.page, { subdomain });
     expect(page.storeName).toBe('Ateneo');
     expect(page.presentation).toHaveProperty('postLabels');
-    expect(page.presentation.language).toBe('');
+    expect(page.presentation.language).toBe('en');
     await t.run(async ctx => ctx.db.patch((await ctx.db.query('stores').first())._id, { language: 'pt' }));
     expect((await t.query(api.contact_requests.page, { subdomain })).presentation.language).toBe('pt');
     expect(await t.query(api.contact_requests.page, { subdomain: 'missing-store' })).toBeNull();

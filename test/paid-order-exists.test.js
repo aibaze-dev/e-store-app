@@ -17,7 +17,7 @@ async function campaign(name = 'Campaña', subdomain = 'inversion') {
   const admin = await signedIn(t, ADMIN);
   const main = await admin.mutation(api.products.create, product('Ebook principal', 'main'));
   const post = await admin.mutation(api.products.create, product('Curso avanzado', 'post'));
-  const storeId = await admin.mutation(api.stores.create, {
+  const storeId = await admin.mutation(api.stores.create, { language: 'en',
     name, status: 'active', currency: 'usd',
     offer: { mainProductId: main, price: 2700, bonuses: [], upsells: [] },
     postPurchase: { enabled: false, productId: post, price: 4700 },
@@ -69,7 +69,7 @@ describe('POST /api/orders/paid-exists', () => {
     const { sessionId } = await start(t);
     await pay(t, sessionId, 'ana@example.com');
     const main = await admin.mutation(api.products.create, product('Otro ebook', 'main'));
-    const other = await admin.mutation(api.stores.create, {
+    const other = await admin.mutation(api.stores.create, { language: 'en',
       name: 'Otra', status: 'active', currency: 'usd',
       offer: { mainProductId: main, price: 1000, bonuses: [], upsells: [] },
       postPurchase: { enabled: false, price: 0 }, tracking: { metaPixelIds: [] },

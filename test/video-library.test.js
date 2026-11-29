@@ -8,7 +8,7 @@ beforeEach(() => vi.stubEnv('ADMIN_EMAILS', ADMIN));
 afterEach(() => vi.unstubAllEnvs());
 
 async function storeWith(admin, name, mainProductId, downsellVideo) {
-  return admin.mutation(api.stores.create, {
+  return admin.mutation(api.stores.create, { language: 'en',
     name, status: 'active', currency: 'usd',
     offer: { mainProductId, price: 2700, bonuses: [], upsells: [] },
     postPurchase: { enabled: false, productId: mainProductId, price: 4700, downsellPercent: 30 },

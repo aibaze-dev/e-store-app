@@ -38,6 +38,35 @@ export const backfillBuyerEmailKey = internalMutation({
   },
 });
 
+// «Últimas ventas» in the global analytics: the latest paid charges of every store,
+// newest payment first. The index skips transactions without a payment time.
+export const recentSales = query({
+  args: {},
+  handler: async ctx => {
+    await requireAdmin(ctx);
+    const paid = await ctx.db.query('transactions')
+      .withIndex('by_status_paid_at', q => q.eq('status', 'paid').gte('paidAt', 0))
+      .order('desc').take(20);
+    const sales = await Promise.all(paid.map(async transaction => {
+      const order = await ctx.db.get(transaction.orderId);
+      if (order?.status !== 'paid') return null;
+      const store = await ctx.db.get(order.storeId);
+      return {
+        _id: order._id,
+        storeId: order.storeId,
+        storeName: store?.name ?? '',
+        paidAt: transaction.paidAt ?? 0,
+        amount: transaction.amount,
+        currency: transaction.currency,
+        isPostPurchase: Boolean(order.parentOrderId),
+        buyer: order.buyer ?? null,
+        items: order.items.map(item => ({ name: item.name, role: item.role })),
+      };
+    }));
+    return sales.filter(sale => sale !== null);
+  },
+});
+
 // "Cobros y entregas" in the panel: the latest orders with their charge and links.
 export const list = query({
   args: { storeId: v.optional(v.id('stores')) },

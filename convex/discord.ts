@@ -10,11 +10,17 @@ export async function queueSaleAlert(ctx: MutationCtx, transactionId: Id<'transa
   await ctx.scheduler.runAfter(0, internal.discord.notifySale, { transactionId });
 }
 
-type Sale = { currency: string; total: number };
+type Sale = { currency: string; total: number; storeName: string };
 
-// Only the amount: no product, store or buyer text reaches the channel.
+// Store and amount shared by the Discord and Pushover alerts. A sale whose store no
+// longer exists shows only the amount.
+export function saleLabel(sale: Sale, separator: string) {
+  return [sale.storeName.trim(), money(sale.total, sale.currency)].filter(Boolean).join(separator);
+}
+
+// Only the store and the amount: no product or buyer text reaches the channel.
 export function saleMessage(sale: Sale) {
-  return { content: `🔥 NUEVA VENTA 🔥 - ${money(sale.total, sale.currency)}`, allowed_mentions: { parse: [] as string[] } };
+  return { content: `🔥 NUEVA VENTA 🔥 - ${saleLabel(sale, ' - ')}`, allowed_mentions: { parse: [] as string[] } };
 }
 
 // Best effort: a failed alert is logged and never affects the payment or the delivery email.

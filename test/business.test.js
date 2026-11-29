@@ -20,7 +20,7 @@ async function campaign() {
   for (const [key, name] of [['main', 'Ebook principal'], ['bonus', 'Plantillas'], ['upsellA', 'Audiolibro'], ['upsellB', 'Checklist'], ['post', 'Curso avanzado'], ['other', 'Producto ajeno']]) {
     ids[key] = await admin.mutation(api.products.create, product(name, key));
   }
-  const store = {
+  const store = { language: 'en',
     name: 'Campaña inversión', status: 'active', currency: 'usd',
     offer: {
       mainProductId: ids.main, price: 2700,
@@ -75,9 +75,10 @@ describe('panel access', () => {
       () => client.mutation(api.landings.publish, { storeId }),
       () => client.query(api.orders.list, {}),
       () => client.query(api.orders.list, { storeId }),
+      () => client.query(api.orders.recentSales, {}),
     ];
     for (const call of [...calls(t), ...calls(stranger)]) await expect(call()).rejects.toThrow();
-    for (const call of calls(admin).filter((_, index) => [0, 1, 4, 5, 8, 9, 12].includes(index))) await expect(call()).resolves.toBeDefined();
+    for (const call of calls(admin).filter((_, index) => [0, 1, 4, 5, 8, 9, 12, 14].includes(index))) await expect(call()).resolves.toBeDefined();
     expect((await admin.query(api.auth.getCurrentUser, {})).isAdmin).toBe(true);
     expect((await stranger.query(api.auth.getCurrentUser, {})).isAdmin).toBe(false);
     expect(await rows(t, 'products')).toHaveLength(6);
@@ -105,8 +106,10 @@ describe('checkout configuration publication', () => {
     draft.checkout = { ...CHECKOUT_DEFAULTS, secure: 'Compra protegida', guaranteeFallback: '', pay: 'Comprar por {importe}', upsellTitle: 'Completá tu kit', showActivity: false, showExit: false, notifications: true, paymentLocale: 'en' };
     const save = value => admin.mutation(api.landings.saveDraft, { storeId, subdomain: 'inversion', template: 'classic', draft: value });
     await save(draft);
-    expect((await admin.query(api.landings.getForStore, { storeId })).draft.checkout).toEqual(draft.checkout);
-    expect((await admin.query(api.landings.preview, { storeId })).content.checkout).toEqual(draft.checkout);
+    // Saved as sent, except Stripe's language: it is the store's, so the draft keeps none of its own.
+    const { paymentLocale: _store, ...savedCheckout } = draft.checkout;
+    expect((await admin.query(api.landings.getForStore, { storeId })).draft.checkout).toEqual(savedCheckout);
+    expect((await admin.query(api.landings.preview, { storeId })).content.checkout).toEqual(savedCheckout);
     expect(checkoutConfig(await publicView()).secure).toBe('Secure checkout');
     await admin.mutation(api.landings.publish, { storeId });
     const published = await publicView();
@@ -881,6 +884,33 @@ describe('store workspace', () => {
     expect(secondOrders.every(order => order.storeId === secondId)).toBe(true);
   });
 
+  it('lists the latest paid sales of every store by payment time, without unpaid orders', async () => {
+    const { t, admin, ids, store, storeId } = await campaign();
+    const secondId = await admin.mutation(api.stores.create, { ...store, name: 'Segunda campaña' });
+    mockStripe();
+    expect(await admin.query(api.orders.recentSales, {})).toEqual([]);
+    await start(t, [ids.upsellA]);
+    await sendWebhook(t, paidSession('cs_test_1', 3600));
+    await start(t);
+    const [order] = await rows(t, 'orders');
+    const [transaction] = await rows(t, 'transactions');
+    // The same sale in the other store, paid one second later.
+    await t.run(async ctx => {
+      const { _id, _creationTime, ...sale } = order;
+      const orderId = await ctx.db.insert('orders', { ...sale, storeId: secondId, attemptId: 'second-store' });
+      const { _id: chargeId, _creationTime: chargedAt, ...charge } = transaction;
+      await ctx.db.insert('transactions', { ...charge, orderId, stripeCheckoutSessionId: 'cs_test_2', paidAt: transaction.paidAt + 1000 });
+    });
+    const sales = await admin.query(api.orders.recentSales, {});
+    expect(sales.map(sale => [sale.storeName, sale.storeId, sale.paidAt])).toEqual([
+      ['Segunda campaña', secondId, transaction.paidAt + 1000],
+      ['Campaña inversión', storeId, transaction.paidAt],
+    ]);
+    expect(sales[1]).toMatchObject({ _id: order._id, amount: 3600, currency: 'USD', isPostPurchase: false, buyer: { email: 'buyer@example.com', name: 'Compradora' } });
+    expect(sales[1].items.map(item => item.name)).toEqual(expect.arrayContaining(['Ebook principal', 'Audiolibro']));
+    expect(Object.keys(sales[1]).sort()).toEqual(['_id', 'amount', 'buyer', 'currency', 'isPostPurchase', 'items', 'paidAt', 'storeId', 'storeName']);
+  });
+
   it('publishes pain points and testimonials separately from the live store offer', async () => {
     const { t, admin, store, storeId } = await campaign();
     const draft = { ...content, painPoints: { title: ' Tus desafíos ', items: [' No sé por dónde empezar '] }, socialProof: { rating: 4.9, customers: 500, satisfaction: 100, title: 'Lectores', items: [{ name: ' Ana ', quote: ' Me ayudó a ordenar mis ideas. ' }] } };
@@ -1067,7 +1097,8 @@ describe('post-purchase landing content', () => {
     expect(afterPublish.postPurchaseOffer.content.postPurchaseBenefits).toMatchObject(draft.postPurchaseBenefits);
     expect(afterPublish.postPurchaseOffer.price).toBe(4700);
     expect(afterPublish.presentation.postLabels).toEqual(draft.postLabels);
-    for (const key of ['postLabels', 'postOptions', 'popupOptions', 'checkout']) expect(afterPublish.postPurchaseOffer.content[key]).toEqual(draft[key]);
+    for (const key of ['postLabels', 'postOptions', 'popupOptions']) expect(afterPublish.postPurchaseOffer.content[key]).toEqual(draft[key]);
+    expect(afterPublish.postPurchaseOffer.content.checkout).toMatchObject({ paymentTitle: draft.checkout.paymentTitle });
     const publicView = await t.query(api.storefront.getLanding, { subdomain: 'inversion' });
     expect(publicView.content.landingExit).toEqual(draft.landingExit);
     expect(publicView.content.backPopup).toEqual(draft.backPopup);
@@ -1604,7 +1635,7 @@ describe('sale alerts on Discord and Pushover', () => {
     return messages;
   }
 
-  it.each([true, false])('posts the total once per paid sale (Discord enabled: %s)', async discordEnabled => {
+  it.each([true, false])('posts the store and the total once per paid sale (Discord enabled: %s)', async discordEnabled => {
     vi.stubEnv('DISCORD_SALE_BOT_URL', discordEnabled ? HOOK : '');
     const { t, ids } = await campaign();
     mockStripe();
@@ -1619,12 +1650,12 @@ describe('sale alerts on Discord and Pushover', () => {
 
     expect(pushes).toEqual([{
       method: 'POST', token: 'test-app', user: 'test-user', title: '💸 Nueva venta',
-      message: expect.stringMatching(/^Venta · USD\s36\.00$/), sound: 'cashregister',
+      message: expect.stringMatching(/^Campaña inversión · USD\s36\.00$/), sound: 'cashregister',
     }]);
     expect(discord.messages).toHaveLength(discordEnabled ? 1 : 0);
     if (!discordEnabled) return;
     const order = await t.run(async ctx => (await ctx.db.query('orders').collect())[0]);
-    expect(discord.messages[0].content).toMatch(/^🔥 NUEVA VENTA 🔥 - .*36[.,]00/);
+    expect(discord.messages[0].content).toMatch(/^🔥 NUEVA VENTA 🔥 - Campaña inversión - \D*36[.,]00$/);
     for (const item of order.items) expect(discord.messages[0].content).not.toContain(item.name);
     expect(discord.messages[0].allowed_mentions).toEqual({ parse: [] });
   });

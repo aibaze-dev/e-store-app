@@ -1,33 +1,39 @@
-import { PROMOTION_COPY, ACTIVITY_COPY, ACTIVITY_DEFAULTS, LANDING_LABEL_DEFAULTS, upgradeNoticeDefaults } from '../../shared/landing-copy.js';
+import { PROMOTION_COPY, ACTIVITY_COPY, ACTIVITY_DEFAULTS, LANDING_LABEL_DEFAULTS, NOTICE_REGION_BY_LANGUAGE } from '../../shared/landing-copy.js';
+import { tieTexts, withDefaultTexts } from '../../shared/locales/index.js';
 import { POST_PURCHASE_CONTENT } from '../../shared/post-purchase.js';
 import { CLASSIC_ACCENT, CLASSIC_STORY, splitHeroTitle } from '../../shared/classic-design.js';
 
 // Defaults are shared by the form and public renderer. Existing string lists remain readable.
-export const EMPTY_CONTENT = {
+// The texts each section starts with are `sections` in each language of shared/locales: these
+// are the English ones, and normalizeContent ties them to the language of the store.
+export const EMPTY_CONTENT = withDefaultTexts({
   checkout: {}, offerProducts: {},
   postLabels: {}, postOptions: {}, landingExit: {}, backPopup: {}, popupOptions: {},
   labels: { ...LANDING_LABEL_DEFAULTS },
   ...POST_PURCHASE_CONTENT,
   ...CLASSIC_STORY,
-  hero: { eyebrow: '', title: '', titleAccent: '', subtitle: '', chips: [], ctaColor: '', imageUrl: '', secondaryImageUrl: '', headerCtaText: '', ratingText: '', trustText: '', noteTitle: '', note: '', footnote: '', ctaText: 'Get my copy' },
-  promotion: { ...PROMOTION_COPY, title: '', enabled: true, message: 'Limited-time offer', timerMode: 'session', barColor: '' },
-  benefits: { enabled: true, eyebrow: 'Your complete kit', title: 'What’s inside?', subtitle: 'Everything you need in one place', imageUrl: '', imageAlt: '', videoUrl: '', items: [] },
-  painPoints: { closingText: '', enabled: true, eyebrow: 'Who this is for', title: 'Does this sound familiar?', subtitle: '', ctaText: '', items: [] },
-  socialProof: { eyebrow: 'Reader testimonials', enabled: true, title: 'What readers are saying', subtitle: '', ctaText: '', items: [] },
-  bonuses: { enabled: true, eyebrow: 'Free bonus', title: 'Free bonuses included', subtitle: 'These bonuses come with your e-book', chips: [], ctaText: '', note: '' },
-  summary: { enabled: true, title: 'What your order includes', subtitle: '', ctaText: '', note: '' },
-  steps: { enabled: true, eyebrow: 'The method, step by step', title: 'How to put it into practice', subtitle: '', items: [] },
-  faq: { enabled: true, title: 'Frequently asked questions', subtitle: '', items: [] },
-  guarantee: { enabled: true, title: 'Your purchase guarantee', subtitle: '', text: '', ctaText: '' },
-  closing: { enabled: true, title: '', text: '', ctaText: 'Buy now and get started', note: '', stickyEnabled: true },
+  hero: { eyebrow: '', title: '', titleAccent: '', subtitle: '', chips: [], ctaColor: '', imageUrl: '', secondaryImageUrl: '', headerCtaText: '', ratingText: '', trustText: '', noteTitle: '', note: '', footnote: '', ctaText: '' },
+  promotion: { ...PROMOTION_COPY, title: '', enabled: true, message: '', timerMode: 'session', barColor: '' },
+  benefits: { enabled: true, eyebrow: '', title: '', subtitle: '', imageUrl: '', imageAlt: '', videoUrl: '', items: [] },
+  painPoints: { closingText: '', enabled: true, eyebrow: '', title: '', subtitle: '', ctaText: '', items: [] },
+  socialProof: { eyebrow: '', enabled: true, title: '', subtitle: '', ctaText: '', items: [] },
+  bonuses: { enabled: true, eyebrow: '', title: '', subtitle: '', chips: [], ctaText: '', note: '' },
+  summary: { enabled: true, title: '', subtitle: '', ctaText: '', note: '' },
+  steps: { enabled: true, eyebrow: '', title: '', subtitle: '', items: [] },
+  faq: { enabled: true, title: '', subtitle: '', items: [] },
+  guarantee: { enabled: true, title: '', subtitle: '', text: '', ctaText: '' },
+  closing: { enabled: true, title: '', text: '', ctaText: '', note: '', stickyEnabled: true },
   footer: { brandName: '', termsUrl: '', privacyUrl: '' },
   style: { accentColor: CLASSIC_ACCENT, buttonColor: '' },
   activity: { ...ACTIVITY_COPY, ...ACTIVITY_DEFAULTS },
-};
+});
 
-export function normalizeContent(content = {}) {
-  const normalized = Object.fromEntries(Object.entries(EMPTY_CONTENT).map(([key, defaults]) => [key, { ...defaults, ...content[key] }]));
-  normalized.activity = upgradeNoticeDefaults(normalized.activity);
+// `language` is the store's: a text nobody rewrote is shown in it, whatever language it was
+// saved in (tieTexts). Without one, defaults are English.
+export function normalizeContent(content = {}, language) {
+  const normalized = Object.fromEntries(Object.entries(EMPTY_CONTENT).map(([key, defaults]) => [key, tieTexts(key, { ...defaults, ...content[key] }, language)]));
+  // Until a region is saved, the example purchase notices come from where the store's language is spoken.
+  if (content.activity?.noticeRegion === undefined) normalized.activity.noticeRegion = NOTICE_REGION_BY_LANGUAGE[language] ?? ACTIVITY_DEFAULTS.noticeRegion;
   Object.assign(normalized.hero, splitHeroTitle(content.hero), { chips: normalized.hero.chips.map(chip => ({ ...chip })) });
   for (const key of ['benefits', 'painPoints', 'steps', 'postPurchaseBenefits']) {
     normalized[key].items = normalized[key].items.map(item => typeof item === 'string' ? { title: item, description: '', icon: 'check' } : { ...item });

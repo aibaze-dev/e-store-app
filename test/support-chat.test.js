@@ -2,9 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from './api';
 import { backend, signedIn, content, product, mockResend } from './helpers';
 import { clientIp } from '../convex/lib/request_ip';
-import { SUPPORT_CHAT_COPY, supportChatCopy } from '../shared/purchase-copy.js';
-import { STORE_LANGUAGE_CODES } from '../shared/languages.js';
-import { placeholders } from '../shared/translate.js';
+import { supportChatCopy } from '../shared/purchase-copy.js';
 import { forgetChat, isChatKey, readChat, readEmail, saveChat, saveEmail } from '../src/storefront/support-chat.js';
 
 vi.mock('../convex/lib/request_ip', () => ({ clientIp: vi.fn(async () => '192.0.2.1') }));
@@ -15,7 +13,7 @@ afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.useRealTimers();
 
 async function store(t, admin, subdomain) {
   const productId = await admin.mutation(api.products.create, product('Libro', subdomain));
-  const storeId = await admin.mutation(api.stores.create, { name: subdomain, status: 'active', currency: 'USD', offer: { mainProductId: productId, price: 1000, bonuses: [], upsells: [] }, postPurchase: { enabled: false, price: 0 }, tracking: { metaPixelIds: [] } });
+  const storeId = await admin.mutation(api.stores.create, { language: 'en', name: subdomain, status: 'active', currency: 'USD', offer: { mainProductId: productId, price: 1000, bonuses: [], upsells: [] }, postPurchase: { enabled: false, price: 0 }, tracking: { metaPixelIds: [] } });
   await admin.mutation(api.landings.saveDraft, { storeId, subdomain, template: 'classic', draft: content });
   await admin.mutation(api.landings.publish, { storeId });
   return storeId;
@@ -125,11 +123,7 @@ describe('support chat, buyer side', () => {
 });
 
 describe('support chat texts and browser storage', () => {
-  it('has every chat text, with the same variables, in every store language', () => {
-    for (const code of STORE_LANGUAGE_CODES) {
-      expect(Object.keys(SUPPORT_CHAT_COPY[code]).sort()).toEqual(Object.keys(SUPPORT_CHAT_COPY.en).sort());
-      for (const [key, value] of Object.entries(SUPPORT_CHAT_COPY.en)) expect(placeholders(SUPPORT_CHAT_COPY[code][key]), `${code}.${key}`).toEqual(placeholders(value));
-    }
+  it('shows the chat texts in the store language, English by default', () => {
     expect(supportChatCopy('es').send).toBe('Enviar');
     expect(supportChatCopy('').you).toBe('You');
   });

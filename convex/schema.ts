@@ -32,8 +32,8 @@ export const artifactTitles = v.object({ es: v.optional(v.string()), pt: v.optio
 // Purchase texts of a product per store language. They belong to the product, so every store
 // selling it in that language shows them. description replaces the text shown at purchase.
 const productText = v.object({ name: v.optional(v.string()), description: v.optional(v.string()) });
-// Same codes as STORE_LANGUAGE_CODES.
-export const productTexts = v.object({ es: v.optional(productText), en: v.optional(productText), pt: v.optional(productText), lt: v.optional(productText) });
+const perStoreLanguage = <T>(value: T) => Object.fromEntries(STORE_LANGUAGE_CODES.map(code => [code, value])) as Record<(typeof STORE_LANGUAGE_CODES)[number], T>;
+export const productTexts = v.object(perStoreLanguage(v.optional(productText)));
 // The editor sends the product texts it shows; saveDraft writes them to the products and
 // never stores them in the landing.
 export const offerProductTexts = v.record(v.id('products'), productText);
@@ -209,6 +209,9 @@ export default defineSchema({
     // Legacy: first version of the store-wide spend. ad_totals reads it until a save replaces it.
     lifetimeAdSpend: v.optional(v.object({ amount: v.number(), currency: v.string(), updatedAt: v.number() })),
     language: v.optional(storeLanguage),
+    // Language of the saved drafts when it is not the store's yet: a translation waiting to be
+    // published. Publishing moves the store to it, so what is live is never in two languages.
+    draftLanguage: v.optional(storeLanguage),
     name: v.string(),
     status: v.union(v.literal('draft'), v.literal('active')),
     currency: v.string(),

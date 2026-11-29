@@ -56,11 +56,13 @@ describe('artifact commercial records', () => {
     const main = await admin.mutation(api.products.create, product('Ebook', 'main'));
     const bonus = await save(admin, 'prompt-builder', { name: 'Prompt bonus' });
     const upsell = await save(admin);
-    const storeId = await admin.mutation(api.stores.create, {
+    const storeId = await admin.mutation(api.stores.create, { language: 'en',
       name: 'Artifact bundle', status: 'active', currency: 'USD',
       offer: { mainProductId: main, price: 2000, bonuses: [{ productId: bonus }], upsells: [{ productId: upsell, price: 500, displayOrder: 0 }] },
       postPurchase: { enabled: false, price: 0 }, tracking: { metaPixelIds: [] },
     });
+    // A store from before every store had a language: its artifact links carry none.
+    await t.run(ctx => ctx.db.patch(storeId, { language: undefined }));
     await admin.mutation(api.landings.saveDraft, { storeId, subdomain: 'artifact-bundle', template: 'classic', draft: content });
     await admin.mutation(api.landings.publish, { storeId });
     const landing = await t.query(api.storefront.getLanding, { subdomain: 'artifact-bundle' });
@@ -94,7 +96,7 @@ describe('artifact commercial records', () => {
       offer: { mainProductId: main, price: 2000, bonuses: [{ productId: bonus }], upsells: [{ productId: upsell, price: 500, displayOrder: 0 }] },
       postPurchase: { enabled: true, productId: post, price: 300 }, tracking: { metaPixelIds: [] },
     };
-    await expect(admin.mutation(api.stores.create, { ...store, language: 'fr' })).rejects.toThrow();
+    await expect(admin.mutation(api.stores.create, { ...store, language: 'xx' })).rejects.toThrow();
     const storeId = await admin.mutation(api.stores.create, { ...store, language: 'pt' });
     await admin.mutation(api.stores.update, { id: storeId, ...store });
     const subdomain = 'loja';

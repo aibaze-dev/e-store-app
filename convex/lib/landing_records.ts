@@ -30,15 +30,22 @@ export async function checkoutRecord(ctx: QueryCtx, subdomain: string) {
 export async function purchaseContent(ctx: QueryCtx, store: Doc<'stores'>, draft = false) {
   const saved = draft ? store.purchaseDraft : store.purchasePublished;
   const classic = saved ? null : await forStore(ctx, store._id);
-  return saved ?? (draft ? classic?.draft : classic?.published) ?? { ...EMPTY_CONTENT, promotion: { ...EMPTY_CONTENT.promotion, enabled: false }, guarantee: { ...EMPTY_CONTENT.guarantee, enabled: false } };
+  // No region for the purchase notices: until one is saved it follows the store's language.
+  const { noticeRegion: _region, ...activity } = EMPTY_CONTENT.activity;
+  return saved ?? (draft ? classic?.draft : classic?.published) ?? { ...EMPTY_CONTENT, activity, promotion: { ...EMPTY_CONTENT.promotion, enabled: false }, guarantee: { ...EMPTY_CONTENT.guarantee, enabled: false } };
 }
 // The checkout, /oferta and /gracias show the texts published here, whichever experience leads to them.
 export async function publishPurchase(ctx: MutationCtx, store: Doc<'stores'>) {
   // With nothing saved to publish, the texts already live stay: the defaults never replace them.
   const saved = store.purchaseDraft ?? (await forStore(ctx, store._id))?.draft;
   if (!saved && store.purchasePublished) return;
-  await ctx.db.patch(store._id, { purchasePublished: saved ?? await purchaseContent(ctx, store, true) });
+  await ctx.db.patch(store._id, { purchasePublished: saved ?? await purchaseContent(ctx, store, true), ...publishedLanguage(store) });
 }
+// The language the store's drafts are written in: a translation not published yet, or the store's.
+export const draftLanguage = (store: Doc<'stores'>) => store.draftLanguage ?? store.language;
+// One store, one language: publishing a draft translated to another language moves the store
+// to it in the same write, so emails, support, Stripe and every default text follow together.
+export const publishedLanguage = (store: Doc<'stores'>) => store.draftLanguage ? { language: store.draftLanguage, draftLanguage: undefined } : {};
 export async function setAddress(ctx: MutationCtx, storeId: Id<'stores'>, address: string) {
   const subdomain = cleanSubdomain(address);
   const taken = await publicStore(ctx, subdomain);

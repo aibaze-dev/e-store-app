@@ -1,8 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from './api';
 import { backend, signedIn, content, product } from './helpers';
-import { RETURN_PURCHASE_COPY, returnPurchaseCopy } from '../shared/purchase-copy.js';
-import { STORE_LANGUAGE_CODES } from '../shared/languages.js';
+import { returnPurchaseCopy } from '../shared/purchase-copy.js';
 import { dismissReminder, forgetPurchaseSession, readPurchaseSession, reminderDismissed, savePurchaseSession } from '../src/storefront/returning-purchase.js';
 
 const ADMIN = 'returning-owner@example.com';
@@ -11,7 +10,7 @@ afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
 async function store(t, admin, subdomain, status = 'active') {
   const productId = await admin.mutation(api.products.create, product('Libro', subdomain));
-  const storeId = await admin.mutation(api.stores.create, { name: subdomain, status, currency: 'USD', offer: { mainProductId: productId, price: 1000, bonuses: [], upsells: [] }, postPurchase: { enabled: false, price: 0 }, tracking: { metaPixelIds: [] } });
+  const storeId = await admin.mutation(api.stores.create, { language: 'en', name: subdomain, status, currency: 'USD', offer: { mainProductId: productId, price: 1000, bonuses: [], upsells: [] }, postPurchase: { enabled: false, price: 0 }, tracking: { metaPixelIds: [] } });
   await admin.mutation(api.landings.saveDraft, { storeId, subdomain, template: 'classic', draft: content });
   await admin.mutation(api.landings.publish, { storeId });
   return storeId;
@@ -53,8 +52,7 @@ describe('reminder on the landing for a returning buyer', () => {
     expect(await ask('mi-tienda', 'cs_test_paid')).toBe(false);
   });
 
-  it('has its texts in every store language, English by default', () => {
-    for (const code of STORE_LANGUAGE_CODES) expect(Object.keys(RETURN_PURCHASE_COPY[code]).sort()).toEqual(Object.keys(RETURN_PURCHASE_COPY.en).sort());
+  it('shows its texts in the store language, English by default', () => {
     expect(returnPurchaseCopy('es').button).toBe('Ver tu compra');
     expect(returnPurchaseCopy('pt').button).toBe('Ver sua compra');
     expect(returnPurchaseCopy(undefined).button).toBe('See your purchase');

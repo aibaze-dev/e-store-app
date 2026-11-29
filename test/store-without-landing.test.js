@@ -5,10 +5,10 @@ import { api } from './api';
 import { backend, signedIn, product, content, mockStripe, claudeReply, WEBHOOK_SECRET } from './helpers';
 import { createAdvancedQuizTemplate, createQuizTemplate, initialSession, validateAnswer } from '../shared/quiz.js';
 import { QUIZ_COPY, quizCopy, quizError, quizLanguage } from '../shared/quiz-copy.js';
-import { placeholders } from '../shared/translate.js';
 import { EMPTY_CONTENT } from '../src/templates/content.js';
 import { STORE_LANGUAGE_CODES } from '../shared/languages.js';
 import { QuizPlayer } from '../src/storefront/Quiz.jsx';
+import { checkoutConfig } from '../shared/checkout-copy.js';
 
 vi.mock('../convex/lib/analytics_ip', async original => ({ ...await original(), requestIp: vi.fn(async () => '192.0.2.1') }));
 const ADMIN = 'owner@example.com';
@@ -18,7 +18,7 @@ afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 async function fixture(store = {}) {
   const t = backend(), admin = await signedIn(t, ADMIN);
   const main = await admin.mutation(api.products.create, product('Guía', 'guide'));
-  const storeId = await admin.mutation(api.stores.create, { name: 'Tienda', status: 'active', currency: 'usd', offer: { mainProductId: main, price: 2700, bonuses: [], upsells: [] }, postPurchase: { enabled: false, price: 0 }, tracking: { metaPixelIds: [] }, ...store });
+  const storeId = await admin.mutation(api.stores.create, { language: 'en', name: 'Tienda', status: 'active', currency: 'usd', offer: { mainProductId: main, price: 2700, bonuses: [], upsells: [] }, postPurchase: { enabled: false, price: 0 }, tracking: { metaPixelIds: [] }, ...store });
   return { t, admin, storeId };
 }
 const saveQuiz = (f, quiz = createQuizTemplate('Guía')) => f.admin.mutation(api.quizzes.save, { storeId: f.storeId, subdomain: 'guide', quiz });
@@ -30,6 +30,19 @@ const withMark = text => ({ ...content, guarantee: { ...content.guarantee, text 
 const buy = f => f.t.action(api.checkout.start, { subdomain: 'guide', upsellProductIds: [], attemptId: crypto.randomUUID(), via: 'path' });
 
 describe('a store that sells only through its quiz', () => {
+  it('provides the public language before an offer exists and hides draft stores', async () => {
+    const f = await fixture({ language: 'lt' });
+    await saveQuiz(f);
+    const language = () => f.t.query(api.storefront.getLanguage, { subdomain: 'guide' });
+    expect(await checkoutView(f)).toBeNull();
+    expect(await language()).toBe('lt');
+    await f.t.run(ctx => ctx.db.patch(f.storeId, { language: undefined }));
+    expect(await language()).toBe('en');
+    await f.t.run(ctx => ctx.db.patch(f.storeId, { status: 'draft' }));
+    expect(await language()).toBeNull();
+    expect(await f.t.query(api.storefront.getLanguage, { subdomain: 'missing' })).toBeNull();
+  });
+
   it('opens the checkout and says that the store address leads to the quiz', async () => {
     const f = await fixture();
     await saveQuiz(f);
@@ -100,7 +113,9 @@ describe('a store that sells only through its quiz', () => {
     await publishQuiz(f);
     const view = await checkoutView(f);
     expect(view.home).toBe('quiz');
-    expect(view.content.checkout.paymentLocale).toBe('pt');
+    // The draft was in Portuguese: publishing moved the store there, and Stripe's form follows the store.
+    expect(view.store.language).toBe('pt');
+    expect(checkoutConfig(view).paymentLocale).toBe('pt');
     expect(JSON.stringify(view.content.checkout)).toContain('PT ');
   });
 });
@@ -152,18 +167,6 @@ describe('a store that sells only through its checkout', () => {
 });
 
 describe('the fixed texts of the public quiz', () => {
-  const keys = language => Object.keys(QUIZ_COPY[language]).sort();
-  it('exist in every store language, with the same variables', () => {
-    expect(Object.keys(QUIZ_COPY).sort()).toEqual([...STORE_LANGUAGE_CODES].sort());
-    for (const language of STORE_LANGUAGE_CODES) {
-      expect(keys(language)).toEqual(keys('en'));
-      for (const [key, text] of Object.entries(QUIZ_COPY.en)) {
-        if (typeof text === 'string') expect(placeholders(QUIZ_COPY[language][key]), `${language}.${key}`).toEqual(placeholders(text));
-      }
-      expect(QUIZ_COPY[language].trust).toHaveLength(2);
-    }
-  });
-
   it('translate every answer error the quiz can raise', () => {
     const quiz = createAdvancedQuizTemplate('Guía');
     const raised = new Set();
@@ -171,7 +174,7 @@ describe('the fixed texts of the public quiz', () => {
     for (const step of quiz.steps) for (const value of [null, 'x', ['x'], ['x', 'x'], -1e9, { value: 1, unit: 'x' }, { value: -1e9, unit: step.units?.[0]?.id }, 'a'.repeat(2001), '2026-02-30', { name: 'Ana', email: 'no' }]) attempt({ ...step, required: true }, value);
     attempt({ type: 'contact', nameRequired: true }, 'x');
     expect(raised.size).toBeGreaterThan(6);
-    for (const language of ['es', 'pt', 'lt']) for (const message of raised) expect(quizError(QUIZ_COPY[language], message), `${language}: ${message}`).not.toBe(message);
+    for (const language of STORE_LANGUAGE_CODES.filter(code => code !== 'en')) for (const message of raised) expect(quizError(QUIZ_COPY[language], message), `${language}: ${message}`).not.toBe(message);
     expect(quizError(QUIZ_COPY.es, 'Algo que escribió el servidor')).toBe('Algo que escribió el servidor');
   });
 
@@ -198,7 +201,7 @@ describe('the fixed texts of the public quiz', () => {
 });
 
 describe('translating a quiz', () => {
-  it('moves its fixed texts to the new language and tells the visitor’s browser the store language', async () => {
+  it('moves its fixed texts to the new language, and the store with it once the quiz is published', async () => {
     const f = await fixture({ language: 'es' });
     vi.stubGlobal('fetch', async (url, init) => claudeReply(JSON.stringify({ items: JSON.parse(JSON.parse(init.body).messages[0].content).map(({ index, text }) => ({ index, text: `PT ${text}` })) })));
     const { quiz } = await f.admin.action(api.translations.quiz, { storeId: f.storeId, language: 'pt', quiz: createQuizTemplate('Guía') });
@@ -207,9 +210,11 @@ describe('translating a quiz', () => {
     const again = await f.admin.action(api.translations.quiz, { storeId: f.storeId, language: 'lt', quiz });
     expect(again.quiz.identity.language).toBe('lt');
     await saveQuiz(f, quiz);
+    // One store, one language: it changes only when the translated quiz goes live.
+    expect((await f.t.run(ctx => ctx.db.get(f.storeId))).language).toBe('es');
     await publishQuiz(f);
     const started = await f.t.mutation(api.quizzes.start, { subdomain: 'guide', token: crypto.randomUUID() + crypto.randomUUID() });
-    expect(started.language).toBe('es');
+    expect(started.language).toBe('pt');
     expect(quizLanguage(started.quiz, started.language)).toBe('pt');
   });
 });

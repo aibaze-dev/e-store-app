@@ -69,7 +69,7 @@ function ExitContent({ copy, useCta, onDiscount, Title = "h2", Description = "p"
       </div>
       <ul className="space-y-3">{copy.bullets.map(bullet => <li key={bullet} className="flex gap-3 text-sm leading-6"><Check className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden="true" /><span>{bullet}</span></li>)}</ul>
       <Button type="button" size="lg" className="h-auto min-h-12 w-full py-3 text-base whitespace-normal" onClick={useCta}>{copy.button}<ArrowRight aria-hidden="true" /></Button>
-      {onDiscount && <Button variant="ghost" type="button" onClick={onDiscount}>No, I want a discount</Button>}
+      {onDiscount && <Button variant="ghost" type="button" onClick={onDiscount}>{copy.discountButton}</Button>}
       <p className="text-center text-xs leading-5 text-muted-foreground">{copy.closing}</p>
   </>;
 }

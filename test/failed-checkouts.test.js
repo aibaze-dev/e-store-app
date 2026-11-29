@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from './api';
 import { backend, signedIn, content, product, mockResend } from './helpers';
-import { RECOVERY_COPY, SUPPORT_REPLY_COPY } from '../shared/purchase-copy.js';
 
 const ADMIN = 'failed-owner@example.com';
 beforeEach(() => { vi.stubEnv('ADMIN_EMAILS', ADMIN); });
@@ -9,7 +8,7 @@ afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.useRealTimers();
 
 async function store(admin, subdomain) {
   const productId = await admin.mutation(api.products.create, product('Libro principal', subdomain));
-  const storeId = await admin.mutation(api.stores.create, { name: subdomain, status: 'active', currency: 'USD', offer: { mainProductId: productId, price: 1000, bonuses: [], upsells: [] }, postPurchase: { enabled: false, price: 0 }, tracking: { metaPixelIds: [] } });
+  const storeId = await admin.mutation(api.stores.create, { language: 'en', name: subdomain, status: 'active', currency: 'USD', offer: { mainProductId: productId, price: 1000, bonuses: [], upsells: [] }, postPurchase: { enabled: false, price: 0 }, tracking: { metaPixelIds: [] } });
   await admin.mutation(api.landings.saveDraft, { storeId, subdomain, template: 'classic', draft: content });
   await admin.mutation(api.landings.publish, { storeId });
   return { storeId, productId };
@@ -129,9 +128,5 @@ describe('failed checkouts', () => {
     await t.finishAllScheduledFunctions(vi.runAllTimers);
     expect(resend.emails).toHaveLength(0);
     expect((await t.run(ctx => ctx.db.get(recoveryId))).delivery).toMatchObject({ status: 'skipped', error: 'status_changed' });
-  });
-
-  it('has the same texts in every language', () => {
-    for (const code of Object.keys(SUPPORT_REPLY_COPY)) expect(Object.keys(RECOVERY_COPY[code]).sort()).toEqual(Object.keys(RECOVERY_COPY.en).sort());
   });
 });

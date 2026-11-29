@@ -1,8 +1,10 @@
 import { cleanContent } from '../landings';
 import { fail } from './validation';
 import { normalizeContent } from '../../src/templates/content.js';
-import { isCopyKey, LANGUAGES, placeholders } from '../../shared/translate.js';
+import { isCopyKey, placeholders } from '../../shared/translate.js';
+import { isStoreLanguage, STORE_LANGUAGE_CHOICES } from '../../shared/languages.js';
 import { NOTICE_REGION_BY_LANGUAGE } from '../../shared/landing-copy.js';
+import { isDefaultText, moveContent, tieContent } from '../../shared/locales/index.js';
 import type { landingContent } from '../schema';
 
 type Content = typeof landingContent.type;
@@ -16,6 +18,9 @@ const listExamples: Fields = {
   faq: { question: '', answer: '' }, socialProof: { name: '', quote: '', openingMessage: '', closingMessage: '' },
 };
 const optionalSections = new Set(['highlights', 'offerTimer', 'bonusCards', 'valueStack', 'riskFree']);
+// Fixed texts of the purchase screens: while nobody rewrote one it follows the store's language,
+// so the external chat is not asked to write it.
+const tiedSections = new Set(['checkout', 'postLabels', 'landingExit', 'backPopup', 'labels']);
 const isObject = (value: unknown): value is Fields => value !== null && typeof value === 'object' && !Array.isArray(value);
 
 // The persisted text fields plus the effective purchase copy are the contract. Media, money,
@@ -30,7 +35,7 @@ export function landingJsonTemplate(content: Content, language: string) {
     const fields: Fields = {};
     const current = { ...(defaults as Fields)[section], ...source };
     for (const [key, value] of Object.entries(current)) {
-      if (typeof value === 'string' && (isCopyKey(key, section) || key === 'exitEmoji')) fields[key] = value;
+      if (typeof value === 'string' && (isCopyKey(key, section) || key === 'exitEmoji') && !(tiedSections.has(section) && isDefaultText(section, key, value, language))) fields[key] = value;
       if (key === 'enabled' && optionalSections.has(section)) fields[key] = value;
       if (Array.isArray(value) && Object.hasOwn(listExamples, section)) {
         const example = listExamples[section];
@@ -88,9 +93,10 @@ function readRows(section: string, input: unknown, previous: any[], icons: strin
   return rows;
 }
 
-export function applyLandingJson(base: Content, raw: Fields, icons: string[]): Content {
-  const result: Fields = structuredClone(base);
-  const template = landingJsonTemplate(base, 'en');
+// `language` is the one `base` is written in, the same the prompt's template was built with.
+export function applyLandingJson(base: Content, raw: Fields, icons: string[], language = 'en'): Content {
+  let result: Fields = structuredClone(base);
+  const template = landingJsonTemplate(base, language);
   for (const [section, fields] of Object.entries(template)) {
     if (!isObject(fields) || !Object.hasOwn(raw, section)) continue;
     const input = raw[section];
@@ -119,9 +125,11 @@ export function applyLandingJson(base: Content, raw: Fields, icons: string[]): C
     else delete result.guarantee.days;
   }
   if (raw.language !== undefined) {
-    if (typeof raw.language !== 'string' || !Object.hasOwn(LANGUAGES, raw.language)) fail('Idioma no válido. Usá es, en, pt o lt.');
+    if (typeof raw.language !== 'string' || !isStoreLanguage(raw.language)) fail(`Idioma no válido. Usá ${STORE_LANGUAGE_CHOICES}.`);
     if (result.checkout.paymentLocale !== 'auto') result.checkout.paymentLocale = raw.language;
-    result.activity.noticeRegion = NOTICE_REGION_BY_LANGUAGE[raw.language];
+    result.activity.noticeRegion = NOTICE_REGION_BY_LANGUAGE[raw.language as keyof typeof NOTICE_REGION_BY_LANGUAGE];
+    // What the chat was not asked to write, and what it left as it was, follows the new language.
+    result = moveContent(result, language, raw.language);
   }
   for (const key of ['introduction', 'transformation', 'about', 'showcase', 'comparison'] as const) {
     const before: Fields = base[key] ?? {};
@@ -129,5 +137,6 @@ export function applyLandingJson(base: Content, raw: Fields, icons: string[]): C
   }
   if (!result.hero.title.trim()) fail('Al JSON le falta hero.title.');
   // The product texts go back to the editor, which saves them to the products.
-  return { ...cleanContent(result as Content), offerProducts: result.offerProducts } as Content;
+  // Checked like any save, and handed to the editor in the language it is now written in.
+  return { ...tieContent(cleanContent(result as Content, raw.language ?? language), raw.language ?? language), offerProducts: result.offerProducts } as Content;
 }

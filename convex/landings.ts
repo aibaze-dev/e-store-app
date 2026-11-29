@@ -1,7 +1,8 @@
 import { POST_LABEL_FIELDS, LANDING_EXIT_FIELDS, BACK_POPUP_FIELDS, POST_OPTIONAL_FIELDS, BACK_POPUP_OPTIONAL_FIELDS, LANDING_EXIT_OPTIONAL_FIELDS } from '../shared/purchase-copy.js';
 import { CHECKOUT_FIELDS, CHECKOUT_OPTIONAL_FIELDS } from '../shared/checkout-copy.js';
 import { saveQuizDraft, publishQuiz } from './lib/quiz_records';
-import { forStore, resolveAddress } from './lib/landing_records';
+import { draftLanguage, forStore, publishedLanguage, resolveAddress } from './lib/landing_records';
+import { moveContent } from '../shared/locales/index.js';
 import { PROMOTION_COPY, ACTIVITY_COPY, ACTIVITY_DEFAULTS, LANDING_LABEL_FIELDS, noticeRegion } from '../shared/landing-copy.js';
 import { postPurchaseContent, videoSource } from '../shared/post-purchase.js';
 import { v } from 'convex/values';
@@ -16,7 +17,14 @@ import { CLASSIC_STORY } from '../shared/classic-design.js';
 const TEMPLATES = ['classic'];
 const landingKind = v.optional(v.union(v.literal('classic'), v.literal('quiz')));
 
-export function cleanContent(content: typeof landingContent.type) {
+// `language` is the one the content is written in. A text nobody rewrote is saved as its English
+// default, whatever language the editor showed it in: saved content never depends on the language
+// it was written under, and every screen shows that text in the store's (shared/locales/index.js).
+export function cleanContent(content: typeof landingContent.type, language?: string) {
+  return moveContent(cleanParts(content), language, 'en') as ReturnType<typeof cleanParts>;
+}
+
+function cleanParts(content: typeof landingContent.type) {
   const section = (value: { enabled?: boolean; subtitle?: string } | undefined) => ({
     enabled: value?.enabled ?? true,
     subtitle: cleanText(value?.subtitle ?? '', 'Subtítulo de sección', 400),
@@ -249,13 +257,15 @@ export const preview = query({
     const landing = await forStore(ctx, storeId, type);
     if (!store || !landing) return null;
     if (type === 'quiz') return { quiz: landing.quizDraft, view: await buildLandingView(ctx, store, landing, landing.draft) };
-    const view = await buildLandingView(ctx, store, landing, landing.draft);
-    return view && { ...view, postPurchaseOffer: await buildPostPurchaseView(ctx, store, landing.draft) };
+    // The draft is shown in its own language, the one the store will have once it is published.
+    const drafted = { ...store, language: draftLanguage(store) };
+    const view = await buildLandingView(ctx, drafted, landing, landing.draft);
+    return view && { ...view, postPurchaseOffer: await buildPostPurchaseView(ctx, drafted, landing.draft) };
   },
 });
 
 export const saveDraft = mutation({
-  // productLanguage: language of the product texts in draft.offerProducts; the store's by default.
+  // productLanguage: language the draft and its product texts are written in; the store's by default.
   args: { storeId: v.id('stores'), subdomain: v.optional(v.string()), type: landingKind, template: v.optional(v.string()), draft: v.optional(landingContent), productLanguage: v.optional(storeLanguage), quiz: v.optional(v.any()) },
   handler: async (ctx, args) => {
     await requireAdmin(ctx);
@@ -266,11 +276,16 @@ export const saveDraft = mutation({
     if (!store) fail('La tienda ya no existe.');
     if (!TEMPLATES.includes(template)) fail('Plantilla: elegí una plantilla disponible.');
     const subdomain = await resolveAddress(ctx, args.storeId, args.subdomain);
-    const draft = cleanContent(args.draft);
+    // A draft translated or imported in another language keeps that language until it is published.
+    const language = args.productLanguage ?? draftLanguage(store);
+    const draft = cleanContent(args.draft, language);
+    // Stripe's form follows the store: a draft keeps a language for it only when it is another one
+    // («Idioma del navegador» stays as chosen).
+    if (language && draft.checkout.paymentLocale === language) delete draft.checkout.paymentLocale;
     // Product names and descriptions belong to the catalog, not to this landing.
-    if (args.draft.offerProducts) await saveOfferProductTexts(ctx, store, args.productLanguage ?? store.language ?? 'en', args.draft.offerProducts);
+    if (args.draft.offerProducts) await saveOfferProductTexts(ctx, store, language ?? 'en', args.draft.offerProducts);
     const existing = await forStore(ctx, args.storeId);
-    await ctx.db.patch(args.storeId, { purchaseDraft: draft });
+    await ctx.db.patch(args.storeId, { purchaseDraft: draft, draftLanguage: language === store.language ? undefined : language });
     if (existing) {
       await ctx.db.patch(existing._id, { subdomain, template, draft });
       return existing._id;
@@ -325,7 +340,8 @@ export const cloneFrom = mutation({
       if (purchase[key] === undefined) delete draft[key];
       else Object.assign(draft, { [key]: purchase[key] });
     }
-    await ctx.db.patch(storeId, { currency, language, offer, postPurchase, downsell, checkout, purchaseDraft: draft });
+    // The copied draft is in the language the store now has: no translation is left pending.
+    await ctx.db.patch(storeId, { currency, language, draftLanguage: undefined, offer, postPurchase, downsell, checkout, purchaseDraft: draft });
     const existing = await forStore(ctx, storeId);
     if (existing) await ctx.db.patch(existing._id, { subdomain, template: landing.template, draft });
     else await ctx.db.insert('landings', { storeId, subdomain, template: landing.template, draft });
@@ -341,7 +357,8 @@ export const publish = mutation({
     const landing = await forStore(ctx, storeId, type);
     if (!landing) fail('Guardá el borrador antes de publicar.');
     if (!landing.draft.hero.title) fail('Para publicar, completá el título principal.');
-    await ctx.db.patch(storeId, { purchasePublished: landing.draft });
+    const store = (await ctx.db.get(storeId))!;
+    await ctx.db.patch(storeId, { purchasePublished: landing.draft, ...publishedLanguage(store) });
     await ctx.db.patch(landing._id, { published: landing.draft, publishedAt: Date.now() });
     return landing._id;
   },

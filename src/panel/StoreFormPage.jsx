@@ -7,9 +7,10 @@ import { ArrowLeft, BookOpen, Check, Gift, LoaderCircle, Plus, Tag, Trash2 } fro
 import business from '@/config/businessData.json';
 import { api } from '@/lib/api.js';
 import { amountHint, errorText, formatMoney, fromMinor, toMinor } from '@/lib/format.js';
-import { STORE_LANGUAGES } from '../../shared/languages.js';
-import { currencyDigits } from '../../shared/currencies.js';
+import { STORE_LANGUAGES, browserLanguage, findLanguage } from '../../shared/languages.js';
+import { currencyDigits, isSupportedCurrency } from '../../shared/currencies.js';
 import { DOWNSELL_DEFAULTS, discountedPrice } from '@/storefront/downsell.js';
+import { tieTexts } from '../../shared/locales/index.js';
 import { MAX_PIXELS, pixelIds } from '../../shared/pixels.js';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -23,7 +24,7 @@ import { EmptyState, ErrorAlert, Field, PageSkeleton } from '@/components/Field.
 import OfferSection from './OfferSection.jsx';
 
 const EMPTY = {
-  name: '', subdomain: '', status: 'draft', language: 'en', currency: business.currency, mainProductId: '', price: '', compareAtPrice: '', bonusValues: {},
+  name: '', subdomain: '', status: 'draft', language: '', currency: business.currency, mainProductId: '', price: '', compareAtPrice: '', bonusValues: {},
   bonuses: [], upsells: [], postEnabled: false, postProductId: '', postPrice: '', postDownPercent: '', metaPixelIds: [],
   downEnabled: false, downPercent: '', downTexts: DOWNSELL_DEFAULTS, downVideoUrl: '',
 };
@@ -53,7 +54,8 @@ function fromStore(store) {
     postPrice: fromMinor(store.postPurchase.price, store.currency), metaPixelIds: pixelIds(store.tracking),
     postDownPercent: store.postPurchase.downsellPercent ? String(store.postPurchase.downsellPercent) : '',
     downEnabled: Boolean(store.downsell?.enabled), downPercent: store.downsell?.percent ? String(store.downsell.percent) : '',
-    downTexts: Object.fromEntries(DOWNSELL_TEXTS.map(({ key }) => [key, store.downsell?.[key] || DOWNSELL_DEFAULTS[key]])),
+    // Texts nobody rewrote are shown in the store's language, as the buyer sees them.
+    downTexts: tieTexts('backPopup', Object.fromEntries(DOWNSELL_TEXTS.map(({ key }) => [key, store.downsell?.[key] || DOWNSELL_DEFAULTS[key]])), store.language),
     downVideoUrl: store.downsell?.videoUrl ?? '',
   };
 }
@@ -111,13 +113,25 @@ export default function StoreFormPage({ section }) {
   const create = useMutation(api.stores.create);
   const update = useMutation(api.stores.update);
   const setSubdomain = useMutation(api.stores.setSubdomain);
-  const [form, setForm] = useState(storeId ? null : EMPTY);
+  // A new store starts in the language of the last one created, or the browser's: the seller
+  // confirms it first, and its suggested currency comes with it.
+  const stores = useQuery(api.stores.list, storeId ? 'skip' : {});
+  const [form, setForm] = useState(null);
+  const [currencyChosen, setCurrencyChosen] = useState(false);
+  const suggestedCurrency = code => { const currency = STORE_LANGUAGES.find(language => language.code === code)?.currency; return isSupportedCurrency(currency) ? currency : null; };
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
   const upload = useMediaUpload();
 
   useEffect(() => { if (existing && !form) setForm(fromStore(existing)); }, [existing, form]);
+  useEffect(() => {
+    if (storeId || form || stores === undefined) return;
+    const language = stores.find(store => store.language)?.language || browserLanguage();
+    setForm({ ...EMPTY, language, currency: suggestedCurrency(language) ?? EMPTY.currency });
+  }, [storeId, form, stores]);
+  // In a new store the currency follows the language until the seller picks one.
+  const chooseLanguage = language => setForm(current => ({ ...current, language, ...(!storeId && !currencyChosen && suggestedCurrency(language) ? { currency: suggestedCurrency(language) } : {}) }));
 
   if (storeId && existing === null) return <EmptyState title="Esta tienda ya no existe">
     <Button asChild variant="outline"><Link to="/panel/tiendas">Volver a tiendas</Link></Button>
@@ -195,6 +209,16 @@ export default function StoreFormPage({ section }) {
     {show('settings') && <Card>
       <CardHeader><CardTitle>Campaña</CardTitle><CardDescription>Solo las tiendas activas reciben visitas y ventas: con la landing o el quiz publicados, o con el checkout abierto por separado.</CardDescription></CardHeader>
       <CardContent className="grid gap-5 sm:grid-cols-2">
+        <Field label="Idioma de la tienda" className="sm:col-span-2" hint={!storeId
+          ? 'Es lo primero que define la tienda: la landing, el checkout, los pop-ups, /gracias, el soporte, los emails, el quiz, el formulario de Stripe y los avisos de compra nacen en este idioma, sin traducir nada.'
+          : existing?.language && form.language !== existing.language
+            ? <>Al guardar, los textos que nunca cambiaste pasan a {findLanguage(form.language)?.name.toLowerCase()}, junto con los emails, el soporte, Stripe y los nombres de los productos. Los que escribiste vos quedan como están: traducilos con <Link className="underline" to={`/panel/tiendas/${storeId}/landing`}>«Traducir» en el editor de landing</Link>.</>
+            : 'Los textos que nunca cambiaste, los emails, el soporte y el formulario de Stripe siguen este idioma.'}>{props =>
+          <NativeSelect {...props} value={form.language} onChange={event => chooseLanguage(event.target.value)} disabled={busy} required>
+            {!existing?.language && storeId && <option value="">Sin idioma (se muestra en inglés)</option>}
+            {STORE_LANGUAGES.map(({ code, name, flag, nativeName }) => <option key={code} value={code}>{flag} {name}{nativeName !== name ? ` · ${nativeName}` : ''}</option>)}
+          </NativeSelect>}
+        </Field>
         <Field label="Nombre" className="sm:col-span-2">{props => <Input {...props} value={form.name} onChange={event => set({ name: event.target.value })} maxLength={120} required disabled={busy} />}</Field>
         <Field label="Subdominio" hint="Minúsculas, números y guiones. Es la dirección pública de la landing clásica y del quiz; guardar un cambio lo aplica de inmediato. Solo se edita acá." className="sm:col-span-2">{props => <Input {...props} value={form.subdomain} onChange={event => set({ subdomain: event.target.value })} maxLength={63} autoCapitalize="none" spellCheck={false} disabled={busy} />}</Field>
         <Field label="Estado">{props => <NativeSelect {...props} value={form.status} onChange={event => set({ status: event.target.value })} disabled={busy}>
@@ -202,13 +226,7 @@ export default function StoreFormPage({ section }) {
         </NativeSelect>}</Field>
         <Field label="Moneda" hint={existing && form.currency !== existing.currency
           ? `Los importes no se convierten: cada precio cargado pasa a cobrarse en ${form.currency} con el mismo número. Revisá todos los precios antes de guardar.`
-          : 'Los precios de esta tienda se muestran y se cobran en Stripe en esta moneda.'}>{props => <CurrencySelect {...props} value={form.currency} onChange={currency => set({ currency })} required disabled={busy} />}</Field>
-        <Field label="Idioma de la tienda" hint="Los títulos de los artefactos se muestran en este idioma y sus enlaces abren la herramienta en el mismo idioma.">{props =>
-          <NativeSelect {...props} value={form.language} onChange={event => set({ language: event.target.value })} disabled={busy}>
-            {!existing?.language && storeId && <option value="">Usar el nombre del catálogo</option>}
-            {STORE_LANGUAGES.map(({ code, name }) => <option key={code} value={code}>{name}</option>)}
-          </NativeSelect>}
-        </Field>
+          : 'Los precios de esta tienda se muestran y se cobran en Stripe en esta moneda.'}>{props => <CurrencySelect {...props} value={form.currency} onChange={currency => { setCurrencyChosen(true); set({ currency }); }} required disabled={busy} />}</Field>
       </CardContent>
     </Card>}
 

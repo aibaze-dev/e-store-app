@@ -9,7 +9,7 @@ import { landingUrls } from '@/lib/site.js';
 import { ExternalLink } from 'lucide-react';
 import { QuizPreview } from '@/storefront/Quiz.jsx';
 import { clone, migrateGaugeRanges, removeCalculation, removeOption, validateQuiz } from '../../shared/quiz.js';
-import { STORE_LANGUAGES } from '../../shared/languages.js';
+import { findLanguage } from '../../shared/languages.js';
 import QuizWizard from './QuizWizard.jsx';
 import TranslateControl from './TranslateControl.jsx';
 import QuizBuilder from './QuizBuilder.jsx';
@@ -25,6 +25,7 @@ export function QuizEditorForm({initial,subdomain:address,settingsPath,backTo,vi
  const [error,setError]=useState(''),[status,setStatus]=useState(''),[working,setBusy]=useState(false),[preview,setPreview]=useState(false),[aiOpen,setAiOpen]=useState(!exists),[dirty,setDirty]=useState(false);
  useEffect(()=>{if(!dirty)return;const warn=event=>{event.preventDefault();event.returnValue='';};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn);},[dirty]);
  const busy=working||uploading;
+ const draftLanguage=quiz.identity.language||view?.store?.language,quizLanguageName=findLanguage(draftLanguage)?.name.toLowerCase();
  const set=patch=>{setQuiz(q=>({...q,...patch}));setDirty(true);setStatus('');};
  const errors=validateQuiz(quiz,true);
  const task=async(fn,message)=>{setBusy(true);setError('');setStatus('');try{await fn();setStatus(message);}catch(e){setError(errorText(e,'No se pudo completar la operación.'));}finally{setBusy(false);}};
@@ -44,7 +45,7 @@ export function QuizEditorForm({initial,subdomain:address,settingsPath,backTo,vi
    <Button disabled={busy} onClick={publish}>{busy?'Guardando…':'Publicar quiz'}</Button>
    {published&&address&&<Button variant="outline" asChild><a href={`${landingUrls(address).path}/quiz`} target="_blank" rel="noopener noreferrer"><ExternalLink aria-hidden="true" />Ver publicado</a></Button>}
   </div>}
-  {onTranslate&&!aiOpen&&!preview&&<TranslateControl what="el quiz" disabled={busy} onBusy={setBusy} onTranslate={async language=>{
+  {onTranslate&&!aiOpen&&!preview&&<TranslateControl what="el quiz" currentLanguage={draftLanguage} disabled={busy} onBusy={setBusy} onTranslate={async language=>{
     // Translates what the editor shows now, unsaved changes included, and saves it as the draft.
     const {quiz:translated,kept}=await onTranslate({language,quiz:clone(quiz)});
     // The translation stays in the editor even if saving fails, as unsaved changes.
@@ -59,9 +60,8 @@ export function QuizEditorForm({initial,subdomain:address,settingsPath,backTo,vi
     {tab==='Contenido'&&<QuizBuilder quiz={quiz} view={view} set={set}/>}
     {tab==='Diseño'&&<div className="qe-card qe-stack"><h2>Marca y colores</h2><ImageField label="Logo" value={quiz.identity.logoUrl} onChange={logoUrl=>set({identity:{...quiz.identity,logoUrl}})}/>
      {Object.entries({name:'Nombre de marca',color:'Color de botones',background:'Color de fondo',textColor:'Color de texto'}).map(([key,label])=><QField key={key} label={label} type={['color','background','textColor'].includes(key)?'color':'text'} value={quiz.identity[key]} onChange={value=>set({identity:{...quiz.identity,[key]:value}})}/>)}
-     {/* Default buttons, contact fields and errors are not written in the quiz: they follow this language. */}
-     <QField label="Idioma de los textos fijos (botones por defecto, campos de contacto y errores)"><select value={quiz.identity.language??''} onChange={e=>{const {language:_previous,...identity}=quiz.identity;set({identity:e.target.value?{...identity,language:e.target.value}:identity});}}>
-      <option value="">El idioma de la tienda</option>{STORE_LANGUAGES.map(({code,name})=><option key={code} value={code}>{name}</option>)}</select></QField>
+     {/* Default buttons, contact fields and errors are not written in the quiz: they follow the store's language. A translated draft carries its own until it is published, and takes the store with it. */}
+     <p className="qe-hint">Los botones por defecto, los campos de contacto y los errores siguen el idioma de la tienda{quizLanguageName?` (${quizLanguageName})`:''}. {quiz.identity.language&&quiz.identity.language!==view?.store?.language?'Este borrador está traducido: al publicarlo, la tienda pasa a ese idioma.':'Para cambiarlo, traducí el quiz o cambiá el idioma en Configuración.'}</p>
      <details><summary>Enlaces y textos de navegación</summary>
       {Object.entries({backText:'Botón Atrás',skipText:'Botón Omitir',termsUrl:'Términos (URL)',privacyUrl:'Privacidad (URL)'}).map(([key,label])=><QField key={key} label={label} value={quiz.identity[key]} onChange={value=>set({identity:{...quiz.identity,[key]:value}})}/>)}</details>
     </div>}

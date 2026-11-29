@@ -1,25 +1,39 @@
-// Languages a catalogue product (ebook or app) can be written in. Products store the `code`;
-// the flag only labels it in the panel. Add a language here and both the form and the server accept it.
+import { LOCALES } from './locales/index.js';
+
+// Languages a store can sell in: one file each in shared/locales/, the only list of them. The
+// store form, the quiz, the translator, the product texts, Stripe's payment form and the server
+// validators read it. To add one, follow «Agregar un idioma de tienda» in README.md.
+export const STORE_LANGUAGE_CODES = /** @type {(keyof typeof LOCALES)[]} */ (Object.keys(LOCALES));
+// { code, name, flag, nativeName, locale, currency, variant, translationNote?, noticeRegion }:
+// the `meta` of each language, with the code of its region of purchase notices.
+export const STORE_LANGUAGES = STORE_LANGUAGE_CODES.map(code => ({ code, ...LOCALES[code].meta, noticeRegion: LOCALES[code].meta.noticeRegion.code }));
+// Languages a catalogue product (ebook or app) can be written in: the store languages and these,
+// which only label a product. Products store the `code`; the flag labels it in the panel.
 export const LANGUAGES = [
-  { code: 'es', name: 'Español', flag: '🇪🇸' },
-  { code: 'en', name: 'Inglés', flag: '🇺🇸' },
-  { code: 'pt', name: 'Portugués', flag: '🇧🇷' },
+  ...STORE_LANGUAGES.map(({ code, name, flag }) => ({ code, name, flag })),
   { code: 'fr', name: 'Francés', flag: '🇫🇷' },
   { code: 'it', name: 'Italiano', flag: '🇮🇹' },
   { code: 'de', name: 'Alemán', flag: '🇩🇪' },
-  { code: 'lt', name: 'Lituano', flag: '🇱🇹' },
 ];
-
-// Languages a store can sell in: the landing translator, the fixed buyer texts (purchase-copy.js,
-// landing-copy.js) and Stripe's payment form support each of them.
-export const STORE_LANGUAGE_CODES = /** @type {const} */ (['es', 'en', 'pt', 'lt']);
 // Languages the public artifacts are written in (src/artifacts/i18n.js). A store in another
 // language links its artifacts without `?lang=`, so the artifact asks the buyer.
 export const ARTIFACT_LANGUAGE_CODES = /** @type {const} */ (['es', 'en', 'pt']);
 // Payment form language (Stripe `locale`): a store language or the buyer's browser.
 export const PAYMENT_LOCALES = /** @type {const} */ ([...STORE_LANGUAGE_CODES, 'auto']);
-export const STORE_LANGUAGES = LANGUAGES.filter(({ code }) => STORE_LANGUAGE_CODES.includes(code));
 
 export function findLanguage(code) {
   return LANGUAGES.find(language => language.code === code) ?? null;
+}
+
+export const isStoreLanguage = code => Object.hasOwn(LOCALES, code ?? '');
+// A store without a language, or saved in one that was removed, reads like an English one.
+export const storeLocale = code => LOCALES[isStoreLanguage(code) ? code : 'en'].meta.locale;
+// "es, en, pt o lt": the codes as the panel's messages and the JSON prompt list them.
+export const STORE_LANGUAGE_CHOICES = `${STORE_LANGUAGE_CODES.slice(0, -1).join(', ')} o ${STORE_LANGUAGE_CODES.at(-1)}`;
+
+// Before the store answers (or when it does not exist) its language is unknown: the visitor's
+// browser language picks between the store languages, English otherwise.
+export function browserLanguage() {
+  const code = typeof navigator === 'undefined' ? '' : (navigator.language || '').slice(0, 2).toLowerCase();
+  return isStoreLanguage(code) ? code : 'en';
 }

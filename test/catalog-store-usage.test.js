@@ -14,7 +14,7 @@ describe('catalog store usage', () => {
       ['Main', 'Bonus', 'Extra', 'Post', 'Off', 'Unused'].map(name => admin.mutation(api.products.create, product(name, name.toLowerCase()))),
     );
     const storeData = (name, postPurchase, status = 'active') => ({
-      name, status, currency: 'usd',
+      name, status, currency: 'usd', language: 'en',
       offer: { mainProductId: main, price: 1000, bonuses: [{ productId: bonus }], upsells: [{ productId: extra, price: 500, displayOrder: 0 }] },
       postPurchase, tracking: { metaPixelIds: [] },
     });

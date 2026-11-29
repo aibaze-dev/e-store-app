@@ -11,6 +11,7 @@ import { queuePushoverAlert } from './pushover';
 import { fail } from './lib/validation';
 import { buyerFields } from './lib/buyer_email';
 import { clientIp } from './lib/request_ip';
+import { paymentLocale as stripeLocale } from '../shared/checkout-copy.js';
 import { normalizeIp } from './lib/analytics_ip';
 import { attributionMetadata, cleanAttribution } from '../shared/attribution.js';
 import { attribution as attributionArg, deviceType } from './schema';
@@ -61,7 +62,7 @@ async function reopen(ctx: MutationCtx, order: Doc<'orders'>, subdomain: string,
   if (transaction.stripeCheckoutSessionId && transaction.stripeSessionExpiresAt === undefined) fail('Esta compra ya fue procesada. Recargá la página para empezar otra.');
   // Earlier transactions sent Spanish to Stripe. Retries must replay the same parameters.
   const session = await idempotencyKey(ctx, transaction, retry);
-  return { paymentLocale: transaction.paymentLocale ?? 'es', orderId: order._id, transactionId: transaction._id, currency: order.currency, subdomain, lineItems: lineItems(order.items), idempotencyKey: session.key, expiresAt: session.expiresAt, attribution: order.attribution };
+  return { paymentLocale: transaction.paymentLocale ?? stripeLocale(undefined, order.storeLanguage), orderId: order._id, transactionId: transaction._id, currency: order.currency, subdomain, lineItems: lineItems(order.items), idempotencyKey: session.key, expiresAt: session.expiresAt, attribution: order.attribution };
 }
 
 async function loadProducts(ctx: MutationCtx, ids: Id<'products'>[]) {
@@ -108,7 +109,7 @@ async function openOrder(ctx: MutationCtx, input: {
   });
   const content = await purchaseContent(ctx, input.store);
   const checkout = content.checkout;
-  const paymentLocale = (checkout && 'paymentLocale' in checkout ? checkout.paymentLocale : undefined) ?? 'en';
+  const paymentLocale = stripeLocale(checkout && 'paymentLocale' in checkout ? checkout.paymentLocale : undefined, input.store.language);
   const expiresAt = sessionExpiresAt();
   const transactionId = await ctx.db.insert('transactions', {
     paymentLocale,

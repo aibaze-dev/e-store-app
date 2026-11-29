@@ -1,16 +1,7 @@
 // Translating a landing or a quiz changes only the texts a visitor reads. IDs, URLs, colors,
 // rule references, enums and numbers stay as they are, so the document keeps its structure
-// and the same server validation applies after translating.
-
-export const LANGUAGES = { es: 'Español', en: 'English', pt: 'Português', lt: 'Lietuvių' };
-// The variant and the way of addressing the buyer for each language, so a translation matches
-// the fixed buyer texts (shared/purchase-copy.js) and the audience of its purchase notices.
-export const LANGUAGE_VARIANTS = {
-  es: 'español neutro de Latinoamérica, tuteando al lector (tú, nunca vos ni usted)',
-  en: 'inglés de Estados Unidos',
-  pt: 'portugués de Brasil, tratando al lector de «você»',
-  lt: 'lituano, con el trato formal «jūs» habitual en el comercio',
-};
+// and the same server validation applies after translating. The target languages are the
+// store languages (shared/languages.js).
 
 // Keys whose string values are structure, not copy.
 const SKIP_KEYS = new Set([

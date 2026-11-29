@@ -12,6 +12,7 @@ import { DEFAULT_MODEL, generateJson } from './lib/claude';
 import { requireAdmin } from './lib/permissions';
 import { cleanText, fail } from './lib/validation';
 import { PROMOTION_COPY, ACTIVITY_COPY } from '../shared/landing-copy.js';
+import { STORE_LANGUAGE_CHOICES } from '../shared/languages.js';
 
 const ICONS = ['check', 'book', 'target', 'growth', 'strength', 'brain', 'settings', 'cart', 'mail', 'sparkles', 'clock', 'wallet', 'grid', 'heart', 'star', 'bolt', 'gift', 'shield'];
 // Opt-in sections: the copy is always written, the seller decides which ones show.
@@ -306,7 +307,7 @@ Si pido traducir la landing que ya está escrita, preguntame solo el idioma si f
 6. Tono de los textos: cercano, profesional o enérgico.
 7. Días de garantía (opcional; si no hay, no se menciona ninguna garantía).
 8. ¿Qué secciones opcionales querés sumar? Podés elegir varias, todas o ninguna: ${Object.values(OPTIONAL_SECTIONS).join('; ')}.
-9. ¿En qué idioma querés todo el recorrido? Idioma sugerido: ${template.language}. Opciones: es, en, pt o lt. Si solo pido traducir el contenido existente, conservá su sentido, su orden, sus secciones y los días de garantía.
+9. ¿En qué idioma querés todo el recorrido? Idioma sugerido: ${template.language}. Opciones: ${STORE_LANGUAGE_CHOICES}. Si solo pido traducir el contenido existente, conservá su sentido, su orden, sus secciones y los días de garantía.
 
 Datos de la tienda:
 ${[...offerLines(offer), `Tienda: ${offer.storeName}`].filter(Boolean).join('\n')}
@@ -361,7 +362,7 @@ export const importJson = action({
       const { content, language }: Awaited<ReturnType<typeof jsonBase>> = await ctx.runQuery(internal.landing_wizard.importContext, args);
       // language: the one the product texts are written in, for saveDraft's productLanguage.
       // applyLandingJson has already rejected an unknown raw.language.
-      return { importedContent: applyLandingJson(content, raw, ICONS), language: raw.language ?? language };
+      return { importedContent: applyLandingJson(content, raw, ICONS, language), language: raw.language ?? language };
     }
     const offer: Offer = await ctx.runQuery(internal.landing_wizard.offerContext, { storeId: args.storeId });
     const days = Number(raw.guaranteeDays);

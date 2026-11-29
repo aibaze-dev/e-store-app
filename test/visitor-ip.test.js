@@ -21,7 +21,7 @@ async function campaign() {
   const admin = await signedIn(t, ADMIN);
   const main = await admin.mutation(api.products.create, product('Ebook principal', 'main'));
   const post = await admin.mutation(api.products.create, product('Curso avanzado', 'post'));
-  const storeId = await admin.mutation(api.stores.create, {
+  const storeId = await admin.mutation(api.stores.create, { language: 'en',
     name: 'Campaña', status: 'active', currency: 'usd',
     offer: { mainProductId: main, price: 2700, bonuses: [], upsells: [] },
     postPurchase: { enabled: true, productId: post, price: 4700 },

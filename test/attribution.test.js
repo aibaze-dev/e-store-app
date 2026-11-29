@@ -199,7 +199,7 @@ describe('campaign stored with visits, quiz sessions and orders', () => {
     const admin = await signedIn(t, ADMIN);
     const main = await admin.mutation(api.products.create, product('Ebook', 'main'));
     const post = await admin.mutation(api.products.create, product('Curso', 'post'));
-    const storeId = await admin.mutation(api.stores.create, {
+    const storeId = await admin.mutation(api.stores.create, { language: 'en',
       name: 'Campaña', status: 'active', currency: 'USD',
       offer: { mainProductId: main, price: 2700, bonuses: [], upsells: [] },
       postPurchase: { enabled: true, productId: post, price: 4700 }, tracking: { metaPixelIds: [] },

@@ -1,4 +1,5 @@
 import { landingExitConfig } from '../../shared/purchase-copy.js';
+import { storefrontCopy } from '../../shared/storefront-copy.js';
 import { checkoutConfig, checkoutText } from '../../shared/checkout-copy.js';
 // Exit-intent popup of the public landing and its checkout: copy and trigger rule.
 // Every sentence comes from the offer the visitor is looking at;
@@ -21,6 +22,7 @@ export function exitIntentCopy(view, step, money) {
       copy.exitSinglePayment, copy.exitSecure,
     ].filter(Boolean).slice(0, 4),
     button: copy.exitButton,
+    discountButton: storefrontCopy(view.store?.language).discountButton,
     closing: !guarantee ? copy.exitClosing : content.guarantee.days ? t('exitGuaranteeDays', { dias: content.guarantee.days }) : copy.exitGuarantee,
   };
 }

@@ -95,7 +95,7 @@ export function CheckoutView({ view, via, initialBuyer, preview = false, preview
   // Extras ticked in the landing's order builder arrive already selected.
   const [selected, setSelected] = useState(() => offer.upsells.filter(upsell => (!preview && location.state?.selected?.includes(upsell.productId))).map(upsell => upsell.productId));
   const [busy, setBusy] = useState(false);
-  const content = normalizeContent(view.content);
+  const content = normalizeContent(view.content, viewLanguage(view));
   const money = amount => formatMoney(amount, store.currency);
   const navigate = useNavigate();
   const focusHeading = !preview && location.state?.focusHeading;

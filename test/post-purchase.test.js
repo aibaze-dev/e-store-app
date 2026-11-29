@@ -1,7 +1,6 @@
 import { popupJourney } from '../shared/popup-journey.js';
-import { postLabels, postLabelDefaults, landingExitConfig, backPopupConfig, POST_LABEL_FIELDS, POST_LABEL_TRANSLATIONS, POST_OPTIONAL_FIELDS, spamNotice, SUPPORT_REPLY_COPY } from '../shared/purchase-copy.js';
+import { postLabels, postLabelDefaults, landingExitConfig, backPopupConfig, spamNotice } from '../shared/purchase-copy.js';
 import { STORE_LANGUAGE_CODES } from '../shared/languages.js';
-import { placeholders } from '../shared/translate.js';
 import { initialFunnel, nextStage, afterDecline, claimReopen, funnelStore } from '../src/storefront/postPurchaseFunnel.js';
 import { normalizeContent, mergeGeneratedContent } from '../src/templates/content.js';
 import { exitIntentCopy } from '../src/storefront/exitIntent.js';
@@ -178,17 +177,8 @@ describe('delivery email', async () => {
 });
 
 describe('thank-you texts in the store’s language', () => {
-  it('has every text, with the same variables, for every store language', () => {
-    for (const code of STORE_LANGUAGE_CODES.filter(code => code !== 'en')) {
-      const copy = POST_LABEL_TRANSLATIONS[code];
-      expect(Object.keys(copy).sort()).toEqual(Object.keys(POST_LABEL_FIELDS).sort());
-      for (const [key, field] of Object.entries(POST_LABEL_FIELDS)) {
-        expect(placeholders(copy[key]), `${code}.${key}`).toEqual(placeholders(field.value));
-        if (!POST_OPTIONAL_FIELDS.includes(key)) expect(copy[key].trim(), `${code}.${key}`).not.toBe('');
-      }
-      expect(Object.keys(SUPPORT_REPLY_COPY)).toContain(code);
-      expect(spamNotice(code, 'ventas@example.com')).toContain('**ventas@example.com**');
-    }
+  it('fills the spam notice with the store’s email in every language', () => {
+    for (const code of STORE_LANGUAGE_CODES) expect(spamNotice(code, 'ventas@example.com')).toContain('**ventas@example.com**');
   });
 
   it('uses the store language as default and keeps what the admin edited', () => {
