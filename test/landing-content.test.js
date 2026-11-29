@@ -40,6 +40,10 @@ describe('sales template content', () => {
     expect(classicTheme('invalid')).toEqual(classicTheme());
     expect(classicTheme('#2040a0')).toMatchObject({ '--sales-accent': '#2040a0', '--classic-cta-end': '#2040a0', '--classic-cta-text': '#ffffff' });
     expect(classicTheme('#eeeeee')['--classic-cta-text']).toBe('#111827');
+    // A pink button keeps its white label; only a pale one is written in dark ink.
+    expect(classicTheme('#ec4899')).toMatchObject({ '--classic-cta-text': '#ffffff', '--classic-btn-text': '#ffffff' });
+    expect(classicTheme('#ff69b4')['--classic-cta-text']).toBe('#ffffff');
+    expect(classicTheme('#f9a8d4')['--classic-cta-text']).toBe('#111827');
   });
   it('derives every surface, ink and highlight from the chosen color, leaving no default orange behind', () => {
     const blue = classicTheme('#2040a0');

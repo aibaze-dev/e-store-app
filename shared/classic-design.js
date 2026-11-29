@@ -35,6 +35,13 @@ export function readableOn(hex) {
     .map(channel => channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4);
   return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179 ? '#111827' : '#ffffff';
 }
+// Button labels are large and bold: white stays while it keeps a 3:1 contrast, so a pink or
+// a sky blue button is not written in black. Only a pale color takes the dark ink.
+export function buttonInk(hex) {
+  const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255)
+    .map(channel => channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4);
+  return 1.05 / (0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05) >= 3 ? '#ffffff' : '#111827';
+}
 
 const HEX = /^#[0-9a-f]{6}$/i;
 // Darker and lighter versions of one color, as hex so their contrast can be measured.
@@ -59,7 +66,7 @@ export function classicTheme(value, { bar, button, heroButton } = {}) {
   const action = standard ? '#b9380b' : readableOn(shade(.78)) === '#ffffff' ? shade(.78) : shade(.45);
   const ctaStart = standard ? '#ff4d00' : shade(.92);
   const ctaEnd = standard ? '#ff9e3d' : accent;
-  const ctaText = standard ? '#ffffff' : readableOn(ctaStart);
+  const ctaText = standard ? '#ffffff' : buttonInk(ctaStart);
   const bannerStart = standard ? '#e83a00' : shade(.85);
   const bannerMid = standard ? '#ff5c1a' : accent;
   const highlight = standard ? '#ffe9a8' : highlightOn(ctaText, { shade, tint });
@@ -68,7 +75,7 @@ export function classicTheme(value, { bar, button, heroButton } = {}) {
   const buttons = HEX.test(button || '') ? tones(button) : null;
   const btnStart = buttons ? buttons.shade(.92) : ctaStart;
   const btnEnd = buttons ? button : ctaEnd;
-  const btnText = buttons ? readableOn(btnStart) : ctaText;
+  const btnText = buttons ? buttonInk(btnStart) : ctaText;
   const heroColor = HEX.test(heroButton || '') ? heroButton : buttons ? button : null;
   const hero = heroColor ? tones(heroColor) : null;
   return {
@@ -83,7 +90,7 @@ export function classicTheme(value, { bar, button, heroButton } = {}) {
     '--classic-btn-start': btnStart, '--classic-btn-end': btnEnd, '--classic-btn-text': btnText, '--classic-btn-glow': mix(38, 'transparent', buttons ? button : accent),
     // The hero's button, with the darker edge that gives it relief.
     '--classic-hero-cta-start': hero ? hero.shade(.92) : ctaStart, '--classic-hero-cta-end': hero ? heroColor : ctaEnd,
-    '--classic-hero-cta-text': hero ? readableOn(hero.shade(.92)) : ctaText, '--classic-hero-cta-edge': hero ? hero.shade(.62) : action,
+    '--classic-hero-cta-text': hero ? buttonInk(hero.shade(.92)) : ctaText, '--classic-hero-cta-edge': hero ? hero.shade(.62) : action,
     // Text and rules: neutral greys carrying a little of the accent.
     '--classic-ink': mix(12, '#141414'), '--classic-text': mix(10, '#404040'), '--classic-muted': mix(10, '#707070'), '--classic-faint': mix(10, '#a0a0a0'),
     '--classic-line': mix(12, '#f0f0f0'), '--classic-rule': mix(5, '#e8e8e8'),
