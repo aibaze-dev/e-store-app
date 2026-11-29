@@ -45,3 +45,11 @@ it('groups stores by language in the store language order, leaving stores withou
   ]);
   expect(new Set(groups.map(group => group.hue)).size).toBe(4);
 });
+
+it('colors single-store name groups only when asked', () => {
+  const shops = [store('1', 'Arte - US'), store('2', 'Arte - BR'), store('3', 'Cocina')];
+  expect(groupStoresByName(shops).map(group => group.hue)).toEqual([expect.any(Number), undefined]);
+  const hues = groupStoresByName(shops, { colorAll: true }).map(group => group.hue);
+  expect(hues.every(Number.isInteger)).toBe(true);
+  expect(new Set(hues).size).toBe(2);
+});

@@ -21,7 +21,8 @@ function assignGroupHues(groups, colored = group => group.stores.length > 1) {
   }
 }
 
-export function groupStoresByName(stores) {
+// `colorAll` also colors single-store groups, for lists that show every group with a header.
+export function groupStoresByName(stores, { colorAll = false } = {}) {
   const groups = new Map();
   for (const store of stores) {
     const name = store.name.trim();
@@ -31,7 +32,7 @@ export function groupStoresByName(stores) {
     if (!groups.has(key)) groups.set(key, { key, label, stores: [] });
     groups.get(key).stores.push(store);
   }
-  assignGroupHues(groups);
+  assignGroupHues(groups, colorAll ? () => true : undefined);
   return [...groups.values()];
 }
 

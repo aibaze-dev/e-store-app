@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { amountHint, formatDate, formatMoney } from '@/lib/format.js';
 import { funnelMetrics } from '@/lib/funnel-metrics.js';
-import { adDraftFrom, emptyAdDraft, parseAdDraft } from '@/lib/ad-totals.js';
+import { adDraftFrom, parseAdDraft } from '@/lib/ad-totals.js';
 import { groupSources } from '../../shared/attribution.js';
 
 const percent = new Intl.NumberFormat('es-AR', { style: 'percent', maximumFractionDigits: 2 });
@@ -89,18 +89,20 @@ function SavedTotals({ row, label }) {
   </div>;
 }
 
-// Spend, impressions and clicks from Ads Manager. In «Todo el historial» they are the saved
-// totals of the store or campaign (the floating bar saves them); in any other period they only
-// feed the calculations on screen. Landing page views are not typed: they are the page views of
-// the landing and the quiz measured by the store in the period.
-function AdTotalsForm({ draft, spendCurrency, currencyOptions, invalid, disabled, lifetime, saveable, onChange, onSpendCurrency, onShowLifetime, scopeLabel, visits }) {
+// Spend, impressions and clicks from Ads Manager: always the saved totals of the store or
+// campaign since it started (the floating bar saves them), whatever the period. Only
+// «Todo el historial» uses them in the calculations, because they cover those same dates.
+// Landing page views are not typed: they are the page views of the landing and the quiz
+// measured by the store in the period.
+function AdTotalsForm({ draft, spendCurrency, currencyOptions, invalid, disabled, lifetime, onChange, onSpendCurrency, onShowLifetime, scopeLabel, visits }) {
   return <section className="space-y-4 rounded-xl border p-4 sm:p-5" aria-label="Datos de Meta Ads">
     <div className="space-y-1">
       <h3 className="text-base font-semibold">Datos de Meta Ads · {scopeLabel}</h3>
-      <p className="text-sm leading-6 text-muted-foreground">{lifetime
-        ? 'Copiá del Administrador de anuncios los totales desde que empezó la tienda (o la campaña). Se guardan con el botón flotante «Guardar» y quedan para la próxima vez.'
-        : 'Copiá del Administrador de anuncios las columnas de las mismas fechas. En este período se usan solo para calcular y no se guardan.'}</p>
-      {!lifetime && saveable && <Button variant="link" className="h-auto px-0" onClick={onShowLifetime}><CalendarRange aria-hidden="true" />Cargar y guardar los totales en «Todo el historial»</Button>}
+      <p className="text-sm leading-6 text-muted-foreground">Copiá del Administrador de anuncios los totales desde que empezó la tienda (o la campaña). Se guardan con el botón flotante «Guardar» y quedan para la próxima vez.</p>
+      {!lifetime && <>
+        <p className="text-sm leading-6 text-muted-foreground">Como son totales de todo el historial, los costos y el retorno con estos datos se calculan en «Todo el historial».</p>
+        <Button variant="link" className="h-auto px-0" onClick={onShowLifetime}><CalendarRange aria-hidden="true" />Ver los costos en «Todo el historial»</Button>
+      </>}
     </div>
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
       <Field label={`Gasto publicitario (${spendCurrency})`} hint={invalid.includes('spend') ? 'Ingresá un importe válido. ' + amountHint(spendCurrency) : amountHint(spendCurrency)}>
@@ -115,7 +117,7 @@ function AdTotalsForm({ draft, spendCurrency, currencyOptions, invalid, disabled
         <p className="text-xs text-muted-foreground">Vistas de la landing y el quiz en este período. Se calculan solas.</p>
       </div>
     </div>
-    {lifetime && currencyOptions.length > 1 && <Field label="Moneda del gasto" className="max-w-48">{props =>
+    {currencyOptions.length > 1 && <Field label="Moneda del gasto" className="max-w-48">{props =>
       <NativeSelect {...props} disabled={disabled} value={spendCurrency} onChange={e => onSpendCurrency(e.target.value)}>{currencyOptions.map(c => <option key={c}>{c}</option>)}</NativeSelect>}
     </Field>}
   </section>;
@@ -124,8 +126,6 @@ function AdTotalsForm({ draft, spendCurrency, currencyOptions, invalid, disabled
 export default function ConversionSummary({ total, sources = [], currencies, investment }) {
   const [scope, setScope] = useState('');
   const [selectedCode, setSelectedCode] = useState('');
-  // Period-only values (any period but «Todo el historial»), per campaign. Never saved.
-  const [temporary, setTemporary] = useState({});
   const campaigns = groupSources(sources, 'campaign').filter(row => row.key);
   const campaign = campaigns.find(row => row.key === scope);
   const scopeKey = campaign?.key ?? '';
@@ -136,20 +136,20 @@ export default function ConversionSummary({ total, sources = [], currencies, inv
   const lifetime = Boolean(investment?.lifetime);
   const totals = investment?.totals;
   const saved = totals?.find(row => row.campaign === scopeKey) ?? null;
-  const stored = lifetime ? investment.drafts[scopeKey] : null;
+  const stored = investment?.drafts[scopeKey] ?? null;
   const baseOptions = codes.length ? codes : currencies;
-  const options = [...new Set([...baseOptions, ...(investment ? [investment.currency] : []), ...(lifetime && saved?.spend ? [saved.spend.currency] : []), ...(stored ? [stored.currency] : [])])];
+  const options = [...new Set([...baseOptions, ...(investment ? [investment.currency] : []), ...(saved?.spend ? [saved.spend.currency] : []), ...(stored ? [stored.currency] : [])])];
   const savedCurrency = stored?.currency ?? saved?.spend?.currency;
   const code = options.includes(selectedCode) ? selectedCode : lifetime && savedCurrency && options.includes(savedCurrency) ? savedCurrency : options[0];
-  const spendCurrency = lifetime ? savedCurrency ?? code : code;
-  const draft = lifetime ? stored?.draft ?? adDraftFrom(saved) : temporary[scopeKey] ?? emptyAdDraft();
-  const { invalid, values } = parseAdDraft(draft, spendCurrency);
+  const spendCurrency = savedCurrency ?? code;
+  const draft = stored?.draft ?? adDraftFrom(saved);
+  const { invalid, values: typed } = parseAdDraft(draft, spendCurrency);
+  // The Meta totals cover the whole history, so only «Todo el historial» calculates with them.
+  const values = lifetime ? typed : { spend: null, impressions: null, clicks: null };
   const spend = values.spend && spendCurrency === code ? values.spend.amount : null;
 
   function change(field, value) {
-    const next = { ...draft, [field]: value };
-    if (lifetime) investment.setDraft(scopeKey, { draft: next, currency: spendCurrency, label: scopeLabel, base: stored?.base ?? saved?.updatedAt ?? null });
-    else setTemporary(previous => ({ ...previous, [scopeKey]: next }));
+    investment.setDraft(scopeKey, { draft: { ...draft, [field]: value }, currency: spendCurrency, label: scopeLabel, base: stored?.base ?? saved?.updatedAt ?? null });
   }
 
   function changeSpendCurrency(currency) {
@@ -182,7 +182,7 @@ export default function ConversionSummary({ total, sources = [], currencies, inv
     </header>
     {saved && <SavedTotals row={saved} label={scopeLabel} />}
     <AdTotalsForm draft={draft} spendCurrency={spendCurrency} currencyOptions={options} invalid={invalid} lifetime={lifetime}
-      disabled={lifetime && totals === undefined} saveable={Boolean(investment)} scopeLabel={scopeLabel}
+      disabled={totals === undefined} scopeLabel={scopeLabel}
       onChange={change} onSpendCurrency={changeSpendCurrency} onShowLifetime={investment?.showLifetime} visits={visits} />
     <div className="space-y-3">
       <dl className="grid gap-3 sm:grid-cols-3">
@@ -192,7 +192,7 @@ export default function ConversionSummary({ total, sources = [], currencies, inv
       </dl>
       <p className="text-sm leading-6 text-muted-foreground">{visits} visitas a la landing (landing y quiz de esta tienda) · {checkouts} visitas al checkout · {orders} compras principales · {money(amount)} facturados en {code}.</p>
       {values.spend && spendCurrency !== code && <p className="text-sm">El gasto está en {spendCurrency}. Elegí {spendCurrency} en «Moneda» para calcular los costos y el retorno.</p>}
-      {!values.spend && <p className="text-sm">Ingresá el gasto en «Datos de Meta Ads» para ver los costos y el retorno.</p>}
+      {lifetime && !values.spend && <p className="text-sm">Ingresá el gasto en «Datos de Meta Ads» para ver los costos y el retorno.</p>}
       {spend === 0 && <p className="text-sm">El gasto es cero. El ROAS se puede calcular cuando hay inversión publicitaria.</p>}
       {mixed && <p className="text-sm">Los importes de facturación y retorno consideran solo los cobros en {code}. Las visitas y compras abarcan todas las monedas.</p>}
     </div>

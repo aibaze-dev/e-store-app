@@ -34,9 +34,9 @@ function savedGrouping() {
   try { return localStorage.getItem(GROUPING_KEY) === 'language' ? 'language' : 'name'; } catch { return 'name'; }
 }
 
+// Every group, even one with a single store, shows its collapsible header.
 function storeGroups(stores, grouping) {
-  if (grouping === 'language') return groupStoresByLanguage(stores).map(group => ({ ...group, collapsible: true }));
-  return groupStoresByName(stores).map(group => ({ ...group, collapsible: group.stores.length > 1 }));
+  return grouping === 'language' ? groupStoresByLanguage(stores) : groupStoresByName(stores, { colorAll: true });
 }
 
 function GroupHeader({ group, grouping, open, onToggle }) {
@@ -62,7 +62,7 @@ export default function StoresPage() {
   // Collapsed groups, as "grouping:key", so each grouping remembers its own.
   const [collapsed, setCollapsed] = useState(() => new Set());
   const groups = stores ? storeGroups(stores, grouping) : [];
-  const collapsibleIds = groups.filter(group => group.collapsible).map(group => `${grouping}:${group.key}`);
+  const collapsibleIds = groups.map(group => `${grouping}:${group.key}`);
   const allCollapsed = collapsibleIds.length > 0 && collapsibleIds.every(id => collapsed.has(id));
 
   function chooseGrouping(value) {
@@ -111,9 +111,9 @@ export default function StoresPage() {
           <TableHeader><TableRow><TableHead>Tienda</TableHead><TableHead>Principal</TableHead><TableHead>Precio</TableHead><TableHead>Estado</TableHead><TableHead>Landing</TableHead><TableHead><span className="sr-only">Acciones</span></TableHead></TableRow></TableHeader>
           {groups.map(group => {
             const id = `${grouping}:${group.key}`;
-            const open = !group.collapsible || !collapsed.has(id);
+            const open = !collapsed.has(id);
             return <TableBody key={id} className="border-b last:border-0">
-              {group.collapsible && <GroupHeader group={group} grouping={grouping} open={open} onToggle={() => toggle(id)} />}
+              <GroupHeader group={group} grouping={grouping} open={open} onToggle={() => toggle(id)} />
               {open && group.stores.map(store => <StoreRow key={store._id} store={store} />)}
             </TableBody>;
           })}
