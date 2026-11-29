@@ -48,12 +48,41 @@ describe('failed checkouts', () => {
     expect(ana).toMatchObject({ attempts: 2, name: 'Ana', status: 'failed', recovery: null });
   });
 
+  it('counts the people not emailed yet in every store for the global notifications', async () => {
+    vi.stubEnv('RESEND_API_KEY', 're_test_only'); vi.stubEnv('EMAIL_FROM', 'Tienda <ventas@example.com>'); vi.stubEnv('SITE_URL', 'https://shop.example.com');
+    const t = backend();
+    const admin = await signedIn(t, ADMIN);
+    const mine = await store(admin, 'avisos');
+    const other = await store(admin, 'avisos2');
+    const empty = await store(admin, 'avisos3');
+    await order(t, mine, 'expired', { email: 'ana@example.com', name: 'Ana' });
+    await order(t, mine, 'failed', { email: 'ANA@example.com', name: '' });
+    await order(t, mine, 'expired', { email: 'luis@example.com', name: 'Luis' });
+    await order(t, mine, 'expired', { email: 'eva@example.com', name: 'Eva' });
+    await order(t, mine, 'paid', { email: 'eva@example.com', name: 'Eva' });
+    await order(t, other, 'failed', { email: 'sol@example.com', name: 'Sol' });
+    await order(t, empty, 'paid', { email: 'sol@example.com', name: 'Sol' });
+
+    const counts = async () => Object.fromEntries((await admin.query(api.recovery.unsentByStore, {})).stores.map(row => [row.name, row.unsent]));
+    expect(await counts()).toEqual({ avisos: 2, avisos2: 1 });
+    expect((await admin.query(api.recovery.unsentByStore, {})).limit).toBe(100);
+
+    vi.useFakeTimers();
+    mockResend();
+    await admin.mutation(api.recovery.send, { storeId: mine.storeId, email: 'luis@example.com' });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(await counts()).toEqual({ avisos: 1, avisos2: 1 });
+    await order(t, other, 'paid', { email: 'sol@example.com', name: 'Sol' });
+    expect(await counts()).toEqual({ avisos: 1 });
+  });
+
   it('is admin-only', async () => {
     const t = backend();
     const admin = await signedIn(t, ADMIN);
     const mine = await store(admin, 'privada');
     const stranger = await signedIn(t, 'stranger@example.com');
     await expect(stranger.query(api.recovery.failedCheckouts, { storeId: mine.storeId })).rejects.toThrow();
+    await expect(stranger.query(api.recovery.unsentByStore, {})).rejects.toThrow();
     await expect(stranger.mutation(api.recovery.send, { storeId: mine.storeId, email: 'ana@example.com' })).rejects.toThrow();
   });
 

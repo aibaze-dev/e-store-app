@@ -17,6 +17,8 @@ import { emailStatus } from './schema';
 const FAILED_STATUSES = ['expired', 'failed'] as const;
 const BOUGHT_STATUSES = ['paid', 'needs_review', 'refunded'] as const;
 const LIST_LIMIT = 200;
+// The panel's notifications show "100+" past this many people waiting in one store.
+const COUNT_LIMIT = 100;
 const MAX_ATTEMPTS = 5;
 const RETRY_BASE_MS = 60_000;
 
@@ -37,17 +39,23 @@ async function failedOrders(ctx: QueryCtx, storeId: Id<'stores'>, key?: string) 
 const latestRecovery = (ctx: QueryCtx, storeId: Id<'stores'>, key: string) => ctx.db.query('recoveryEmails')
   .withIndex('by_store_email', q => q.eq('storeId', storeId).eq('emailKey', key)).order('desc').first();
 
+// Failed orders grouped by email. Map keeps insertion order, so the people with the most
+// recent attempt come first.
+async function failedByEmail(ctx: QueryCtx, storeId: Id<'stores'>) {
+  const byEmail = new Map<string, Doc<'orders'>[]>();
+  for (const order of await failedOrders(ctx, storeId)) {
+    const key = order.buyerEmailKey!;
+    byEmail.set(key, [...(byEmail.get(key) ?? []), order]);
+  }
+  return byEmail;
+}
+
 export const failedCheckouts = query({
   args: { storeId: v.id('stores') },
   handler: async (ctx, { storeId }) => {
     await requireAdmin(ctx);
-    const byEmail = new Map<string, Doc<'orders'>[]>();
-    for (const order of await failedOrders(ctx, storeId)) {
-      const key = order.buyerEmailKey!;
-      byEmail.set(key, [...(byEmail.get(key) ?? []), order]);
-    }
+    const byEmail = await failedByEmail(ctx, storeId);
     const rows = [];
-    // Map keeps insertion order, so the people with the most recent attempt come first.
     for (const [key, orders] of byEmail) {
       if (rows.length >= LIST_LIMIT) break;
       if (await hasBought(ctx, storeId, key)) continue;
@@ -68,6 +76,27 @@ export const failedCheckouts = query({
       });
     }
     return rows;
+  },
+});
+
+// People of the "Sin enviar" tab in every store, for the panel's global notifications: a
+// failed checkout, no purchase and no recovery email yet. Only stores with someone waiting.
+export const unsentByStore = query({
+  args: {},
+  handler: async ctx => {
+    await requireAdmin(ctx);
+    const stores = await ctx.db.query('stores').order('desc').collect();
+    const rows = await Promise.all(stores.map(async store => {
+      let unsent = 0;
+      for (const key of (await failedByEmail(ctx, store._id)).keys()) {
+        if (unsent > COUNT_LIMIT) break;
+        if (await hasBought(ctx, store._id, key) || await latestRecovery(ctx, store._id, key)) continue;
+        unsent += 1;
+      }
+      return { storeId: store._id, name: store.name, unsent };
+    }));
+    // A count of COUNT_LIMIT + 1 means "more than COUNT_LIMIT"; the panel shows it as such.
+    return { stores: rows.filter(row => row.unsent > 0), limit: COUNT_LIMIT };
   },
 });
 
