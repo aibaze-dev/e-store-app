@@ -182,6 +182,8 @@ export default defineSchema({
     featured: v.optional(v.boolean()),
     // Language code from shared/languages.js; absent when not specified.
     language: v.optional(v.string()),
+    // Regular price per currency. `referencePrice` is the first one, kept for older clients.
+    referencePrices: v.optional(v.array(v.object({ currency: v.string(), value: v.number() }))),
     referencePrice: v.optional(v.union(v.null(), v.object({ currency: v.string(), value: v.number() }))),
     name: v.string(),
     description: v.string(),

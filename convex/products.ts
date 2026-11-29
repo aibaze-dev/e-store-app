@@ -16,6 +16,8 @@ const fields = {
   // null clears the language; omitted keeps the saved one.
   language: v.optional(v.union(v.null(), v.string())),
   referencePrice: v.optional(v.union(v.null(), v.object({ currency: v.string(), value: v.number() }))),
+  // One regular price per currency; wins over referencePrice when both are sent.
+  referencePrices: v.optional(v.array(v.object({ currency: v.string(), value: v.number() }))),
   description: v.string(),
   coverUrl: v.string(),
   status: v.union(v.literal('active'), v.literal('archived')),
@@ -32,7 +34,15 @@ function cleanLanguage(code: string | null) {
   return code;
 }
 
-function clean(args: { name: string; shortDescription?: string; texts?: typeof productTexts.type; featured?: boolean; language?: string | null; referencePrice?: { currency: string; value: number } | null; description: string; coverUrl: string; status: 'active' | 'archived'; deliverables: { title: string; url: string; kind?: 'file' | 'link' }[] }, type: EditableType = 'e-book') {
+// Omitted keeps the saved prices; an empty list removes the struck-through price.
+function cleanReferencePrices(prices?: { currency: string; value: number }[]) {
+  if (prices === undefined) return {};
+  const referencePrices = prices.map(price => ({ currency: cleanCurrency(price.currency), value: cleanAmount(price.value, 'Precio de referencia') }));
+  if (new Set(referencePrices.map(price => price.currency)).size !== referencePrices.length) fail('Precio de referencia: usá un solo precio por moneda.');
+  return { referencePrices, referencePrice: referencePrices[0] ?? null };
+}
+
+function clean(args: { name: string; shortDescription?: string; texts?: typeof productTexts.type; featured?: boolean; language?: string | null; referencePrice?: { currency: string; value: number } | null; referencePrices?: { currency: string; value: number }[]; description: string; coverUrl: string; status: 'active' | 'archived'; deliverables: { title: string; url: string; kind?: 'file' | 'link' }[] }, type: EditableType = 'e-book') {
   if (args.deliverables.length > 30) fail('Entregables: usá hasta 30 documentos o enlaces por producto.');
   // An app delivers exactly one thing: the link to it, named after the product.
   if (type === 'app') {
@@ -45,7 +55,7 @@ function clean(args: { name: string; shortDescription?: string; texts?: typeof p
     ...(args.texts !== undefined ? { texts: cleanProductTexts(args.texts) } : {}),
     ...(args.featured !== undefined ? { featured: args.featured } : {}),
     ...(args.language !== undefined ? { language: cleanLanguage(args.language) } : {}),
-    ...(args.referencePrice !== undefined ? { referencePrice: args.referencePrice === null ? null : { currency: cleanCurrency(args.referencePrice.currency), value: cleanAmount(args.referencePrice.value, 'Precio de referencia') } } : {}),
+    ...cleanReferencePrices(args.referencePrices ?? (args.referencePrice === undefined ? undefined : args.referencePrice === null ? [] : [args.referencePrice])),
     name: cleanText(args.name, 'Nombre', 120, true),
     description: cleanText(args.description, 'Descripción', 2000),
     coverUrl: cleanUrl(args.coverUrl, 'Portada'),

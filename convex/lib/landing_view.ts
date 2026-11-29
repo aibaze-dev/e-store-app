@@ -5,6 +5,7 @@ import { discounted, finalPostPurchasePercent } from './pricing';
 import { ACTIVITY_DEFAULTS } from '../../shared/landing-copy.js';
 import { pixelIds } from '../../shared/pixels.js';
 import { postPurchaseContent } from '../../shared/post-purchase.js';
+import { referencePriceFor } from '../../shared/reference-price.js';
 
 type Content = NonNullable<Doc<'landings'>['published']>;
 
@@ -48,8 +49,7 @@ export async function buildLandingView(ctx: QueryCtx, store: Doc<'stores'>, land
     const product = await ctx.db.get(productId);
     if (!product) return null;
     // Absent means a legacy product; null explicitly removes its reference price.
-    const reference = product.referencePrice === undefined ? legacyReference
-      : product.referencePrice?.currency.toUpperCase() === store.currency.toUpperCase() ? product.referencePrice.value : undefined;
+    const reference = referencePriceFor(product, store.currency, legacyReference);
     return { productId: product._id, ...storeProductCopy(product, store.language), coverUrl: product.coverUrl, featured: product.featured ?? false,
       ...(price !== undefined && reference !== undefined && reference > price ? { compareAtPrice: reference } : {}) };
   };

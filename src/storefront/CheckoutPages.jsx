@@ -9,7 +9,7 @@ import PostPurchaseModal from './PostPurchaseModal.jsx';
 import PurchaseCelebration from './PurchaseCelebration.jsx';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { useAction, useQuery } from 'convex/react';
+import { useAction, useConvexAuth, useQuery } from 'convex/react';
 import { Check, Gift, LoaderCircle, LockKeyhole, Plus, ShieldCheck, Zap } from 'lucide-react';
 import { api } from '@/lib/api.js';
 import { majorAmount, storefrontMoney as formatMoney } from '@/lib/storefront-money.js';
@@ -363,8 +363,16 @@ export function ThankYou({ via, subdomain }) {
   return <PurchaseThankYou key={sessionId} sessionId={sessionId} via={via} subdomain={subdomain} />;
 }
 
+// `?session_id=preview` is a test purchase for the store's admins: the page as a buyer would see it
+// today, with no order behind it. Anyone else gets the page of a purchase that was not found.
+const PREVIEW_SESSION = 'preview';
+
 function PurchaseThankYou({ sessionId, via, subdomain }) {
-  const delivery = useQuery(api.storefront.getDelivery, sessionId ? { sessionId } : 'skip');
+  const preview = sessionId === PREVIEW_SESSION;
+  const { isAuthenticated, isLoading } = useConvexAuth();
+  const purchase = useQuery(api.storefront.getDelivery, sessionId && !preview ? { sessionId } : 'skip');
+  const sample = useQuery(api.storefront.previewDelivery, preview && isAuthenticated ? { subdomain } : 'skip');
+  const delivery = !preview ? purchase : isLoading || isAuthenticated ? sample : null;
   // A support conversation already open in this browser: the support card leads back to it.
   const supportChat = useStoredChat(subdomain);
   // The store's look is only needed while the purchase loads or cannot be found.
@@ -375,11 +383,14 @@ function PurchaseThankYou({ sessionId, via, subdomain }) {
   const [handoff, setHandoff] = useState(false);
   useEffect(() => {
     // The landing offers to reopen this page later (ReturnPurchaseBar).
+    // A test purchase leaves no trace: no reminder on the landing, no Purchase event.
+    if (preview) return;
     if (delivery?.status === 'paid') savePurchaseSession(subdomain, sessionId);
     if (delivery?.status === 'paid') trackPixelOnce(`purchase-${sessionId}`, delivery.metaPixelIds, 'Purchase', { value: majorAmount(delivery.total, delivery.currency), currency: delivery.currency });
-  }, [delivery, sessionId, subdomain]);
+  }, [delivery, sessionId, subdomain, preview]);
   function finishCelebration() {
-    for (const storage of ['localStorage', 'sessionStorage']) {
+    // The celebration plays every time a test purchase is opened.
+    for (const storage of preview ? [] : ['localStorage', 'sessionStorage']) {
       try { window[storage].setItem(celebratedKey(sessionId), '1'); } catch { /* private mode: it may play again */ }
     }
     setPhase('done');

@@ -58,10 +58,11 @@ export const cloneProposal = query({args:{storeId:v.id('stores'),sourceStoreId:v
  const publication=source?.publicationId?await ctx.db.get(source.publicationId):null;
  if(!publication)fail('Esa tienda no tiene un quiz publicado.');
  // Name and logo belong to this store's brand; colors, texts and navigation come from the copy.
+ // A store that has no logo yet keeps the one of the quiz it copies, instead of losing it.
  const current=await forStore(ctx,storeId,'quiz'),product=await ctx.db.get(store.offer.mainProductId);
  const own=(current?.quizDraft ?? createQuizTemplate(storeProductName(product,store.language))).identity ?? {};
  const quiz=structuredClone(publication.content);
- quiz.identity={...quiz.identity,name:own.name ?? quiz.identity?.name,logoUrl:own.logoUrl ?? ''};
+ quiz.identity={...quiz.identity,name:own.name ?? quiz.identity?.name,logoUrl:own.logoUrl||quiz.identity?.logoUrl||''};
  return assertQuiz(quiz);
 }});
 export const save = mutation({args:{storeId:v.id('stores'),subdomain:v.optional(v.string()),quiz:v.any()},handler:async(ctx,args)=>{

@@ -54,8 +54,10 @@ const RESERVED_SUBDOMAINS = new Set(['www', 'api', 'panel', 'l', 'admin', 'app']
 export function cleanSubdomain(value: string) {
   const subdomain = value.trim().toLowerCase();
   if (!/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(subdomain)) {
-    fail('Subdominio: usá solo minúsculas, números y guiones, sin empezar ni terminar con guion.');
+    fail('Subdominio: usá solo letras sin acentos (a-z), números y guiones, sin empezar ni terminar con guion.');
   }
+  // «xn--» and any other «--» in the third and fourth place are reserved for internationalized names.
+  if (subdomain.startsWith('--', 2)) fail('Subdominio: no puede tener dos guiones seguidos en el tercer y cuarto lugar.');
   if (RESERVED_SUBDOMAINS.has(subdomain)) fail('Subdominio: ese nombre está reservado. Elegí otro.');
   return subdomain;
 }

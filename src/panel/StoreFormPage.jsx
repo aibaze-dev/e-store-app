@@ -1,4 +1,5 @@
 import { productsPath } from '@/lib/panel-routes.js';
+import { sentSubdomain, typedSubdomain } from '../../shared/subdomain.js';
 import { storeProductName } from '../../shared/artifact-registry.js';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
@@ -167,7 +168,7 @@ export default function StoreFormPage({ section }) {
     if (!storeId) {
       setBusy(true);
       try {
-        const subdomain = form.subdomain.trim().toLowerCase();
+        const subdomain = sentSubdomain(form.subdomain);
         const id = await create({ name: form.name, status: form.status, currency: form.currency.trim().toUpperCase(), language: form.language, ...(subdomain ? { subdomain } : {}) });
         navigate(`/panel/tiendas/${id}/landing`);
       } catch (failure) { setError(errorText(failure, 'No se pudo crear la tienda. Volvé a intentar.')); }
@@ -185,12 +186,12 @@ export default function StoreFormPage({ section }) {
     setBusy(true);
     try {
       if (show('settings') && form.language) args.language = form.language;
-      const subdomain = form.subdomain.trim().toLowerCase();
+      const subdomain = sentSubdomain(form.subdomain);
       // The address is validated first, so a taken or invalid one stops the whole save.
       if (subdomain && subdomain !== (existing.subdomain ?? '')) await setSubdomain({ id: storeId, subdomain });
       await update({ id: storeId, ...args });
-      // The server drops empty and repeated pixels: show what was saved.
-      setForm(current => ({ ...current, subdomain, metaPixelIds: [...new Set(args.tracking.metaPixelIds)] }));
+      // The server drops empty and repeated pixels, and an emptied address keeps the saved one: show what was saved.
+      setForm(current => ({ ...current, subdomain: subdomain || (existing.subdomain ?? ''), metaPixelIds: [...new Set(args.tracking.metaPixelIds)] }));
       setSaved(true);
     } catch (failure) { setError(errorText(failure, 'No se pudo guardar la tienda. Volvé a intentar.')); }
     finally { setBusy(false); }
@@ -220,7 +221,7 @@ export default function StoreFormPage({ section }) {
           </NativeSelect>}
         </Field>
         <Field label="Nombre" className="sm:col-span-2">{props => <Input {...props} value={form.name} onChange={event => set({ name: event.target.value })} maxLength={120} required disabled={busy} />}</Field>
-        <Field label="Subdominio" hint="Minúsculas, números y guiones. Es la dirección pública de la landing clásica y del quiz; guardar un cambio lo aplica de inmediato. Solo se edita acá." className="sm:col-span-2">{props => <Input {...props} value={form.subdomain} onChange={event => set({ subdomain: event.target.value })} maxLength={63} autoCapitalize="none" spellCheck={false} disabled={busy} />}</Field>
+        <Field label="Subdominio" hint="Letras sin acentos, números y guiones: el espacio escribe un guion y los acentos se quitan solos. Es la dirección pública de la landing clásica y del quiz; guardar un cambio lo aplica de inmediato. Solo se edita acá." className="sm:col-span-2">{props => <Input {...props} value={form.subdomain} onChange={event => set({ subdomain: typedSubdomain(event.target.value) })} maxLength={63} autoCapitalize="none" spellCheck={false} disabled={busy} />}</Field>
         <Field label="Estado">{props => <NativeSelect {...props} value={form.status} onChange={event => set({ status: event.target.value })} disabled={busy}>
           <option value="draft">Borrador</option><option value="active">Activa</option>
         </NativeSelect>}</Field>

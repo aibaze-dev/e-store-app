@@ -1,4 +1,6 @@
 import { productsPath } from '@/lib/panel-routes.js';
+import { referencePriceFor } from '../../shared/reference-price.js';
+import { plainLetters } from '../../shared/subdomain.js';
 import { storeProductCopy } from '../../shared/artifact-registry.js';
 import { findLanguage } from '../../shared/languages.js';
 import { mainDiscountPrices } from '../../shared/post-purchase.js';
@@ -40,7 +42,7 @@ const MARKS = 'Usá *asteriscos* para resaltar una parte y **dobles** para negri
 const CARD_ICONS = { check: 'Tilde', clock: 'Reloj', wallet: 'Billetera', grid: 'Variedad', book: 'Libro', target: 'Objetivo', growth: 'Crecimiento', strength: 'Fuerza', brain: 'Cerebro', heart: 'Corazón', star: 'Estrella', bolt: 'Rayo', gift: 'Regalo', shield: 'Escudo', settings: 'Ajustes', cart: 'Carrito', mail: 'Correo', sparkles: 'Destellos' };
 const newFeature = () => ({ title: '', description: '', icon: 'check' });
 const newTestimonial = () => ({ name: '', quote: '', photoUrl: '', imageUrl: '', verified: false, format: 'quote', openingMessage: '', closingMessage: '' });
-const slug = text => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 63).replace(/-+$/, '');
+const slug = text => plainLetters(text).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 63).replace(/-+$/, '');
 
 
 // One form per landing section, in the order the visitor sees them. The header carries
@@ -214,7 +216,7 @@ export function LandingConfigurator({ landing, store, products, hash = '', uploa
   };
   const mainProduct = productForPreview(store.offer.mainProductId);
   const postProduct = productForPreview(store.postPurchase.productId);
-  const referencePrice = (product, fallback) => product.referencePrice === undefined ? fallback : product.referencePrice?.currency.toUpperCase() === store.currency.toUpperCase() ? product.referencePrice.value : undefined;
+  const referencePrice = (product, fallback) => referencePriceFor(product, store.currency, fallback);
   const preview = mainProduct ? {
     postPurchaseOffer: store.postPurchase.enabled && postProduct ? {
       ...postProduct, price: store.postPurchase.price,

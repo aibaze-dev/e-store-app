@@ -1602,6 +1602,23 @@ describe('product presentation shared by the purchase cards', () => {
     }
   });
 
+  it('un producto guarda un precio normal por moneda y cada tienda usa el de la suya', async () => {
+    const { t, admin, ids } = await campaign();
+    const view = () => t.query(api.storefront.getLanding, { subdomain: 'inversion' });
+    const save = referencePrices => admin.mutation(api.products.update, { id: ids.upsellA, ...product('Audio', 'upsellA'), referencePrices });
+    await save([{ currency: 'brl', value: 54900 }, { currency: 'USD', value: 2400 }]);
+    expect(await admin.query(api.products.get, { id: ids.upsellA })).toMatchObject({ referencePrices: [{ currency: 'BRL', value: 54900 }, { currency: 'USD', value: 2400 }], referencePrice: { currency: 'BRL', value: 54900 } });
+    expect((await view()).offer.upsells[0].compareAtPrice).toBe(2400);
+    await save([{ currency: 'BRL', value: 54900 }]);
+    expect((await view()).offer.upsells[0].compareAtPrice).toBeUndefined();
+    await expect(save([{ currency: 'USD', value: 2400 }, { currency: 'usd', value: 3000 }])).rejects.toThrow();
+    await save([]);
+    expect(await admin.query(api.products.get, { id: ids.upsellA })).toMatchObject({ referencePrices: [], referencePrice: null });
+    // An older client that only knows the single price replaces the whole list.
+    await admin.mutation(api.products.update, { id: ids.upsellA, ...product('Audio', 'upsellA'), referencePrice: { currency: 'USD', value: 2400 } });
+    expect((await admin.query(api.products.get, { id: ids.upsellA })).referencePrices).toEqual([{ currency: 'USD', value: 2400 }]);
+  });
+
   it('validates and protects product presentation fields on the server', async () => {
     const { t, admin, ids } = await campaign();
     const data = { id: ids.main, ...product('Ebook', 'main'), shortDescription: 'Resumen', featured: true, referencePrice: { currency: 'USD', value: 4800 } };

@@ -3,7 +3,7 @@ import { makeFunctionReference as ref } from 'convex/server';
 // Function references by name, so the build does not depend on generated bindings.
 export const api = {
   projectBrief: { open: ref('project_brief:open'), submit: ref('project_brief:submit') },
-  media: { uploadUrl: ref('media:uploadUrl'), finalize: ref('media:finalize'), videoLibrary: ref('media:videoLibrary') },
+  media: { uploadUrl: ref('media:uploadUrl'), finalize: ref('media:finalize'), videoLibrary: ref('media:videoLibrary'), logoLibrary: ref('media:logoLibrary') },
   quizzes: Object.fromEntries(['get','save','publish','publicConfig','start','recover','saveAnswer','sessions','detail','remove','funnel','resultArrival','checkoutArrival','checkoutContact','imageUploadUrl','imageUrl','cloneSources','cloneProposal'].map(name=>[name,ref(`quizzes:${name}`)])),
   quizWizard: {generate:ref('quiz_wizard:generate')},
   translations: { landing: ref('translations:landing'), quiz: ref('translations:quiz') },
@@ -18,7 +18,7 @@ export const api = {
   adTotals: { list: ref('ad_totals:list'), save: ref('ad_totals:save') },
   orders: { list: ref('orders:list'), recentSales: ref('orders:recentSales') },
   recovery: { failedCheckouts: ref('recovery:failedCheckouts'), unsentByStore: ref('recovery:unsentByStore'), send: ref('recovery:send') },
-  storefront: {getLanguage: ref('storefront:getLanguage'), getCheckout:ref('storefront:getCheckout'), getLanding: ref('storefront:getLanding'), getDelivery: ref('storefront:getDelivery'), returningPurchase: ref('storefront:returningPurchase'), heartbeat: ref('storefront:heartbeat'), checkoutVisitors: ref('storefront:checkoutVisitors') },
+  storefront: {getLanguage: ref('storefront:getLanguage'), previewDelivery: ref('storefront:previewDelivery'), getCheckout:ref('storefront:getCheckout'), getLanding: ref('storefront:getLanding'), getDelivery: ref('storefront:getDelivery'), returningPurchase: ref('storefront:returningPurchase'), heartbeat: ref('storefront:heartbeat'), checkoutVisitors: ref('storefront:checkoutVisitors') },
   checkout: { start: ref('checkout:start'), startPostPurchase: ref('checkout:startPostPurchase'), sessionStatus: ref('checkout:sessionStatus'), saveBuyerDraft: ref('checkout:saveBuyerDraft') },
   contactRequests: { page: ref('contact_requests:page'), create: ref('contact_requests:create'), list: ref('contact_requests:list'), counts: ref('contact_requests:counts'), openByStore: ref('contact_requests:openByStore'), setStatus: ref('contact_requests:setStatus'), canReply: ref('contact_requests:canReply'), reply: ref('contact_requests:reply'), thread: ref('contact_requests:thread'), send: ref('contact_requests:send'), retryEmail: ref('contact_requests:retryEmail') },
 };

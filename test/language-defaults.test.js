@@ -240,6 +240,21 @@ describe('a store is born in its language', () => {
     expect(subject).toBe(locale.post.emailSubject.replace('{tienda}', 'Tienda'));
   });
 
+  it('lets an admin, and nobody else, open /gracias with a test purchase of the store', async () => {
+    const { t, admin, storeId } = await create('pl');
+    const sample = await admin.query(api.storefront.previewDelivery, { subdomain: 'tienda' });
+    expect(sample).toMatchObject({ status: 'paid', storeName: 'Tienda', total: 2700, postPurchaseOffer: null, metaPixelIds: [], presentation: { language: 'pl' } });
+    expect(sample.items).toEqual([{ name: 'Ebook', role: 'main', price: 2700 }]);
+    expect(sample.deliveries).toEqual([{ title: 'PDF', url: 'https://files.example.com/main.pdf', productName: 'Ebook', role: 'main' }]);
+    expect(postLabels(sample.presentation).paidTitle).toBe(LOCALES.pl.post.paidTitle);
+    await expect(t.query(api.storefront.previewDelivery, { subdomain: 'tienda' })).rejects.toThrow();
+    expect(await admin.query(api.storefront.previewDelivery, { subdomain: 'no-existe' })).toBeNull();
+    // It is not a purchase: no order or transaction is created, and the public query does not know it.
+    expect(await t.run(ctx => ctx.db.query('orders').collect())).toHaveLength(0);
+    expect(await t.query(api.storefront.getDelivery, { sessionId: 'preview' })).toBeNull();
+    expect(storeId).toBeTruthy();
+  });
+
   it('keeps showing in English a store saved before every store had a language', async () => {
     const { t, admin, storeId } = await create('pl');
     await t.run(ctx => ctx.db.patch(storeId, { language: undefined }));

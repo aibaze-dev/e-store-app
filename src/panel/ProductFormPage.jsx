@@ -17,11 +17,13 @@ import { Textarea } from '@/components/ui/textarea';
 import { Switch } from '@/components/ui/switch';
 import { NativeSelect } from '@/components/ui/native-select';
 import { LANGUAGES, STORE_LANGUAGES } from '../../shared/languages.js';
+import { CURRENCIES } from '../../shared/currencies.js';
+import { referencePrices } from '../../shared/reference-price.js';
 import { EmptyState, ErrorAlert, Field, PageSkeleton } from '@/components/Field.jsx';
 import { CoverArt, SectionHeading, StatusPill, deliverableSummary } from './CatalogParts.jsx';
 import { ViewContentButton } from './DeliverableViewer.jsx';
 
-const EMPTY = { type: 'e-book', appUrl: '', texts: {}, shortDescription: '', featured: false, language: '', referenceConfigured: true, referenceAmount: '', referenceCurrency: business.currency, name: '', description: '', coverUrl: '', status: 'active', deliverables: [] };
+const EMPTY = { type: 'e-book', appUrl: '', texts: {}, shortDescription: '', featured: false, language: '', referenceConfigured: true, referenceRows: [{ currency: business.currency, amount: '' }], name: '', description: '', coverUrl: '', status: 'active', deliverables: [] };
 const KINDS = [{ value: 'file', label: 'Documento', icon: FileText }, { value: 'link', label: 'Enlace', icon: Link2 }];
 const STATUSES = [{ value: 'active', label: 'Activo' }, { value: 'archived', label: 'Archivado' }];
 const TYPES = [{ value: 'e-book', label: 'Ebook', icon: BookOpen }, { value: 'app', label: 'App', icon: AppWindow }];
@@ -66,10 +68,11 @@ function ProductForm({ artifactMode, productId, artifactSlug }) {
     if (existing && !form) {
       const { name, description, coverUrl, status, deliverables } = existing;
       const app = existing.type === 'app';
+      const saved = referencePrices(existing);
       // Artifact titles per language now live in texts with the other product texts.
       const texts = { ...existing.texts };
       if (artifactMode) for (const [code, title] of Object.entries(existing.artifactTitles ?? {})) if (title && !texts[code]?.name) texts[code] = { ...texts[code], name: title };
-      setForm({ texts, name, description, coverUrl, status, type: app ? 'app' : 'e-book', appUrl: app ? deliverables[0]?.url ?? '' : '', deliverables: app ? [] : deliverables, shortDescription: existing.shortDescription ?? '', featured: existing.featured ?? false, language: existing.language ?? '', referenceConfigured: existing.referencePrice !== undefined, referenceAmount: fromMinor(existing.referencePrice?.value, existing.referencePrice?.currency || business.currency), referenceCurrency: existing.referencePrice?.currency || business.currency });
+      setForm({ texts, name, description, coverUrl, status, type: app ? 'app' : 'e-book', appUrl: app ? deliverables[0]?.url ?? '' : '', deliverables: app ? [] : deliverables, shortDescription: existing.shortDescription ?? '', featured: existing.featured ?? false, language: existing.language ?? '', referenceConfigured: saved !== undefined, referenceRows: saved?.length ? saved.map(price => ({ currency: price.currency, amount: fromMinor(price.value, price.currency) })) : EMPTY.referenceRows });
     }
   }, [existing, form, artifactMode, artifact]);
 
@@ -84,7 +87,13 @@ function ProductForm({ artifactMode, productId, artifactSlug }) {
   const setItem = (index, change) => set({ deliverables: form.deliverables.map((item, i) => (i === index ? { ...item, ...change } : item)) });
   const addItem = kind => set({ deliverables: [...form.deliverables, { title: '', url: '', kind }] });
   const full = form.deliverables.length >= 30;
-  const previewPrice = form.referenceAmount.trim() ? toMinor(form.referenceAmount, form.referenceCurrency) : NaN;
+  // One regular price per currency: a row only counts once it has an amount.
+  const rows = form.referenceRows;
+  const setRow = (index, change) => set({ referenceConfigured: true, referenceRows: rows.map((row, i) => (i === index ? { ...row, ...change } : row)) });
+  const freeCurrency = CURRENCIES.find(({ code }) => !rows.some(row => row.currency === code))?.code;
+  const repeated = rows.find((row, index) => row.amount.trim() && rows.some((other, i) => i < index && other.amount.trim() && other.currency === row.currency))?.currency;
+  const previewRow = rows.find(row => row.amount.trim());
+  const previewPrice = previewRow ? toMinor(previewRow.amount, previewRow.currency) : NaN;
   const app = !artifactMode && form.type === 'app';
   const noun = artifactMode ? 'artefacto' : app ? 'app' : 'ebook';
   // Spanish gender of the noun, for the sentences that use it.
@@ -97,14 +106,16 @@ function ProductForm({ artifactMode, productId, artifactSlug }) {
     if (busy) return;
     setBusy(true); setError('');
     try {
-      const { referenceConfigured, referenceAmount, referenceCurrency, appUrl, ...data } = form;
+      const { referenceConfigured, referenceRows, appUrl, ...data } = form;
       // An app is a product whose only deliverable is its link.
       if (data.type === 'app') data.deliverables = [{ title: data.name, url: appUrl, kind: 'link' }];
       data.language = data.language || null;
       if (referenceConfigured) {
-        const value = referenceAmount.trim() ? toMinor(referenceAmount, referenceCurrency) : null;
-        if (value !== null && (!Number.isInteger(value) || value <= 0)) { setError(`Ingresá un precio de referencia válido o dejalo vacío. ${amountHint(referenceCurrency)}.`); setBusy(false); return; }
-        data.referencePrice = value === null ? null : { currency: referenceCurrency, value };
+        const prices = referenceRows.filter(row => row.amount.trim()).map(row => ({ currency: row.currency, value: toMinor(row.amount, row.currency) }));
+        const invalid = prices.find(price => !Number.isInteger(price.value) || price.value <= 0);
+        if (invalid) { setError(`Ingresá un precio normal válido en ${invalid.currency} o dejalo vacío. ${amountHint(invalid.currency)}.`); setBusy(false); return; }
+        if (repeated) { setError(`Cargaste dos precios normales en ${repeated}. Dejá uno solo por moneda.`); setBusy(false); return; }
+        data.referencePrices = prices;
       }
       if (artifactMode) {
         const { deliverables, type, ...presentation } = data;
@@ -175,10 +186,17 @@ function ProductForm({ artifactMode, productId, artifactSlug }) {
               </div>;
             })}
           </fieldset>
-          <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_120px]">
-            <Field label="Precio normal (tachado)" hint="La landing y el checkout lo muestran tachado con una etiqueta −X% OFF calculada contra el precio de venta de cada tienda. Ejemplo: normal US$18 y oferta US$9 → −50% OFF.">{props => <Input {...props} inputMode="decimal" value={form.referenceAmount} placeholder="Opcional" onChange={event => set({ referenceAmount: event.target.value, referenceConfigured: true })} disabled={busy} />}</Field>
-            <Field label="Moneda" hint="Solo para tiendas con esta moneda.">{props => <CurrencySelect {...props} compact value={form.referenceCurrency} onChange={referenceCurrency => set({ referenceCurrency, referenceConfigured: true })} disabled={busy} />}</Field>
-          </div>
+          <fieldset className="grid gap-3">
+            <legend className="text-sm font-medium">Precio normal (tachado)</legend>
+            <p className="text-xs leading-5 text-muted-foreground">Cargá un precio por cada moneda en la que vendés. Cada tienda muestra tachado el de su moneda, con una etiqueta −X% OFF calculada contra su precio de venta. Ejemplo: normal US$18 y oferta US$9 → −50% OFF. Una tienda cuya moneda no esté cargada no muestra precio tachado.</p>
+            {rows.map((row, index) => <div key={index} className="grid grid-cols-[minmax(0,1fr)_110px_auto] items-end gap-3">
+              <Field label={index === 0 ? 'Importe' : `Importe ${index + 1}`}>{props => <Input {...props} inputMode="decimal" value={row.amount} placeholder="Opcional" onChange={event => setRow(index, { amount: event.target.value })} disabled={busy} />}</Field>
+              <Field label="Moneda">{props => <CurrencySelect {...props} compact value={row.currency} onChange={currency => setRow(index, { currency })} disabled={busy} />}</Field>
+              <Button type="button" variant="ghost" size="icon" aria-label={`Quitar el precio en ${row.currency}`} disabled={busy || (rows.length === 1 && !row.amount)} onClick={() => set({ referenceConfigured: true, referenceRows: rows.length === 1 ? [{ ...row, amount: '' }] : rows.filter((_, i) => i !== index) })}><Trash2 aria-hidden="true" /></Button>
+            </div>)}
+            {repeated && <p className="text-xs text-destructive" role="alert">Hay dos precios en {repeated}. Dejá uno solo por moneda.</p>}
+            {freeCurrency && <div><Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => set({ referenceConfigured: true, referenceRows: [...rows, { currency: freeCurrency, amount: '' }] })}><Plus aria-hidden="true" />Agregar otra moneda</Button></div>}
+          </fieldset>
           {!form.referenceConfigured && <p className="text-xs text-muted-foreground">{app ? 'Esta' : 'Este'} {noun} conserva los precios de referencia anteriores de cada tienda hasta que configures este campo.</p>}
           <div className="catalog-toggle">
             <Star className="size-5 shrink-0 text-primary" aria-hidden="true" />
@@ -252,7 +270,7 @@ function ProductForm({ artifactMode, productId, artifactSlug }) {
             <div className="min-w-0 space-y-1.5">
               <p className="text-sm leading-snug font-semibold break-words">{form.name.trim() || (artifactMode ? 'Nombre de la herramienta' : `Nombre ${app ? 'de la app' : 'del ebook'}`)}</p>
               <p className="line-clamp-3 text-xs leading-5 text-muted-foreground">{form.shortDescription.trim() || form.description.trim() || 'La descripción corta aparece acá.'}</p>
-              {Number.isInteger(previewPrice) && previewPrice > 0 && <p className="text-xs text-muted-foreground line-through">{formatMoney(previewPrice, form.referenceCurrency || business.currency)}</p>}
+              {Number.isInteger(previewPrice) && previewPrice > 0 && <p className="text-xs text-muted-foreground line-through">{formatMoney(previewPrice, previewRow.currency)}</p>}
             </div>
           </div>
           <dl className="grid gap-2 text-xs">

@@ -5,7 +5,9 @@ import { v } from 'convex/values';
 import { presencePage } from './schema';
 import { mutation, query, type QueryCtx } from './lib/functions';
 import { buildLandingView, buildPostPurchaseView } from './lib/landing_view';
-import { liveDeliveries } from './lib/deliveries';
+import { deliveryLink, liveDeliveries } from './lib/deliveries';
+import { requireAdmin } from './lib/permissions';
+import { storeProductName } from '../shared/artifact-registry.js';
 
 // Public functions: no session required, so they only return what a visitor may see.
 
@@ -123,6 +125,38 @@ export const getDelivery = query({
         brandName: content?.footer?.brandName ?? '',
         termsUrl: content?.footer?.termsUrl ?? '',
         privacyUrl: content?.footer?.privacyUrl ?? '',
+      },
+    };
+  },
+});
+
+// /gracias?session_id=preview, for a signed-in admin only: the thank-you page of a store as a
+// buyer of its main product and bonuses would see it today, with the published texts and the
+// real access links. No order exists: nothing is charged or emailed, no Purchase event is sent,
+// and the post-purchase offer (which charges) is left out.
+export const previewDelivery = query({
+  args: { subdomain: v.string() },
+  handler: async (ctx, { subdomain }) => {
+    await requireAdmin(ctx);
+    const store = await publicStore(ctx, subdomain);
+    if (!store) return null;
+    const content = await purchaseContent(ctx, store);
+    const offered = [{ productId: store.offer.mainProductId, role: 'main' as const, price: store.offer.price }, ...store.offer.bonuses.map(bonus => ({ productId: bonus.productId, role: 'bonus' as const, price: 0 }))];
+    const items = [], deliveries = [];
+    for (const { productId, role, price } of offered) {
+      const product = await ctx.db.get(productId);
+      if (!product) continue;
+      const name = storeProductName(product, store.language) ?? product.name;
+      items.push({ name, role, price });
+      for (const link of product.deliverables) deliveries.push({ ...deliveryLink(link, product.type, name, store.language), productName: name, role, ...(product.coverUrl ? { coverUrl: product.coverUrl } : {}) });
+    }
+    return {
+      status: 'paid' as const, emailed: true, isPostPurchase: false, storeName: store.name, subdomain,
+      metaPixelIds: [], currency: store.currency, total: store.offer.price, items, deliveries, postPurchaseOffer: null,
+      presentation: {
+        postLabels: content?.postLabels ?? {}, language: store.language ?? '',
+        accentColor: content?.style?.accentColor ?? '', brandName: content?.footer?.brandName ?? '',
+        termsUrl: content?.footer?.termsUrl ?? '', privacyUrl: content?.footer?.privacyUrl ?? '',
       },
     };
   },

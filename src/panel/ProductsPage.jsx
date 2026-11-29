@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { useMutation, useQuery } from 'convex/react';
 import { AppWindow, ArrowRight, ArrowUpRight, FileText, Library, Link2, Plus, Search, ShoppingBag, Star, Trash2 } from 'lucide-react';
 import { api } from '@/lib/api.js';
+import { referencePrices } from '../../shared/reference-price.js';
 import { errorText, formatMoney } from '@/lib/format.js';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -24,6 +25,7 @@ function EbookCard({ product, to, stores = [], onDelete }) {
   const app = product.type === 'app';
   const appUrl = app ? product.deliverables[0]?.url : '';
   const language = findLanguage(product.language);
+  const normalPrices = (referencePrices(product) ?? []).filter(price => price.value > 0);
   return <article className="catalog-card group">
     <CoverArt src={product.coverUrl} title={product.name} variant={app ? 'tool' : 'book'} />
     <div className="flex min-w-0 flex-1 flex-col gap-3 p-5">
@@ -48,7 +50,7 @@ function EbookCard({ product, to, stores = [], onDelete }) {
           {!app && files > 0 && <span className="inline-flex items-center gap-1.5"><FileText className="size-3.5" aria-hidden="true" />{files === 1 ? '1 documento' : `${files} documentos`}</span>}
           {!app && links > 0 && <span className="inline-flex items-center gap-1.5"><Link2 className="size-3.5" aria-hidden="true" />{links === 1 ? '1 enlace' : `${links} enlaces`}</span>}
         </p>
-        {product.referencePrice?.value > 0 && <p className="text-xs text-muted-foreground">Precio normal <span className="font-semibold text-foreground">{formatMoney(product.referencePrice.value, product.referencePrice.currency)}</span></p>}
+        {normalPrices.length > 0 && <p className="text-xs text-muted-foreground">Precio normal <span className="font-semibold text-foreground">{normalPrices.map(price => formatMoney(price.value, price.currency)).join(' · ')}</span></p>}
       </div>
       {app
         ? appUrl && <Button asChild variant="outline" className="relative z-10 w-full"><a href={appUrl} target="_blank" rel="noopener noreferrer">Abrir app<ArrowUpRight aria-hidden="true" /><span className="sr-only"> {product.name} en otra pestaña</span></a></Button>

@@ -77,3 +77,27 @@ export const videoLibrary = query({
     return library.filter(store => store.videos.length > 0);
   },
 });
+
+// Logos each store's quiz already uses (draft and published), so another quiz can reuse the same
+// stored file without uploading it again.
+export const logoLibrary = query({
+  args: {},
+  handler: async ctx => {
+    await requireAdmin(ctx);
+    const stores = await ctx.db.query('stores').order('desc').collect();
+    const library = await Promise.all(stores.map(async store => {
+      const items: { url: string; label: string }[] = [];
+      const add = (quiz: any, label: string) => {
+        const url = typeof quiz?.identity?.logoUrl === 'string' ? quiz.identity.logoUrl.trim() : '';
+        if (url && !items.some(item => item.url === url)) items.push({ url, label });
+      };
+      for (const landing of await ctx.db.query('landings').withIndex('by_store', q => q.eq('storeId', store._id)).collect()) {
+        const publication = landing.publicationId ? await ctx.db.get(landing.publicationId) : null;
+        add(publication?.content, 'Logo del quiz publicado');
+        add(landing.quizDraft, 'Logo del borrador del quiz');
+      }
+      return { storeId: store._id, name: store.name, items };
+    }));
+    return library.filter(store => store.items.length > 0);
+  },
+});
