@@ -10,7 +10,7 @@ import { quizCopy, quizError } from '../../shared/quiz-copy.js';
 import QuizStep from './QuizStep.jsx';
 import QuizResult from './QuizResult.jsx';
 import './quiz.css';
-import { quizTokenKey, readQuizToken } from './quiz-session.js';
+import { ensureQuizToken, readQuizToken } from './quiz-session.js';
 import { attributionArgs } from './attribution.js';
 import { detectDeviceType } from './deviceType.js';
 import { trackPageView } from '@/lib/pixel.js';
@@ -110,8 +110,9 @@ export default function Quiz({ subdomain, view }) {
   // so waiting for the configuration first would only add a round trip.
   useEffect(() => {
     let ignore = false; setBusy(true); setError('');
-    let token = readQuizToken(subdomain);
-    try { if (!token) { token = crypto.randomUUID() + crypto.randomUUID(); sessionStorage.setItem(quizTokenKey(subdomain), token); } }
+    // Storage that does not keep the token is fine: the page holds it (quiz-session.js).
+    let token;
+    try { token = ensureQuizToken(subdomain); }
     catch { setError('Please enable browser storage so we can save your quiz progress.'); setBusy(false); return; }
     start({ subdomain, token, ...attributionArgs(subdomain) }).then(value => { if (!ignore) setData(value); }, e => { if (!ignore) setError(errorText(e, 'We couldn’t load the quiz.')); }).finally(() => { if (!ignore) setBusy(false); });
     return () => { ignore = true; };
