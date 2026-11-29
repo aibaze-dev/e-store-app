@@ -83,6 +83,8 @@ export const quiz = action({
   handler: async (ctx, { quiz: value, language: target }) => {
     await requireAdmin(ctx);
     const { document, kept } = await translateDocument(assertQuiz(value), target);
+    // The quiz's fixed texts (default buttons, contact fields, errors) follow it to the new language.
+    document.identity = { ...document.identity, language: target };
     let checked;
     try { checked = assertQuiz(document); } catch { fail('La traducción no devolvió un quiz válido. Volvé a intentar; tu borrador sigue intacto.'); }
     return { quiz: checked, kept };

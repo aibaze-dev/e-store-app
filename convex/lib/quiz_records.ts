@@ -1,5 +1,5 @@
 import type { MutationCtx, Id } from './functions';
-import { forStore, resolveAddress, purchaseContent } from './landing_records';
+import { forStore, resolveAddress, purchaseContent, publishPurchase } from './landing_records';
 import { fail } from './validation';
 import { assertQuiz } from '../../shared/quiz.js';
 // assertQuiz throws a plain Error; ConvexError keeps its message visible in the panel.
@@ -17,6 +17,8 @@ export async function publishQuiz(ctx:MutationCtx,storeId:Id<'stores'>){
  const publicationId=await ctx.db.insert('quizPublications',{storeId,landingId:landing._id,content});
  await ctx.db.patch(landing._id,{publicationId,publishedAt:Date.now()});
  const store=(await ctx.db.get(storeId))!;
- if(!store.purchasePublished)await ctx.db.patch(storeId,{purchasePublished:await purchaseContent(ctx,store,true)});
+ // Without a published landing the quiz is what sells: its publication carries the checkout texts too.
+ // With one, those texts keep going live when the landing is published.
+ if(!store.purchasePublished || !(await forStore(ctx,storeId))?.published)await publishPurchase(ctx,store);
  return publicationId;
 }

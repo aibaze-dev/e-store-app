@@ -178,7 +178,10 @@ export function LandingConfigurator({ landing, store, products, hash = '', uploa
     try {
       await onSave(next, 'save');
       setSaved(JSON.stringify(next));
-      setNotice(`Landing traducida y guardada como borrador.${kept ? ` ${kept} textos quedaron como estaban porque la traducción cambiaba sus variables entre llaves.` : ''} Revisala y publicala.`);
+      const left = kept ? ` ${kept} textos quedaron como estaban porque la traducción cambiaba sus variables entre llaves.` : '';
+      // Without a landing of its own, a store still has the checkout and post-purchase texts to translate.
+      setNotice(form.content.hero.title ? `Landing traducida y guardada como borrador.${left} Revisala y publicala.`
+        : `Checkout y post-compra traducidos y guardados como borrador.${left} Se publican desde Checkout, o al publicar el quiz.`);
     } catch (failure) { setError(`La landing se tradujo, pero no se pudo guardar. ${errorText(failure, 'Revisá el formulario y guardá el borrador.')}`); }
   };
   const changeItem = (key, index, patch) => change(key, { items: content[key].items.map((item, i) => i === index ? { ...item, ...patch } : item) });
@@ -615,8 +618,9 @@ export function LandingConfigurator({ landing, store, products, hash = '', uploa
     <Tabs.List className="landing-settings-tabs" aria-label="Configuración de la tienda">
       {LANDING_TABS.map(tab => <Tabs.Trigger key={tab.id} value={tab.id} disabled={Boolean(busy)}>{tab.label}</Tabs.Trigger>)}
     </Tabs.List>
-    <div hidden={activeTab !== 'landing'}><LandingWizard storeId={storeId} content={content} hasContent={Boolean(content.hero.title)} disabled={Boolean(busy)} onApply={applyGenerated} onClone={applyCloned} />
-      {onTranslate && content.hero.title && <TranslateControl what="la landing" disabled={Boolean(busy)} onBusy={value => setBusy(value ? 'translate' : '')} onTranslate={applyTranslation} />}</div>
+    <div hidden={activeTab !== 'landing'}><LandingWizard storeId={storeId} content={content} hasContent={Boolean(content.hero.title)} disabled={Boolean(busy)} onApply={applyGenerated} onClone={applyCloned} /></div>
+    {/* Also on the Checkout tab and without a landing title: a store that sells only through its quiz or its checkout translates those texts here. */}
+    {onTranslate && <div hidden={!['landing', 'checkout'].includes(activeTab)}><TranslateControl what={content.hero.title ? 'la landing' : 'el checkout'} disabled={Boolean(busy)} onBusy={value => setBusy(value ? 'translate' : '')} onTranslate={applyTranslation} /></div>}
     {(todo.length > 0 || optional > 0) && <section className={`landing-attention-summary ${todo.length > 0 ? 'is-need' : ''}`} aria-labelledby="landing-attention-title">
       <h2 id="landing-attention-title">{todo.length > 0 && <TriangleAlert aria-hidden="true" />}{todo.length > 0 ? `Qué revisar antes de publicar (${todo.length})` : 'Nada pendiente para publicar'}</h2>
       {todo.length > 0 && <ul>{todo.map((item, index) => <li key={index}><button type="button" onClick={() => openSection(item.id)}><span>{SECTIONS[item.id][0]}</span><span><strong>{SECTIONS[item.id][1]}</strong>{item.text}</span></button></li>)}</ul>}

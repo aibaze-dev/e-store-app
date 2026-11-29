@@ -9,6 +9,7 @@ import { landingUrls } from '@/lib/site.js';
 import { ExternalLink } from 'lucide-react';
 import { QuizPreview } from '@/storefront/Quiz.jsx';
 import { clone, migrateGaugeRanges, removeCalculation, removeOption, validateQuiz } from '../../shared/quiz.js';
+import { STORE_LANGUAGES } from '../../shared/languages.js';
 import QuizWizard from './QuizWizard.jsx';
 import TranslateControl from './TranslateControl.jsx';
 import QuizBuilder from './QuizBuilder.jsx';
@@ -58,6 +59,9 @@ export function QuizEditorForm({initial,subdomain:address,settingsPath,backTo,vi
     {tab==='Contenido'&&<QuizBuilder quiz={quiz} view={view} set={set}/>}
     {tab==='Diseño'&&<div className="qe-card qe-stack"><h2>Marca y colores</h2><ImageField label="Logo" value={quiz.identity.logoUrl} onChange={logoUrl=>set({identity:{...quiz.identity,logoUrl}})}/>
      {Object.entries({name:'Nombre de marca',color:'Color de botones',background:'Color de fondo',textColor:'Color de texto'}).map(([key,label])=><QField key={key} label={label} type={['color','background','textColor'].includes(key)?'color':'text'} value={quiz.identity[key]} onChange={value=>set({identity:{...quiz.identity,[key]:value}})}/>)}
+     {/* Default buttons, contact fields and errors are not written in the quiz: they follow this language. */}
+     <QField label="Idioma de los textos fijos (botones por defecto, campos de contacto y errores)"><select value={quiz.identity.language??''} onChange={e=>{const {language:_previous,...identity}=quiz.identity;set({identity:e.target.value?{...identity,language:e.target.value}:identity});}}>
+      <option value="">El idioma de la tienda</option>{STORE_LANGUAGES.map(({code,name})=><option key={code} value={code}>{name}</option>)}</select></QField>
      <details><summary>Enlaces y textos de navegación</summary>
       {Object.entries({backText:'Botón Atrás',skipText:'Botón Omitir',termsUrl:'Términos (URL)',privacyUrl:'Privacidad (URL)'}).map(([key,label])=><QField key={key} label={label} value={quiz.identity[key]} onChange={value=>set({identity:{...quiz.identity,[key]:value}})}/>)}</details>
     </div>}

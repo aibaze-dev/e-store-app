@@ -6,6 +6,7 @@ import { ChevronLeft } from 'lucide-react';
 import { api } from '@/lib/api.js';
 import { formatMoney, errorText } from '@/lib/format.js';
 import { contextFor, effectiveStep, initialSession, advanceSession, applicableQuestions, QUESTION_TYPES, validateAnswer } from '../../shared/quiz.js';
+import { quizCopy, quizError } from '../../shared/quiz-copy.js';
 import QuizStep from './QuizStep.jsx';
 import QuizResult from './QuizResult.jsx';
 import './quiz.css';
@@ -20,7 +21,9 @@ export function quizTheme(identity = {}) {
   return { '--quiz-accent': identity.color || '#2e8b62', '--quiz-bg': identity.background || '#f6f3ef', '--quiz-text': identity.textColor || '#1c2530' };
 }
 
-export function QuizPlayer({ quiz, session, view, onCommand, onCheckout, busy = false, error = '', preview = false }) {
+// `language` is the store's; the quiz's own language, when it has one, wins (shared/quiz-copy.js).
+export function QuizPlayer({ quiz, session, view, language, onCommand, onCheckout, busy = false, error = '', preview = false }) {
+  const copy = quizCopy(quiz, language ?? view?.store?.language);
   const [value, setValue] = useState(null), [validation, setValidation] = useState('');
   const screenRef = useRef(null), submitting = useRef(false);
   useEffect(() => {
@@ -39,7 +42,7 @@ export function QuizPlayer({ quiz, session, view, onCommand, onCheckout, busy = 
   }, [quiz, session.currentStep, preview]);
   const context = contextFor(quiz, session.answers), raw = quiz.steps.find(s => s.id === session.currentStep), step = raw && effectiveStep(raw, context);
   const result = session.currentStep === null ? (quiz.results.find(r => r.id === session.resultId) || quiz.results.find(r => r.default)) : null;
-  if (!step && !result) return <p className="p-8">This quiz has no screens available.</p>;
+  if (!step && !result) return <p className="p-8">{copy.noScreens}</p>;
   const questions = applicableQuestions(quiz, session), done = session.history.filter(id => questions.includes(id)).length;
   const position = Math.min(done + (QUESTION_TYPES.includes(step?.type) ? 1 : 0), questions.length);
   const progress = result ? 1 : questions.length ? Math.max(done, position - .5) / questions.length : 0;
@@ -53,18 +56,18 @@ export function QuizPlayer({ quiz, session, view, onCommand, onCheckout, busy = 
   return <div className={`quiz-public ${preview ? 'is-preview' : ''}`} style={quizTheme(identity)}>
     <header className="quiz-header">
       <div className="quiz-header-row">
-        {session.history.length > 0 && !result ? <button type="button" className="quiz-back" disabled={busy} onClick={() => onCommand('back', null)} aria-label={identity.backText || 'Back'}><ChevronLeft aria-hidden="true" /></button> : <span className="quiz-back" aria-hidden="true" />}
+        {session.history.length > 0 && !result ? <button type="button" className="quiz-back" disabled={busy} onClick={() => onCommand('back', null)} aria-label={identity.backText || copy.back}><ChevronLeft aria-hidden="true" /></button> : <span className="quiz-back" aria-hidden="true" />}
         <span className="quiz-brand">{identity.logoUrl ? <img src={identity.logoUrl} alt={identity.name} /> : identity.name}</span>
         <span className="quiz-counter">{!result && QUESTION_TYPES.includes(step?.type) && questions.length > 0 ? <><strong>{position}</strong>/{questions.length}</> : ''}</span>
       </div>
-      <div className="quiz-progress" role="progressbar" aria-label="Quiz progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress * 100)}><span style={{ width: `${progress * 100}%` }} /></div>
+      <div className="quiz-progress" role="progressbar" aria-label={copy.progress} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress * 100)}><span style={{ width: `${progress * 100}%` }} /></div>
     </header>
     {preview && <p className="quiz-preview-label">Vista previa · no guarda contactos, pagos ni eventos</p>}
     <main className="quiz-column" ref={screenRef} key={session.currentStep ?? 'result'}>
-      {result ? <QuizResult result={result} context={context} view={view} onCheckout={onCheckout} busy={busy} preview={preview} />
-        : <QuizStep step={step} context={context} value={value} setValue={v => { setValue(v); setValidation(''); }} next={next} busy={busy} skipText={identity.skipText} view={view} onCheckout={onCheckout} />}
-      {(error || validation) && <p role="alert" className="quiz-error">{validation || error}</p>}
-      {(identity.termsUrl || identity.privacyUrl) && <footer className="quiz-legal">{identity.termsUrl && <a href={identity.termsUrl}>Terms</a>}{identity.privacyUrl && <a href={identity.privacyUrl}>Privacy</a>}</footer>}
+      {result ? <QuizResult result={result} context={context} view={view} copy={copy} onCheckout={onCheckout} busy={busy} preview={preview} />
+        : <QuizStep step={step} context={context} value={value} setValue={v => { setValue(v); setValidation(''); }} next={next} busy={busy} skipText={identity.skipText} view={view} copy={copy} onCheckout={onCheckout} />}
+      {(error || validation) && <p role="alert" className="quiz-error">{quizError(copy, validation || error)}</p>}
+      {(identity.termsUrl || identity.privacyUrl) && <footer className="quiz-legal">{identity.termsUrl && <a href={identity.termsUrl}>{copy.terms}</a>}{identity.privacyUrl && <a href={identity.privacyUrl}>{copy.privacy}</a>}</footer>}
     </main>
   </div>;
 }
@@ -150,20 +153,23 @@ export default function Quiz({ subdomain, view }) {
     } catch (e) { setError(errorText(e, 'We couldn’t continue. Please try again.')); }
     finally { setBusy(false); }
   }
-  if (config === null) return <p className="p-8">This quiz is not available.</p>;
-  if (!data) return <QuizLoader identity={config?.identity} error={error} onRetry={() => setRetry(n => n + 1)} />;
-  return <QuizPlayer quiz={data.quiz} session={data.session} view={view} onCommand={command} onCheckout={checkout} busy={busy} error={error} />;
+  // Before the session arrives, the published quiz or the store already tell the language.
+  const language = data?.language ?? view?.store?.language;
+  const copy = quizCopy(data?.quiz ?? config, language);
+  if (config === null) return <p className="p-8">{copy.unavailable}</p>;
+  if (!data) return <QuizLoader identity={config?.identity} copy={copy} error={error} onRetry={() => setRetry(n => n + 1)} />;
+  return <QuizPlayer quiz={data.quiz} session={data.session} view={view} language={language} onCommand={command} onCheckout={checkout} busy={busy} error={error} />;
 }
 
 // Shown while the session starts: an animated ring in the quiz's own colors. Until those
 // colors arrive the ring is a neutral slate blue, never the default green.
 const NEUTRAL_LOADER = { color: '#64748b', background: '#f5f6f8', textColor: '#1c2530' };
-function QuizLoader({ identity, error, onRetry }) {
+function QuizLoader({ identity, copy, error, onRetry }) {
   return <div className="quiz-public quiz-loading" style={quizTheme(identity || NEUTRAL_LOADER)}>
     {error ? <div className="quiz-loading-error" role="alert">
-      <p>{error}</p>
-      <button type="button" className="quiz-loading-retry" onClick={onRetry}>Try again</button>
-    </div> : <div className="quiz-loader" role="status" aria-label="Loading quiz">
+      <p>{quizError(copy, error)}</p>
+      <button type="button" className="quiz-loading-retry" onClick={onRetry}>{copy.tryAgain}</button>
+    </div> : <div className="quiz-loader" role="status" aria-label={copy.loading}>
       <span className="quiz-loader-glow" aria-hidden="true" />
       <svg className="quiz-loader-ring" viewBox="0 0 100 100" aria-hidden="true">
         <defs>

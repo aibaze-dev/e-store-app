@@ -16,7 +16,7 @@ export const LANGUAGE_VARIANTS = {
 const SKIP_KEYS = new Set([
   'id', 'type', 'template', 'layout', 'imageLayout', 'mode', 'ref', 'operator', 'op', 'tone', 'display',
   'format', 'timerMode', 'paymentLocale', 'noticeRegion', 'color', 'background', 'textColor', 'accentColor',
-  'icon', 'unitIcon', 'exitEmoji', 'supportEmail', 'stepId', 'optionId', 'resultId',
+  'icon', 'unitIcon', 'exitEmoji', 'supportEmail', 'stepId', 'optionId', 'resultId', 'language',
 ]);
 const STRUCTURAL = /(url|Id|Ids)$/i;
 const NOT_COPY = /^(https?:\/\/|mailto:|#[0-9a-f]{3,8}$|[^@\s]+@[^@\s]+\.[^@\s]+$)/i;

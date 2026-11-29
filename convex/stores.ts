@@ -1,4 +1,4 @@
-import { forStore, setAddress } from './lib/landing_records';
+import { forStore, setAddress, resolveAddress, purchaseContent, publishPurchase } from './lib/landing_records';
 import { v } from 'convex/values';
 import { mutation, query, type MutationCtx } from './lib/functions';
 import { requireAdmin } from './lib/permissions';
@@ -108,6 +108,7 @@ export const list = query({
       const main = await ctx.db.get(store.offer.mainProductId);
       const classic = await forStore(ctx, store._id), quiz = await forStore(ctx, store._id, 'quiz');
       const landing = classic?.published ? classic : quiz?.publicationId ? quiz : classic ?? quiz;
+      const live = Boolean(landing?.published || landing?.publicationId);
       return {
         _id: store._id,
         name: store.name,
@@ -117,7 +118,8 @@ export const list = query({
         price: store.offer.price,
         mainProductName: storeProductName(main, store.language) ?? '',
         subdomain: landing?.subdomain ?? '',
-        published: Boolean(landing?.published || landing?.publicationId),
+        // A checkout opened on its own counts: the store already has a link that sells.
+        published: live || Boolean(store.directCheckout && landing),
       };
     }));
   },
@@ -188,6 +190,37 @@ export const update = mutation({
     // A patch: the address and the purchase pages are saved by the landing editor and stay as they are,
     // and so does the downsell when the caller does not send it.
     await ctx.db.patch(id, { ...next, ...(checkout ? { checkout } : {}) });
+    return id;
+  },
+});
+
+// The checkout on its own: /checkout stays open while neither the landing nor the quiz is
+// published. Orders point to a landing, so a store that never saved one gets its draft row here.
+export const setDirectCheckout = mutation({
+  args: { id: v.id('stores'), enabled: v.boolean() },
+  handler: async (ctx, { id, enabled }) => {
+    await requireAdmin(ctx);
+    const store = await ctx.db.get(id);
+    if (!store) fail('La tienda ya no existe.');
+    if (enabled) {
+      const rows = await ctx.db.query('landings').withIndex('by_store', q => q.eq('storeId', id)).collect();
+      if (rows.length === 0) await ctx.db.insert('landings', { storeId: id, subdomain: await resolveAddress(ctx, id), template: 'classic', draft: await purchaseContent(ctx, store, true) });
+      // The first time, the saved checkout texts go live with it.
+      if (!store.purchasePublished) await publishPurchase(ctx, store);
+    }
+    await ctx.db.patch(id, { directCheckout: enabled });
+    return id;
+  },
+});
+
+// Publishes the saved checkout, /oferta and /gracias texts without publishing a landing.
+export const publishCheckoutTexts = mutation({
+  args: { id: v.id('stores') },
+  handler: async (ctx, { id }) => {
+    await requireAdmin(ctx);
+    const store = await ctx.db.get(id);
+    if (!store) fail('La tienda ya no existe.');
+    await publishPurchase(ctx, store);
     return id;
   },
 });

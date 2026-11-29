@@ -44,7 +44,7 @@ export function LandingsView({ storeId, rows, quiz, onPublish, onUnpublish }) {
     <header className="landings-heading">
       <p className="text-xs font-semibold tracking-widest text-primary uppercase">Una oferta · dos recorridos</p>
       <h1 className="text-3xl font-semibold tracking-tight">Landings</h1>
-      <p className="max-w-2xl text-sm leading-6 text-muted-foreground">Publicá cada experiencia por separado. Las dos comparten checkout, precios, bonos y entrega.</p>
+      <p className="max-w-2xl text-sm leading-6 text-muted-foreground">Publicá cada experiencia por separado: alcanza con una. Las dos comparten checkout, precios, bonos y entrega; sin landing publicada, la dirección de la tienda abre el quiz.</p>
       <p className="text-sm font-medium">{liveCount === 0 ? 'Ninguna publicada todavía' : liveCount === 1 ? '1 de 2 publicada' : 'Las 2 están publicadas'}</p>
     </header>
     <ErrorAlert>{error}</ErrorAlert>

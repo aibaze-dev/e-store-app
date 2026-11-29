@@ -137,5 +137,7 @@ export const returningPurchase = query({
 
 export const getCheckout = query({args:{subdomain:v.string()},handler:async(ctx,{subdomain})=>{
  const record=await checkoutRecord(ctx,subdomain); if(!record)return null;
- return buildLandingView(ctx,record.store,record.landing,await purchaseContent(ctx,record.store));
+ const view=await buildLandingView(ctx,record.store,record.landing,await purchaseContent(ctx,record.store));
+ // `home`: what the store's address shows (landing, quiz or checkout), for redirects and back links.
+ return view && {...view,home:record.home};
 }});

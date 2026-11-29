@@ -193,7 +193,7 @@ export default function StoreFormPage({ section }) {
     </div>
 
     {show('settings') && <Card>
-      <CardHeader><CardTitle>Campaña</CardTitle><CardDescription>Solo las tiendas activas con landing publicada reciben visitas y ventas.</CardDescription></CardHeader>
+      <CardHeader><CardTitle>Campaña</CardTitle><CardDescription>Solo las tiendas activas reciben visitas y ventas: con la landing o el quiz publicados, o con el checkout abierto por separado.</CardDescription></CardHeader>
       <CardContent className="grid gap-5 sm:grid-cols-2">
         <Field label="Nombre" className="sm:col-span-2">{props => <Input {...props} value={form.name} onChange={event => set({ name: event.target.value })} maxLength={120} required disabled={busy} />}</Field>
         <Field label="Subdominio" hint="Minúsculas, números y guiones. Es la dirección pública de la landing clásica y del quiz; guardar un cambio lo aplica de inmediato. Solo se edita acá." className="sm:col-span-2">{props => <Input {...props} value={form.subdomain} onChange={event => set({ subdomain: event.target.value })} maxLength={63} autoCapitalize="none" spellCheck={false} disabled={busy} />}</Field>

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, ChevronRight, CircleCheck, CircleX, Info, TriangleAlert } from 'lucide-react';
 import { feedbackFor, hasOptionFeedback, isRequired, personalize, QUESTION_TYPES } from '../../shared/quiz.js';
+import { quizText } from '../../shared/quiz-copy.js';
 import { QuizBlocks } from './QuizResult.jsx';
 
 export const Media = ({ src, alt = '', className = 'quiz-image', priority = false }) => src ? <img className={className} src={src} alt={alt} loading={priority ? 'eager' : 'lazy'} fetchPriority={priority ? 'high' : undefined} decoding="async" onError={e => { e.currentTarget.hidden = true; }} /> : null;
@@ -33,7 +34,7 @@ function Options({ step, value, onSelect, t, instant }) {
 }
 
 // Checklist that fills up over durationMs and then advances on its own.
-function Loading({ step, t, onDone }) {
+function Loading({ step, t, copy, onDone }) {
   const [progress, setProgress] = useState(0), [stuck, setStuck] = useState(false);
   const done = useRef(false);
   useEffect(() => {
@@ -63,7 +64,7 @@ function Loading({ step, t, onDone }) {
       </li>)}
     </ul>}
     {/* Only if saving the automatic step failed: lets the visitor retry by hand. */}
-    {stuck && <button className="quiz-primary" type="submit">Continue</button>}
+    {stuck && <button className="quiz-primary" type="submit">{copy.continue}</button>}
   </div>;
 }
 
@@ -74,7 +75,7 @@ export function StepImage({ step, t, layout }) {
 }
 
 // One quiz screen. `next(answer)` validates and saves; the parent owns the answer state.
-export default function QuizStep({ step, context, value, setValue, next, busy, skipText, view, onCheckout }) {
+export default function QuizStep({ step, context, value, setValue, next, busy, skipText, view, copy, onCheckout }) {
   const t = text => personalize(text, context);
   const options = step.options || [];
   const choice = step.type === 'single' || (step.type === 'intro' && options.length > 0);
@@ -104,13 +105,13 @@ export default function QuizStep({ step, context, value, setValue, next, busy, s
       {step.videoUrl && <video controls preload="metadata" src={step.videoUrl} aria-label={t(step.title)} />}
 
       {options.length > 0 && ['intro', 'single', 'multiple'].includes(step.type) && <Options step={step} value={value} onSelect={select} t={t} instant={instant} />}
-      {step.type === 'loading' && <><h1 className="quiz-title">{t(step.title)}</h1><Loading step={step} t={t} onDone={() => next(null)} />{step.description && <p className="quiz-description">{t(step.description)}</p>}</>}
+      {step.type === 'loading' && <><h1 className="quiz-title">{t(step.title)}</h1><Loading step={step} t={t} copy={copy} onDone={() => next(null)} />{step.description && <p className="quiz-description">{t(step.description)}</p>}</>}
       {step.type === 'number' && <label className="quiz-number"><span className="sr-only">{t(step.inputLabel) || t(step.title)}</span>
         <input type="number" inputMode="decimal" step="any" min={step.min} max={step.max} placeholder={t(step.placeholder) || '0'} value={value ?? ''} onChange={e => setValue(e.target.value === '' ? '' : Number(e.target.value))} />
         {step.suffix && <span className="quiz-number-suffix">{t(step.suffix)}</span>}
       </label>}
       {step.type === 'measure' && <div className="quiz-measure">
-        {step.units.length > 1 && <div className="quiz-units" role="group" aria-label="Unit">{step.units.map(u => <button type="button" key={u.id} aria-pressed={(value?.unit || step.units[0].id) === u.id} onClick={() => setValue({ value: value?.value ?? '', unit: u.id })}>{u.label}</button>)}</div>}
+        {step.units.length > 1 && <div className="quiz-units" role="group" aria-label={copy.unit}>{step.units.map(u => <button type="button" key={u.id} aria-pressed={(value?.unit || step.units[0].id) === u.id} onClick={() => setValue({ value: value?.value ?? '', unit: u.id })}>{u.label}</button>)}</div>}
         <label className="quiz-number"><span className="sr-only">{t(step.title)}</span>
           <input type="number" inputMode="decimal" step="any" placeholder={t(step.placeholder) || '0'} value={value?.value ?? ''} onChange={e => setValue({ unit: value?.unit || step.units[0].id, value: e.target.value === '' ? '' : Number(e.target.value) })} />
           <span className="quiz-number-suffix">{step.units.find(u => u.id === (value?.unit || step.units[0].id))?.label}</span>
@@ -121,17 +122,17 @@ export default function QuizStep({ step, context, value, setValue, next, busy, s
           : <input type="date" min={step.minDate} max={step.maxDate} value={value ?? ''} onChange={e => setValue(e.target.value)} />}
       </label>}
       {step.type === 'contact' && <div className="quiz-contact">
-        <label className="quiz-field"><span>Name{step.nameRequired ? '' : ' (optional)'}</span><input autoComplete="given-name" maxLength={120} required={step.nameRequired} placeholder="Your name" value={value?.name || ''} onChange={e => setValue({ ...value, name: e.target.value })} /></label>
-        <label className="quiz-field"><span>Email{step.emailRequired ? '' : ' (optional)'}</span><input type="email" autoComplete="email" maxLength={254} required={step.emailRequired} placeholder="you@email.com" value={value?.email || ''} onChange={e => setValue({ ...value, email: e.target.value })} /></label>
+        <label className="quiz-field"><span>{step.nameRequired ? copy.name : quizText(copy, 'optional', { campo: copy.name })}</span><input autoComplete="given-name" maxLength={120} required={step.nameRequired} placeholder={copy.namePlaceholder} value={value?.name || ''} onChange={e => setValue({ ...value, name: e.target.value })} /></label>
+        <label className="quiz-field"><span>{step.emailRequired ? copy.email : quizText(copy, 'optional', { campo: copy.email })}</span><input type="email" autoComplete="email" maxLength={254} required={step.emailRequired} placeholder={copy.emailPlaceholder} value={value?.email || ''} onChange={e => setValue({ ...value, email: e.target.value })} /></label>
         {step.consentText && <label className="quiz-consent"><input type="checkbox" checked={value?.consent === true} onChange={e => setValue({ ...value, consent: e.target.checked })} />{t(step.consentText)}</label>}
       </div>}
 
       <div aria-live="polite"><FeedbackCard feedback={feedback} t={t} /></div>
-      <QuizBlocks blocks={step.blocks} context={context} view={view} onCheckout={onCheckout} busy={busy} />
+      <QuizBlocks blocks={step.blocks} context={context} view={view} copy={copy} onCheckout={onCheckout} busy={busy} />
       <StepImage step={step} t={t} layout="hero-bottom" />
 
-      {!instant && step.type !== 'loading' && <div className="quiz-cta-bar"><button className="quiz-primary" type="submit" disabled={blocked}>{busy ? 'Saving…' : t(step.buttonText) || 'Continue'}</button></div>}
-      {question && !isRequired(step) && <button type="button" className="quiz-skip" onClick={() => next(null)}>{skipText || 'Skip'}</button>}
+      {!instant && step.type !== 'loading' && <div className="quiz-cta-bar"><button className="quiz-primary" type="submit" disabled={blocked}>{busy ? copy.saving : t(step.buttonText) || copy.continue}</button></div>}
+      {question && !isRequired(step) && <button type="button" className="quiz-skip" onClick={() => next(null)}>{skipText || copy.skip}</button>}
     </fieldset>
   </form>;
 }

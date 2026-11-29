@@ -13,17 +13,31 @@ export async function publicStore(ctx: QueryCtx, subdomain: string) {
   const fallback = legacy && await ctx.db.get(legacy.storeId);
   return fallback && (!fallback.subdomain || fallback.subdomain === address) ? fallback : null;
 }
+// An active store sells through its published landing, its published quiz or, with neither,
+// a checkout the seller opened on its own. `home` is what the store's address shows.
 export async function checkoutRecord(ctx: QueryCtx, subdomain: string) {
   const store = await publicStore(ctx, subdomain);
   if (!store || store.status !== 'active') return null;
   const rows = await ctx.db.query('landings').withIndex('by_store', q => q.eq('storeId', store._id)).collect();
-  const landing = rows.find(row => row.template !== 'quiz' && row.published) ?? rows.find(row => row.template === 'quiz' && row.publicationId);
-  return landing ? { store, landing } : null;
+  const classic = rows.find(row => row.template !== 'quiz' && row.published);
+  if (classic) return { store, landing: classic, home: 'landing' as const };
+  const quiz = rows.find(row => row.template === 'quiz' && row.publicationId);
+  if (quiz) return { store, landing: quiz, home: 'quiz' as const };
+  // Orders keep a landing ID: the checkout on its own uses the store's draft row.
+  const draft = store.directCheckout ? rows.find(row => row.template !== 'quiz') ?? rows[0] : undefined;
+  return draft ? { store, landing: draft, home: 'checkout' as const } : null;
 }
 export async function purchaseContent(ctx: QueryCtx, store: Doc<'stores'>, draft = false) {
   const saved = draft ? store.purchaseDraft : store.purchasePublished;
   const classic = saved ? null : await forStore(ctx, store._id);
   return saved ?? (draft ? classic?.draft : classic?.published) ?? { ...EMPTY_CONTENT, promotion: { ...EMPTY_CONTENT.promotion, enabled: false }, guarantee: { ...EMPTY_CONTENT.guarantee, enabled: false } };
+}
+// The checkout, /oferta and /gracias show the texts published here, whichever experience leads to them.
+export async function publishPurchase(ctx: MutationCtx, store: Doc<'stores'>) {
+  // With nothing saved to publish, the texts already live stay: the defaults never replace them.
+  const saved = store.purchaseDraft ?? (await forStore(ctx, store._id))?.draft;
+  if (!saved && store.purchasePublished) return;
+  await ctx.db.patch(store._id, { purchasePublished: saved ?? await purchaseContent(ctx, store, true) });
 }
 export async function setAddress(ctx: MutationCtx, storeId: Id<'stores'>, address: string) {
   const subdomain = cleanSubdomain(address);

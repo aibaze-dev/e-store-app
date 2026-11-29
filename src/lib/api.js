@@ -12,7 +12,7 @@ export const api = {
   auth: { getCurrentUser: ref('auth:getCurrentUser') },
   access: { check: ref('access:check') },
   products: { artifactTitle: ref('products:artifactTitle'), getByArtifactSlug: ref('products:getByArtifactSlug'), saveArtifact: ref('products:saveArtifact'), list: ref('products:list'), storeUsage: ref('products:storeUsage'), get: ref('products:get'), create: ref('products:create'), update: ref('products:update'), removeEbook: ref('products:removeEbook') },
-  stores: { list: ref('stores:list'), get: ref('stores:get'), create: ref('stores:create'), update: ref('stores:update'), updateCheckout: ref('stores:updateCheckout'), setSubdomain: ref('stores:setSubdomain') },
+  stores: { list: ref('stores:list'), get: ref('stores:get'), create: ref('stores:create'), update: ref('stores:update'), updateCheckout: ref('stores:updateCheckout'), setSubdomain: ref('stores:setSubdomain'), setDirectCheckout: ref('stores:setDirectCheckout'), publishCheckoutTexts: ref('stores:publishCheckoutTexts') },
   landings: {list:ref('landings:list'),cloneSources:ref('landings:cloneSources'),cloneFrom:ref('landings:cloneFrom'),unpublish:ref('landings:unpublish'), getForStore: ref('landings:getForStore'), preview: ref('landings:preview'), saveDraft: ref('landings:saveDraft'), publish: ref('landings:publish') },
   landingWizard: { generate: ref('landing_wizard:generate'), importPrompt: ref('landing_wizard:importPrompt'), importJson: ref('landing_wizard:importJson') },
   adTotals: { list: ref('ad_totals:list'), save: ref('ad_totals:save') },

@@ -45,17 +45,24 @@ export function ShareLink({ label, url, icon: Icon, enabled }) {
 
 export function StoreDashboardView({ store, summary, landing, quiz, orders, products }) {
   const basePath = storePath(store._id);
-  const publicUrl = landing?.subdomain ? landingUrls(landing.subdomain).path : '';
+  const address = store.subdomain || landing?.subdomain || quiz?.subdomain;
+  const publicUrl = address ? landingUrls(address).path : '';
+  const active = store.status === 'active';
   const published = Boolean(landing?.published);
-  const available = published && store.status === 'active';
-  const quizBaseUrl = quiz?.subdomain ? landingUrls(quiz.subdomain).path : publicUrl;
-  const quizUrl = quizBaseUrl ? `${quizBaseUrl}/quiz` : '';
-  const quizAvailable = Boolean(quiz?.publicationId) && store.status === 'active';
+  const quizPublished = Boolean(quiz?.publicationId);
+  // The store sells through its landing, its quiz or a checkout opened on its own.
+  const selling = published || quizPublished || Boolean(store.directCheckout && (landing || quiz));
+  const available = selling && active;
+  const landingAvailable = published && active;
+  const quizUrl = publicUrl ? `${publicUrl}/quiz` : '';
+  const quizAvailable = quizPublished && active;
   const pendingChanges = published && JSON.stringify(landing.draft) !== JSON.stringify(landing.published);
+  const live = published ? 'Tu landing ya está publicada.' : quizPublished ? 'Tu quiz ya está publicado.' : 'Tu checkout ya está abierto.';
+  const edit = published ? ['landing', 'Editar landing'] : quizPublished ? ['quiz', 'Editar quiz'] : ['landings', 'Preparar landing o quiz'];
   const checks = [
     { label: 'Oferta principal configurada', done: Boolean(store.offer.mainProductId), to: `${basePath}/productos` },
-    { label: 'Landing publicada', done: published, to: `${basePath}/landing` },
-    { label: 'Tienda activa', done: store.status === 'active', to: `${basePath}/configuracion` },
+    { label: 'Landing, quiz o checkout publicado', done: selling, to: `${basePath}/landings` },
+    { label: 'Tienda activa', done: active, to: `${basePath}/configuracion` },
     { label: 'Meta Pixel configurado', done: pixelIds(store.tracking).length > 0, optional: true, to: `${basePath}/configuracion` },
   ];
 
@@ -66,7 +73,7 @@ export function StoreDashboardView({ store, summary, landing, quiz, orders, prod
         <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{store.name}</h1>
         <p className="text-sm leading-6 text-muted-foreground">Tu oferta, tus links y la actividad de esta tienda, en un solo lugar.</p>
       </div>
-      <Badge variant={available ? 'secondary' : 'outline'} className="px-3 py-1.5">{available ? 'Landing disponible' : 'En preparación'}</Badge>
+      <Badge variant={available ? 'secondary' : 'outline'} className="px-3 py-1.5">{available ? 'Tienda disponible' : 'En preparación'}</Badge>
     </div>
 
     <div className="dashboard-columns">
@@ -75,19 +82,21 @@ export function StoreDashboardView({ store, summary, landing, quiz, orders, prod
           <div className="dashboard-welcome">
             <div className="max-w-xl space-y-4">
               <span className="inline-flex items-center gap-2 text-xs font-semibold tracking-wide text-primary uppercase"><Sparkles className="size-4" aria-hidden="true" />Una campaña. Todo conectado.</span>
-              <h2 className="text-2xl leading-tight font-semibold tracking-tight sm:text-3xl">{available ? 'Tu landing ya está publicada.' : 'Dale forma a tu próxima venta.'}</h2>
-              <p className="max-w-lg text-sm leading-7 text-muted-foreground">{available ? 'Compartí tu landing, tu quiz o llevá a tus compradores directamente al checkout. Administrá todo desde esta tienda.' : 'Configurá tu oferta, publicá la landing y activá la tienda para empezar a compartirla.'}</p>
-              <Button asChild variant="outline"><Link to={`${basePath}/landing`}>{published ? 'Editar landing' : 'Preparar landing'}<ArrowRight aria-hidden="true" /></Link></Button>
+              <h2 className="text-2xl leading-tight font-semibold tracking-tight sm:text-3xl">{available ? live : 'Dale forma a tu próxima venta.'}</h2>
+              <p className="max-w-lg text-sm leading-7 text-muted-foreground">{available ? 'Compartí tu landing, tu quiz o llevá a tus compradores directamente al checkout. Administrá todo desde esta tienda.' : 'Configurá tu oferta, publicá la landing o el quiz y activá la tienda para empezar a compartirla.'}</p>
+              <Button asChild variant="outline"><Link to={`${basePath}/${edit[0]}`}>{edit[1]}<ArrowRight aria-hidden="true" /></Link></Button>
             </div>
             <div className="dashboard-product" aria-hidden="true"><BookOpen strokeWidth={1.2} /><span>Tu ebook</span></div>
           </div>
           <div className="space-y-4 p-5 sm:p-7">
             <h2 id="share-heading" className="flex items-center gap-2 text-sm font-semibold"><Link2 className="size-4 text-primary" aria-hidden="true" />Tus links para compartir</h2>
-            <ShareLink key={`landing-${publicUrl}`} label="Landing de la tienda" url={publicUrl} icon={Globe} enabled={available} />
+            <ShareLink key={`landing-${publicUrl}`} label="Landing de la tienda" url={publicUrl} icon={Globe} enabled={landingAvailable} />
             <ShareLink key={`quiz-${quizUrl}`} label="Quiz" url={quizUrl} icon={ListChecks} enabled={quizAvailable} />
             <ShareLink key={`checkout-${publicUrl}`} label="Checkout" url={publicUrl ? `${publicUrl}/checkout` : ''} icon={ShoppingCart} enabled={available} />
-            {!available && <p className="text-xs leading-6 text-muted-foreground">Los links de landing y checkout se habilitan cuando la tienda está activa y la landing está publicada. <Link to={`${basePath}/${published ? 'configuracion' : 'landing'}`} className="font-medium underline underline-offset-4">Completar configuración</Link></p>}
-            {!quizAvailable && <p className="text-xs leading-6 text-muted-foreground">El link del quiz se habilita cuando está publicado y la tienda está activa. <Link to={`${basePath}/${store.status === 'active' ? 'quiz' : 'configuracion'}`} className="font-medium underline underline-offset-4">{store.status === 'active' ? 'Configurar quiz' : 'Activar tienda'}</Link></p>}
+            {!active && <p className="text-xs leading-6 text-muted-foreground">Los links se habilitan cuando la tienda está activa. <Link to={`${basePath}/configuracion`} className="font-medium underline underline-offset-4">Activar tienda</Link></p>}
+            {active && !selling && <p className="text-xs leading-6 text-muted-foreground">Publicá la landing o el quiz para habilitar sus links y el checkout. También podés abrir solo el checkout. <Link to={`${basePath}/landings`} className="font-medium underline underline-offset-4">Ver landings</Link> · <Link to={`${basePath}/checkout`} className="font-medium underline underline-offset-4">Abrir el checkout</Link></p>}
+            {active && selling && !published && <p className="text-xs leading-6 text-muted-foreground">Sin landing publicada, la dirección de la tienda lleva {quizPublished ? 'al quiz' : 'al checkout'}.</p>}
+            {active && selling && !quizPublished && <p className="text-xs leading-6 text-muted-foreground">El link del quiz se habilita cuando lo publicás. <Link to={`${basePath}/quiz`} className="font-medium underline underline-offset-4">Configurar quiz</Link></p>}
             {pendingChanges && <p className="text-xs leading-6 text-muted-foreground">Tenés cambios guardados sin publicar. Los links muestran la última versión publicada.</p>}
           </div>
         </section>

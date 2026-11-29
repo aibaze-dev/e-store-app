@@ -221,6 +221,8 @@ export default defineSchema({
     subdomain: v.optional(v.string()),
     purchaseDraft: v.optional(landingContent),
     purchasePublished: v.optional(landingContent),
+    // Keeps /checkout open while neither the landing nor the quiz is published.
+    directCheckout: v.optional(v.boolean()),
   }).index('by_subdomain', ['subdomain']),
 
   landings: defineTable({

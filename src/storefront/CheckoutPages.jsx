@@ -77,6 +77,10 @@ export function Checkout({ view, via }) {
   return <CheckoutView view={view} via={via} initialBuyer={location.state?.buyer ?? quizContact ?? undefined} />;
 }
 
+// Where «back» leads: the quiz result for a quiz buyer, otherwise what the store's address
+// shows. A store that only has its checkout has nowhere to go back to.
+const backPath = (view, origin) => origin === 'quiz' ? '../quiz/resultado' : view.home === 'checkout' ? null : view.home === 'quiz' ? '../quiz' : '..';
+
 export function CheckoutView({ view, via, initialBuyer, preview = false, previewState = 'ready' }) {
   const location = useLocation();
   const origin = preview ? 'direct' : location.state?.origin || 'direct';
@@ -134,7 +138,7 @@ export function CheckoutView({ view, via, initialBuyer, preview = false, preview
   return <div className="checkout-page min-h-screen bg-muted/40" style={classicTheme(content.style?.accentColor)}>
     <header className="border-b bg-card"><div className="mx-auto flex max-w-6xl items-center gap-2 px-5 py-4 text-sm font-semibold sm:px-6">
       <LockKeyhole className="size-4 text-primary" aria-hidden="true" />{copy.secure}
-      <Link onClick={event => { if (preview) event.preventDefault(); }} to={origin==='quiz'?'../quiz/resultado':'..'} className="ml-auto font-normal text-muted-foreground underline underline-offset-4 hover:text-foreground">{copy.back}</Link>
+      {backPath(view, origin) && <Link onClick={event => { if (preview) event.preventDefault(); }} to={backPath(view, origin)} className="ml-auto font-normal text-muted-foreground underline underline-offset-4 hover:text-foreground">{copy.back}</Link>}
     </div></header>
     {copy.showActivity && <CheckoutActivityBar shoppers={shoppers} copy={copy} />}
     <main className="mx-auto grid max-w-6xl grid-cols-[minmax(0,1fr)] gap-8 px-5 py-8 sm:px-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] lg:items-start lg:gap-12">
@@ -263,7 +267,7 @@ export function DownsellOfferView({ view, origin = 'direct', payment, busy = fal
   const canImprove = downsell.finalPrice < downsell.price;
   const leave = () => {
     setFinalOpen(false);
-    if (!preview) navigate(origin === 'quiz' ? '../quiz/resultado' : '..');
+    if (!preview) navigate(backPath(view, origin) ?? '../checkout');
   };
   function accept(final) {
     setUseFinal(final);
@@ -287,7 +291,7 @@ export function DownsellOfferView({ view, origin = 'direct', payment, busy = fal
   return <div className="offer-page min-h-screen bg-muted/40 break-words" style={theme}>
     <header className="border-b bg-card"><div className="mx-auto flex max-w-xl items-center gap-2 px-5 py-4 text-sm font-semibold sm:px-6">
       <LockKeyhole className="size-4 text-primary" aria-hidden="true" />{checkout.secure}
-      <Link onClick={event => { if (preview) event.preventDefault(); }} to={origin==='quiz'?'../quiz/resultado':'..'} className="ml-auto font-normal text-muted-foreground underline underline-offset-4 hover:text-foreground">{checkout.back}</Link>
+      {backPath(view, origin) && <Link onClick={event => { if (preview) event.preventDefault(); }} to={backPath(view, origin)} className="ml-auto font-normal text-muted-foreground underline underline-offset-4 hover:text-foreground">{checkout.back}</Link>}
     </div></header>
     <main className="mx-auto max-w-xl space-y-6 px-5 py-8 sm:px-6">
       <div className="space-y-3 text-center">

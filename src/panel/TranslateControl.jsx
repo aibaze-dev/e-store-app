@@ -21,7 +21,9 @@ export default function TranslateControl({ what, disabled, onTranslate, onBusy }
   }
   return <section className="landing-tool" aria-busy={busy}>
     <h2><Languages aria-hidden="true" />Traducir {what}</h2>
-    <p>La IA traduce los textos y los guarda como borrador. Se conservan las fotos, los colores, los precios y la versión publicada.{what === 'la landing' ? ' Los avisos de compra pasan a nombres y ciudades de países que hablan ese idioma.' : ''} Puede tardar hasta un minuto.</p>
+    <p>La IA traduce los textos y los guarda como borrador. Se conservan las fotos, los colores, los precios y la versión publicada.{what === 'el quiz'
+      ? ' También pasan a ese idioma sus textos fijos: botones por defecto, campos de contacto y errores. El checkout se traduce aparte, desde la pestaña Checkout del editor de landing.'
+      : ' Incluye el checkout, la post-compra y los pop-ups. Los avisos de compra pasan a nombres y ciudades de países que hablan ese idioma.'} Puede tardar hasta un minuto.</p>
     <div className="landing-tool-actions">
       <Field label="Idioma de destino" className="landing-tool-language">{ids => <NativeSelect {...ids} value={language} disabled={disabled || busy} onChange={event => setLanguage(event.target.value)}>
         {Object.entries(LANGUAGES).map(([code, label]) => <option key={code} value={code}>{label}</option>)}

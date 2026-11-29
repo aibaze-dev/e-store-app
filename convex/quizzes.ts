@@ -27,7 +27,9 @@ export async function authorizedSession(ctx: QueryCtx, token: string) {
 }
 async function response(ctx: QueryCtx, session: any) {
  const publication=await ctx.db.get(session.publicationId);
- return {quiz:publication!.content,session:{revision:session.revision,lastCommand:session.lastCommand,currentStep:session.currentStep,history:session.history,answers:session.answers,calculations:session.calculations,...(session.resultId?{resultId:session.resultId}:{}),...(session.completedAt?{completedAt:session.completedAt}:{})}};
+ // The store's language: the fixed texts of a quiz that names no language of its own follow it.
+ const language=(await ctx.db.get(session.storeId as Id<'stores'>))?.language;
+ return {quiz:publication!.content,...(language?{language}:{}),session:{revision:session.revision,lastCommand:session.lastCommand,currentStep:session.currentStep,history:session.history,answers:session.answers,calculations:session.calculations,...(session.resultId?{resultId:session.resultId}:{}),...(session.completedAt?{completedAt:session.completedAt}:{})}};
 }
 export const get = query({args:{storeId:v.id('stores')},handler:async(ctx,{storeId})=>{
  await requireAdmin(ctx); const store=await ctx.db.get(storeId); if(!store)return null;

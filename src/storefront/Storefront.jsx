@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect } from 'react';
-import { Route, Routes, useNavigate } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery } from 'convex/react';
 import { api } from '@/lib/api.js';
 import { trackPageView } from '@/lib/pixel.js';
@@ -61,13 +61,17 @@ function LandingRoutes({ subdomain, via }) {
   const view = useQuery(api.storefront.getCheckout, { subdomain });
   const loading = <Page><PageSkeleton label="Loading" /></Page>;
   const ready = element => view === undefined ? loading : element;
+  // Without a published landing the store's address opens what it does have: the quiz or the
+  // checkout. The campaign parameters travel along.
+  const { search, hash } = useLocation();
+  const home = view?.home === 'quiz' || view?.home === 'checkout' ? <Navigate to={{ pathname: view.home, search, hash }} replace /> : <Unavailable />;
   // Recordings of the funnel of a store that exists: landing, quiz, checkout and offer.
   const exists = Boolean(classic || view);
   useEffect(() => { if (exists) startClarity(clarityTags(subdomain, attributionArgs(subdomain).attribution)); }, [exists, subdomain]);
   return <Suspense fallback={loading}><Routes>
-    <Route index element={classic === undefined ? loading : classic ? <Landing view={classic} subdomain={subdomain} /> : <Unavailable />} />
+    <Route index element={classic === undefined ? loading : classic ? <Landing view={classic} subdomain={subdomain} /> : ready(home)} />
     {/* The quiz starts on its own data; offer blocks appear once the store's view arrives. */}
-    <Route path="quiz/*" element={<Suspense fallback={<p className="p-8">Loading quiz…</p>}><Quiz subdomain={subdomain} view={view}/></Suspense>} />
+    <Route path="quiz/*" element={<Suspense fallback={loading}><Quiz subdomain={subdomain} view={view}/></Suspense>} />
     <Route path="checkout" element={ready(view ? <Checkout view={view} via={via} /> : <Unavailable />)} />
     <Route path="oferta" element={ready(view?.downsell ? <DownsellOffer view={view} via={via} /> : <Unavailable />)} />
     <Route path="*" element={ready(<Unavailable />)} />
