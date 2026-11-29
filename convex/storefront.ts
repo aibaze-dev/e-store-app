@@ -20,6 +20,18 @@ export const getLanding = query({
   },
 });
 
+// Browser tab icon of every public page of the store (src/storefront/favicon.js):
+// its language, its currency and the published accent color.
+export const getFavicon = query({
+  args: { subdomain: v.string() },
+  handler: async (ctx, { subdomain }) => {
+    const store = await publicStore(ctx, subdomain);
+    if (!store || store.status !== 'active') return null;
+    const landing = await forStore(ctx, store._id);
+    return { language: store.language ?? null, currency: store.currency, accentColor: landing?.published?.style?.accentColor ?? null };
+  },
+});
+
 const PRESENCE_KEEP_MS = 600_000;
 const PRESENCE_LIMIT = 200;
 

@@ -199,6 +199,7 @@ export default defineSchema({
     spend: v.optional(v.object({ amount: v.number(), currency: v.string() })),
     impressions: v.optional(v.number()),
     clicks: v.optional(v.number()),
+    // Legacy: typed by hand in the first version. Not read; a save drops it.
     landingPageViews: v.optional(v.number()),
     updatedAt: v.number(),
   }).index('by_store_campaign', ['storeId', 'campaign']),

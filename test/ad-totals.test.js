@@ -9,16 +9,16 @@ it('reads Meta counts only as whole numbers without separators', () => {
 });
 
 it('turns the form into save values and points at the fields that are not valid', () => {
-  const draft = { spend: '253.10', impressions: '12000', clicks: '', landingPageViews: '80' };
-  expect(parseAdDraft(draft, 'USD')).toEqual({ invalid: [], values: { spend: { amount: 25310, currency: 'USD' }, impressions: 12000, clicks: null, landingPageViews: 80 } });
+  const draft = { spend: '253.10', impressions: '12000', clicks: '' };
+  expect(parseAdDraft(draft, 'USD')).toEqual({ invalid: [], values: { spend: { amount: 25310, currency: 'USD' }, impressions: 12000, clicks: null } });
   expect(parseAdDraft({ ...draft, spend: '1.999,90', clicks: '1.200' }, 'USD').invalid).toEqual(['spend', 'clicks']);
-  expect(parseAdDraft(emptyAdDraft(), 'USD').values).toEqual({ spend: null, impressions: null, clicks: null, landingPageViews: null });
+  expect(parseAdDraft(emptyAdDraft(), 'USD').values).toEqual({ spend: null, impressions: null, clicks: null });
 });
 
 it('fills the form from a saved row and tells when nothing changed', () => {
   const row = { campaign: '', spend: { amount: 0, currency: 'USD' }, clicks: 340, updatedAt: 1 };
   const draft = adDraftFrom(row);
-  expect(draft).toEqual({ spend: '0', impressions: '', clicks: '340', landingPageViews: '' });
+  expect(draft).toEqual({ spend: '0', impressions: '', clicks: '340' });
   expect(sameAsSaved(parseAdDraft(draft, 'USD').values, row)).toBe(true);
   expect(sameAsSaved(parseAdDraft({ ...draft, clicks: '341' }, 'USD').values, row)).toBe(false);
   expect(sameAsSaved(parseAdDraft(draft, 'EUR').values, row)).toBe(false);

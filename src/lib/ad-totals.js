@@ -1,9 +1,10 @@
 import { fromMinor, toMinor } from './format.js';
 
 // Form of the Meta Ads totals saved per store and campaign (convex/ad_totals.ts).
-// Every field is the text the admin typed; '' means "not entered".
-export const AD_COUNT_FIELDS = ['impressions', 'clicks', 'landingPageViews'];
-export const emptyAdDraft = () => ({ spend: '', impressions: '', clicks: '', landingPageViews: '' });
+// Every field is the text the admin typed; '' means "not entered". Landing page views are not
+// typed: they are the store's own landing and quiz page views.
+export const AD_COUNT_FIELDS = ['impressions', 'clicks'];
+export const emptyAdDraft = () => ({ spend: '', impressions: '', clicks: '' });
 
 export function adCount(raw) {
   if (!/^\d+$/.test(String(raw ?? '').trim())) return null;

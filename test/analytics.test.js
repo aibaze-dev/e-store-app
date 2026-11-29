@@ -191,7 +191,7 @@ describe('private reports', () => {
   it('saves Meta totals per store and campaign, admin only, and rejects stale edits', async () => {
     const { t, admin, storeId, store } = await campaign();
     const otherId = await admin.mutation(api.stores.create, store);
-    const empty = { impressions: null, clicks: null, landingPageViews: null };
+    const empty = { impressions: null, clicks: null };
     const args = { storeId, campaign: '', spend: { amount: 25300, currency: 'USD' }, ...empty, impressions: 12000, clicks: 340, expectedUpdatedAt: null };
     const save = api.ad_totals.save;
     await expect(t.mutation(save, args)).rejects.toThrow();
@@ -206,12 +206,13 @@ describe('private reports', () => {
     await expect(admin.mutation(save, { ...args, campaign: 'x'.repeat(401) })).rejects.toThrow();
     await admin.mutation(save, args);
     const key = JSON.stringify(['120200']);
-    await admin.mutation(save, { ...args, campaign: key, spend: null, clicks: 90, impressions: null, landingPageViews: 70 });
+    await admin.mutation(save, { ...args, campaign: key, spend: null, clicks: 90, impressions: null });
     const rows = await admin.query(api.ad_totals.list, { storeId });
     const whole = rows.find(row => row.campaign === '');
     expect(whole).toMatchObject({ spend: { amount: 25300, currency: 'USD' }, impressions: 12000, clicks: 340, updatedAt: expect.any(Number) });
-    expect(whole.landingPageViews).toBeUndefined();
-    expect(rows.find(row => row.campaign === key)).toMatchObject({ clicks: 90, landingPageViews: 70 });
+    expect(rows.find(row => row.campaign === key)).toMatchObject({ clicks: 90 });
+    // Landing page views are the store's own page views, never a typed total.
+    await expect(admin.mutation(save, { ...args, landingPageViews: 70 })).rejects.toThrow();
     expect(rows.find(row => row.campaign === key).spend).toBeUndefined();
     expect(await admin.query(api.ad_totals.list, { storeId: otherId })).toEqual([]);
     // A form opened before the last save cannot overwrite it.
@@ -231,7 +232,7 @@ describe('private reports', () => {
     const { t, admin, storeId } = await campaign();
     await t.run(ctx => ctx.db.patch(storeId, { lifetimeAdSpend: { amount: 9900, currency: 'USD', updatedAt: 1000 } }));
     expect(await admin.query(api.ad_totals.list, { storeId })).toEqual([{ campaign: '', spend: { amount: 9900, currency: 'USD' }, updatedAt: 1000 }]);
-    const args = { storeId, campaign: '', spend: { amount: 12000, currency: 'USD' }, impressions: 5000, clicks: null, landingPageViews: null };
+    const args = { storeId, campaign: '', spend: { amount: 12000, currency: 'USD' }, impressions: 5000, clicks: null };
     await expect(admin.mutation(api.ad_totals.save, { ...args, expectedUpdatedAt: null })).rejects.toThrow(/cambiaron/);
     await admin.mutation(api.ad_totals.save, { ...args, expectedUpdatedAt: 1000 });
     expect(await t.run(ctx => ctx.db.get(storeId))).not.toHaveProperty('lifetimeAdSpend');

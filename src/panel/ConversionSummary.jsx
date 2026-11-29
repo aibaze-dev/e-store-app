@@ -76,7 +76,6 @@ function relativeTime(now, at) {
 const adFields = [
   ['impressions', 'Impresiones'],
   ['clicks', 'Clics en el enlace'],
-  ['landingPageViews', 'Visitas a la página de destino'],
 ];
 
 // Saved totals of the current scope, so the last save is visible from every period.
@@ -90,10 +89,11 @@ function SavedTotals({ row, label }) {
   </div>;
 }
 
-// Spend, impressions, clicks and landing page views from Ads Manager. In «Todo el historial»
-// they are the saved totals of the store or campaign (the floating bar saves them); in any
-// other period they only feed the calculations on screen.
-function AdTotalsForm({ draft, spendCurrency, currencyOptions, invalid, disabled, lifetime, saveable, onChange, onSpendCurrency, onShowLifetime, scopeLabel }) {
+// Spend, impressions and clicks from Ads Manager. In «Todo el historial» they are the saved
+// totals of the store or campaign (the floating bar saves them); in any other period they only
+// feed the calculations on screen. Landing page views are not typed: they are the page views of
+// the landing and the quiz measured by the store in the period.
+function AdTotalsForm({ draft, spendCurrency, currencyOptions, invalid, disabled, lifetime, saveable, onChange, onSpendCurrency, onShowLifetime, scopeLabel, visits }) {
   return <section className="space-y-4 rounded-xl border p-4 sm:p-5" aria-label="Datos de Meta Ads">
     <div className="space-y-1">
       <h3 className="text-base font-semibold">Datos de Meta Ads · {scopeLabel}</h3>
@@ -109,6 +109,11 @@ function AdTotalsForm({ draft, spendCurrency, currencyOptions, invalid, disabled
       {adFields.map(([field, label]) => <Field key={field} label={label} hint={invalid.includes(field) ? 'Usá un número entero, sin signos ni separadores.' : undefined}>
         {props => <Input {...props} inputMode="numeric" disabled={disabled} value={draft[field]} aria-invalid={invalid.includes(field)} onChange={e => onChange(field, e.target.value)} />}
       </Field>)}
+      <div className="space-y-2">
+        <p className="text-sm font-medium">Visitas a la página de destino</p>
+        <p className="flex h-9 items-center text-base font-semibold tabular-nums">{visits}</p>
+        <p className="text-xs text-muted-foreground">Vistas de la landing y el quiz en este período. Se calculan solas.</p>
+      </div>
     </div>
     {lifetime && currencyOptions.length > 1 && <Field label="Moneda del gasto" className="max-w-48">{props =>
       <NativeSelect {...props} disabled={disabled} value={spendCurrency} onChange={e => onSpendCurrency(e.target.value)}>{currencyOptions.map(c => <option key={c}>{c}</option>)}</NativeSelect>}
@@ -158,7 +163,7 @@ export default function ConversionSummary({ total, sources = [], currencies, inv
   const money = value => value == null ? '—' : formatMoney(value, code);
   const rate = (value, formatter = stagePercent) => value == null ? '—' : formatter.format(value);
   const visits = number.format(landingViews), checkouts = number.format(checkoutViews), orders = number.format(purchases);
-  const { impressions, clicks, landingPageViews: metaViews } = values;
+  const { impressions, clicks } = values;
 
   return <section className="dashboard-card space-y-6 p-5 sm:p-6" aria-label="Rendimiento del embudo">
     <header className="flex flex-wrap items-end justify-between gap-3">
@@ -178,7 +183,7 @@ export default function ConversionSummary({ total, sources = [], currencies, inv
     {saved && <SavedTotals row={saved} label={scopeLabel} />}
     <AdTotalsForm draft={draft} spendCurrency={spendCurrency} currencyOptions={options} invalid={invalid} lifetime={lifetime}
       disabled={lifetime && totals === undefined} saveable={Boolean(investment)} scopeLabel={scopeLabel}
-      onChange={change} onSpendCurrency={changeSpendCurrency} onShowLifetime={investment?.showLifetime} />
+      onChange={change} onSpendCurrency={changeSpendCurrency} onShowLifetime={investment?.showLifetime} visits={visits} />
     <div className="space-y-3">
       <dl className="grid gap-3 sm:grid-cols-3">
         <Metric featured label="Costo por visita a la landing" value={money(m.costPerVisit)} formula={`Gasto (${money(spend)}) ÷ visitas a la landing (${visits})`}>Cuánto gastaste en publicidad por cada visita registrada. Comparalo con el ingreso por visita para ver si esa visita cubre su costo.</Metric>
@@ -199,10 +204,9 @@ export default function ConversionSummary({ total, sources = [], currencies, inv
       <Metric label="Paso de checkout a compra" value={rate(m.purchaseRate)} formula={`Compras principales (${orders}) ÷ visitas al checkout (${checkouts}) × 100`}>Si llegan al checkout y pocas personas compran, revisá cuántas intentan pagar y qué pagos se aprueban.</Metric>
     </dl>
     <p className="text-xs leading-5 text-muted-foreground">Los porcentajes comparan volúmenes del período. El checkout admite accesos directos. {campaign ? 'Esta vista usa las visitas y ventas atribuidas a la campaña seleccionada.' : 'El total incluye ventas de todos los canales.'}</p>
-    <dl className="grid gap-x-5 sm:grid-cols-2 lg:grid-cols-3">
+    <dl className="grid gap-x-5 sm:grid-cols-2">
       <Metric label="CTR del enlace" value={clicks != null && impressions > 0 ? percent.format(clicks / impressions) : '—'} formula="Clics en el enlace ÷ impresiones × 100">Indica cuántos clics recibió el enlace por cada 100 impresiones. Compará anuncios de la misma campaña para ver cuál invita mejor a entrar.</Metric>
-      <Metric label="Visitas de destino por clic" value={metaViews != null && clicks > 0 ? percent.format(metaViews / clicks) : '—'} formula="Visitas a la página de destino en Meta ÷ clics en el enlace × 100">Compara los dos conteos de Meta. Si hay muchos clics y pocas visitas registradas, comprobá el enlace, la carga en móvil y la medición de la página.</Metric>
-      <Metric label="Visitas medidas por visita de Meta" value={metaViews > 0 ? percent.format(landingViews / metaViews) : '—'} formula={`Visitas a la landing (${visits}) ÷ visitas a la página de destino en Meta × 100`}>Compara las visitas que midió la tienda (landing y quiz) con las que informa Meta. Incluye visitas que no vienen de anuncios, así que puede superar el 100 %.</Metric>
+      <Metric label="Visitas de destino por clic" value={clicks > 0 ? percent.format(landingViews / clicks) : '—'} formula={`Visitas a la página de destino (${visits}, landing y quiz) ÷ clics en el enlace × 100`}>Compara las visitas que midió la tienda con los clics que informa Meta. Si hay muchos clics y pocas visitas, comprobá el enlace, la carga en móvil y la medición de la página. Incluye visitas que no vienen de anuncios, así que puede superar el 100 %.</Metric>
     </dl>
     <BreakEven metrics={m} money={money} spend={spend} mixed={mixed} purchases={purchases} />
     <div className="space-y-2 border-t pt-4 text-sm leading-6">

@@ -17,17 +17,14 @@ async function assetsIn(directory) {
 
 // Read back the public bytes, including lazy chunks, instead of trusting only
 // the upload command's exit status. Nothing is written to the deployment.
-// `skip` lists files carried over from earlier builds by keep-old-assets.mjs; only the
-// current build is compared.
-export async function verifyDeployment({ siteUrl, distDir, fetchImpl = fetch, skip = [] }) {
+export async function verifyDeployment({ siteUrl, distDir, fetchImpl = fetch }) {
   if (!siteUrl) throw new Error('Falta VITE_CONVEX_SITE_URL o SITE_URL para verificar el sitio publicado.');
   const base = new URL(siteUrl.endsWith('/') ? siteUrl : `${siteUrl}/`);
   if (!['https:', 'http:'].includes(base.protocol) || base.username || base.password || base.search || base.hash) {
     throw new Error('La URL del sitio debe ser HTTP(S), sin credenciales, consulta ni fragmento.');
   }
   const index = await readFile(resolve(distDir, 'index.html'));
-  const skipped = new Set(skip);
-  const files = (await assetsIn(distDir)).filter(file => !skipped.has(relative(distDir, file).split(sep).join('/')));
+  const files = await assetsIn(distDir);
   if (!files.length) throw new Error('El build no contiene archivos JS/CSS; ejecutá el build antes de verificar.');
   const compare = async (url, expected, name) => {
     const response = await fetchImpl(url, { cache: 'no-store', headers: { 'Cache-Control': 'no-cache' }, signal: AbortSignal.timeout(20_000) });
@@ -50,12 +47,9 @@ export async function verifyDeployment({ siteUrl, distDir, fetchImpl = fetch, sk
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
-    let skip = [];
-    try { skip = JSON.parse(await readFile(fileURLToPath(new URL('../.asset-archive/carried.json', import.meta.url)), 'utf8')); } catch { /* no archive */ }
     await verifyDeployment({
       siteUrl: process.env.VITE_CONVEX_SITE_URL || process.env.SITE_URL,
       distDir: fileURLToPath(new URL('../dist', import.meta.url)),
-      skip,
     });
     console.log(`Deploy OK · ${new Date().toISOString()}`);
   } catch (error) {

@@ -3,12 +3,13 @@ import { mutation, query } from './lib/functions';
 import { requireAdmin } from './lib/permissions';
 import { cleanCurrency, fail } from './lib/validation';
 
-// Meta Ads totals since each store started: spend, impressions, link clicks and landing page
-// views, copied by an admin from Ads Manager. campaign '' is the whole store; any other value
+// Meta Ads totals since each store started: spend, impressions and link clicks, copied by an
+// admin from Ads Manager. Landing page views are not typed: the panel uses the store's own
+// landing and quiz page views. campaign '' is the whole store; any other value
 // is the key groupSources(rows, 'campaign') gives that campaign (JSON of its ID or name).
 const MAX_CAMPAIGN_KEY = 400;
 const count = v.union(v.null(), v.number());
-const COUNT_FIELDS = ['impressions', 'clicks', 'landingPageViews'] as const;
+const COUNT_FIELDS = ['impressions', 'clicks'] as const;
 
 // The first version kept only the store-wide spend on the store. It still counts as the store
 // row until a save replaces it.
@@ -25,7 +26,7 @@ export const list = query({
     await requireAdmin(ctx);
     const rows = await ctx.db.query('adTotals').withIndex('by_store_campaign', q => q.eq('storeId', storeId)).collect();
     const all = rows.some(row => row.campaign === '') ? rows : [await current(ctx, storeId, ''), ...rows].filter(Boolean);
-    return all.map(({ campaign, spend, impressions, clicks, landingPageViews, updatedAt }: any) => ({ campaign, spend, impressions, clicks, landingPageViews, updatedAt }));
+    return all.map(({ campaign, spend, impressions, clicks, updatedAt }: any) => ({ campaign, spend, impressions, clicks, updatedAt }));
   },
 });
 
@@ -36,7 +37,7 @@ export const save = mutation({
   args: {
     storeId: v.id('stores'), campaign: v.string(),
     spend: v.union(v.null(), v.object({ amount: v.number(), currency: v.string() })),
-    impressions: count, clicks: count, landingPageViews: count,
+    impressions: count, clicks: count,
     expectedUpdatedAt: v.union(v.null(), v.number()),
   },
   handler: async (ctx, { storeId, campaign, spend, expectedUpdatedAt, ...counts }) => {
