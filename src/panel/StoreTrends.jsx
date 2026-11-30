@@ -36,7 +36,7 @@ function DailyChart({ title, icon: Icon, points, series }) {
         <XAxis {...axis} dataKey="day" tickFormatter={shortDate} minTickGap={24} padding={{ left: 6, right: 6 }} />
         <YAxis {...axis} width={36} allowDecimals={false} tickFormatter={compact} domain={[0, max => Math.max(1, max)]} />
         <Tooltip content={<DayTooltip />} cursor={{ stroke: 'var(--muted-foreground)', strokeDasharray: '3 4' }} />
-        {series.map(s => <Line key={s.id} dataKey={s.id} name={s.name} stroke={s.color} strokeWidth={2} strokeDasharray={s.dash}
+        {series.map(s => <Line type="monotoneX" key={s.id} dataKey={s.id} name={s.name} color={s.color} stroke={s.color} strokeWidth={2} strokeDasharray={s.dash}
           dot={dots ? { r: 3, strokeWidth: 0, fill: s.color } : false} activeDot={{ r: 5, stroke: 'var(--card)', strokeWidth: 2 }} isAnimationActive={false} />)}
       </LineChart>
     </ResponsiveContainer>

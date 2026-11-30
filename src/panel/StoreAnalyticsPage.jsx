@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Line, LineChart } from 'recharts';
 import { useAction, useConvexAuth } from 'convex/react';
 import { CalendarDays, Clock3, PanelsTopLeft, RefreshCw, ShoppingBag, Store, Users } from 'lucide-react';
 import GlobalAnalyticsResults from './GlobalAnalyticsResults.jsx';
@@ -44,23 +45,33 @@ function periodNote(preset, custom, valid) {
 export function AnalyticsResults({ data, currency }) {
   const { total } = data;
   const count = (uniques, views) => views > 0 && uniques === 0 ? '—' : number(uniques);
+  const intervals = data.hours ?? data.days;
   const cards = [
-    { label: 'Personas en tu tienda', value: count(total.uniques, total.views), note: 'Personas distintas en todo el período', icon: Users, color: 'var(--primary)' },
-    { label: 'Vieron la landing', value: count(total.landingUniques, total.landingViews), note: 'Personas que llegaron a tu oferta', icon: PanelsTopLeft, color: 'var(--chart-2)' },
-    { label: 'Llegaron al checkout', value: count(total.checkoutUniques, total.checkoutViews), note: 'Personas que abrieron el checkout', icon: ShoppingBag, color: 'var(--chart-4)' },
+    { label: 'Personas en tu tienda', people: 'uniques', views: 'views', icon: Users, color: 'var(--primary)' },
+    { label: 'Vieron la landing', people: 'landingUniques', views: 'landingViews', icon: PanelsTopLeft, color: 'var(--chart-2)' },
+    { label: 'Llegaron al checkout', people: 'checkoutUniques', views: 'checkoutViews', icon: ShoppingBag, color: 'var(--chart-4)' },
   ];
-  return <div className="space-y-5">
+  return <div className="analytics-results space-y-5">
     <section aria-label="Audiencia del período">
       <header className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h2 className="text-xl font-semibold tracking-tight">Audiencia del período</h2>
         <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><Clock3 size={13} aria-hidden="true" />Actualizado {formatDate(data.asOf)} · {business.timeZone}</p>
       </header>
-      <dl className="dashboard-card grid overflow-hidden divide-y sm:grid-cols-3 sm:divide-x sm:divide-y-0">
-        {cards.map(({ label, value, note, icon: Icon, color }) => <div key={label} className="grid grid-cols-[auto_1fr_auto] items-center gap-x-3 px-4 py-3 sm:grid-cols-[1fr_auto] sm:items-start sm:gap-y-3 sm:p-5">
-          <span aria-hidden="true" className="grid size-8 place-items-center rounded-lg sm:col-start-2 sm:row-start-1" style={{ color, backgroundColor: `color-mix(in srgb, ${color} 12%, var(--card))` }}><Icon size={17} /></span>
-          <dt className="text-sm font-medium sm:col-start-1 sm:row-start-1 sm:self-center">{label}</dt>
-          <dd className="text-2xl font-semibold tracking-tight tabular-nums sm:col-span-2 sm:text-4xl">{value}<span className="sr-only text-xs leading-5 font-normal tracking-normal text-muted-foreground sm:not-sr-only sm:mt-1 sm:block">{note}</span></dd>
-        </div>)}
+      <dl className="grid gap-2 sm:grid-cols-3 sm:gap-3">
+        {cards.map(({ label, people, views, icon: Icon, color }) => {
+          const trend = intervals.map(row => ({ people: row[views] > 0 && !row[people] ? null : row[people] }));
+          return <div key={people} className="dashboard-card grid grid-cols-[1fr_auto_auto] items-center gap-x-3 px-4 py-3 sm:grid-cols-[1fr_auto] sm:gap-y-3 sm:p-5">
+            <dt className="flex items-center gap-2 text-sm font-medium sm:col-span-2">
+              <span className="grid size-8 shrink-0 place-items-center rounded-lg" style={{ color, backgroundColor: `color-mix(in srgb, ${color} 12%, var(--card))` }}><Icon size={16} aria-hidden="true" /></span>{label}
+            </dt>
+            <dd className="text-2xl font-semibold tracking-tight tabular-nums sm:text-4xl">{count(total[people], total[views])}</dd>
+            <dd className="justify-self-end" aria-label={`${label}, evolución por ${data.hours ? 'hora' : 'día'}`}>
+              <LineChart width={64} height={30} data={trend} margin={{ top: 4, right: 3, left: 3, bottom: 4 }} accessibilityLayer={false}>
+                <Line type="monotoneX" dataKey="people" stroke={color} color={color} strokeWidth={2} dot={trend.length === 1} isAnimationActive={false} />
+              </LineChart>
+            </dd>
+          </div>;
+        })}
       </dl>
     </section>
     <PeriodAnalytics data={data} currency={currency} />
@@ -162,7 +173,7 @@ export default function StoreAnalyticsPage({ globalView = false }) {
 
 function AnalyticsPage({ store, globalView }) {
   const { isAuthenticated } = useConvexAuth();
-  const [preset, setPreset] = useState(globalView ? '7' : '12h');
+  const [preset, setPreset] = useState(globalView ? '7' : '3h');
   const [custom, setCustom] = useState(() => presetRange(7));
   const [refresh, setRefresh] = useState(0);
   const history = useReport({ storeId: store?._id, preset: 'all', enabled: isAuthenticated && !globalView && Boolean(store), refresh });
@@ -173,7 +184,7 @@ function AnalyticsPage({ store, globalView }) {
   const availablePeriods = globalView ? globalPeriods : periods;
   const note = periodNote(preset, custom, valid);
   if (!globalView && !store) return <EmptyState title="Seleccioná una tienda para ver sus analíticas" />;
-  return <div className="space-y-5">
+  return <div className="analytics-page space-y-5">
     <header className="flex flex-wrap items-end justify-between gap-3 border-b pb-4">
       <div className="min-w-0 space-y-1.5">
         <p className="flex items-center gap-2 text-sm font-medium text-muted-foreground"><Store className="size-4 shrink-0" aria-hidden="true" /><span className="break-words">{globalView ? 'Recursos globales' : store.name}</span></p>
@@ -182,6 +193,7 @@ function AnalyticsPage({ store, globalView }) {
       </div>
       <Button size="icon" variant="outline" disabled={!valid} onClick={() => setRefresh(value => value + 1)} aria-label="Actualizar período" title="Actualizar período"><RefreshCw aria-hidden="true" /></Button>
     </header>
+    {isAuthenticated && <LiveAnalytics storeId={globalView ? undefined : store._id} />}
     <section aria-label="Seleccionar período" className="space-y-2">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <span className="flex items-center gap-2 text-sm font-semibold"><CalendarDays size={16} aria-hidden="true" />Período</span>
@@ -199,13 +211,8 @@ function AnalyticsPage({ store, globalView }) {
       </div>}
       {!valid && <p role="alert" className="text-sm text-destructive">Elegí fechas válidas, en orden, con un máximo de 366 días.</p>}
     </section>
-    {/* Live presence does not depend on the period, so it stays mounted while the period changes. */}
-    {isAuthenticated && globalView && <LiveAnalytics />}
     {isAuthenticated && globalView && <RecentSales />}
     {valid && (isAuthenticated ? <PeriodReport key={[preset, from, to, refresh].join('/')} store={store} globalView={globalView} preset={preset} from={from} to={to} history={history} /> : <PageSkeleton label="Conectando con las analíticas" />)}
-    {isAuthenticated && !globalView && <>
-      <LiveAnalytics storeId={store._id} />
-      <MetaAdsSection store={store} history={history} />
-    </>}
+    {isAuthenticated && !globalView && <MetaAdsSection store={store} history={history} />}
   </div>;
 }

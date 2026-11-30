@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useConvex, useConvexConnectionState } from 'convex/react';
-import { BadgeCheck, Clock3, PanelsTopLeft, ShoppingBag, Store, Tag } from 'lucide-react';
+import { BadgeCheck, Clock3, PanelsTopLeft, ShoppingBag, Tag } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { api } from '@/lib/api.js';
 import business from '@/config/businessData.json';
@@ -10,10 +10,8 @@ const number = new Intl.NumberFormat(business.locale);
 const locations = [
   { key: 'landing', label: 'Landing y quiz', icon: PanelsTopLeft },
   { key: 'checkout', label: 'Checkout', icon: ShoppingBag },
-];
-const secondaryLocations = [
-  { key: 'offer', label: '/oferta', icon: Tag },
-  { key: 'thanks', label: '/gracias', icon: BadgeCheck },
+  { key: 'offer', label: 'Oferta post-compra', icon: Tag },
+  { key: 'thanks', label: 'Página de gracias', icon: BadgeCheck },
 ];
 
 function useLiveSample(storeId) {
@@ -32,7 +30,14 @@ function useLiveSample(storeId) {
       pending = true;
       try {
         const data = await client.query(api.analytics.liveSessions, { ...(storeId ? { storeId } : {}), sample: Date.now() });
-        if (active) setState({ status: 'Live', data });
+        if (active) {
+          const sampledAt = Date.now();
+          setState(previous => ({
+            status: 'En vivo', data, sampledAt,
+            delta: previous.data && sampledAt - previous.sampledAt <= 2 * PRESENCE_REFRESH_MS
+              ? data.total - previous.data.total : null,
+          }));
+        }
       } catch {
         if (active) setState({ status: 'Reintentando', data: null });
       } finally {
@@ -51,43 +56,41 @@ function useLiveSample(storeId) {
   return state;
 }
 
-function Presence({ data, status, allStores }) {
+function Presence({ data, status, delta, allStores }) {
   let boundary = 0;
-  const segments = data?.total && [...locations, ...secondaryLocations].map(({ key }) => {
+  const segments = data?.total && locations.map(({ key }) => {
     const start = boundary;
     boundary += 100 * (data[key] ?? 0) / data.total;
     return `var(--presence-${key}) ${start}% ${boundary}%`;
   });
   return <section className="presence-board" aria-labelledby="presence-heading">
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <h2 id="presence-heading" className="text-lg font-semibold tracking-tight">Actividad en vivo</h2>
-      <Badge variant="outline" className="presence-badge" data-live={status === 'Live'} role="status">
+      <h2 id="presence-heading" className="text-xl font-semibold tracking-tight">Audiencia en vivo</h2>
+      <Badge variant="outline" className="presence-badge" data-live={status === 'En vivo'} role="status">
         <span aria-hidden="true" />{status}
       </Badge>
     </div>
     <div className="presence-grid">
       <div className="presence-total">
-        <div aria-hidden="true" className="presence-ring" style={segments ? { background: `conic-gradient(${segments.join(', ')})` } : undefined}><Store size={22} /></div>
-        <div><p className="presence-number">{data ? number.format(data.total) : '—'}</p><p className="presence-caption">{allStores ? 'Sesiones en todas las tiendas' : 'Sesiones en la tienda'}</p></div>
+        <div className="presence-ring" style={segments ? { background: `conic-gradient(${segments.join(', ')})` } : undefined}>
+          <strong className="presence-number" key={data?.total}>{data ? number.format(data.total) : '—'}</strong>
+        </div>
+        <div className="min-w-0 space-y-1"><p className="text-sm font-semibold">{allStores ? 'Sesiones en todas las tiendas' : 'Sesiones en la tienda'}</p>
+          {delta != null && <p className="presence-caption text-xs">{delta === 0 ? 'Sin cambios' : (delta > 0 ? '+' : '−') + number.format(Math.abs(delta))} desde la lectura anterior</p>}
+        </div>
       </div>
-      {locations.map(({ key, label, icon: Icon }) => {
-        const share = data?.total ? data[key] / data.total * 100 : 0;
-        return <div key={key} className={'presence-stage stage-' + key}>
-          <div className="flex items-center gap-2"><Icon size={16} aria-hidden="true" /><h3 className="text-sm font-medium">{label}</h3></div>
-          <div className="mt-2 flex items-baseline justify-between gap-3">
-            <strong className="presence-stage-number">{data ? number.format(data[key]) : '—'}</strong>
-            {data?.total > 0 && <span className="presence-caption text-xs">{Math.round(share)}%</span>}
-          </div>
-          <div className="presence-track" aria-hidden="true"><span style={{ width: share + '%' }} /></div>
+      <dl className="presence-locations">{locations.map(({ key, label, icon: Icon }) => {
+        const value = data?.[key];
+        const share = data?.total ? value / data.total * 100 : 0;
+        return <div key={key} className="presence-stage" style={{ '--stage-color': `var(--presence-${key})` }}>
+          <dt><Icon size={15} aria-hidden="true" />{label}</dt>
+          <dd><strong key={value} className="presence-stage-number">{value != null ? number.format(value) : '—'}</strong>
+            {data?.total > 0 && <span className="presence-caption">{Math.round(share)}%</span>}
+          </dd>
+          <div className="presence-track" aria-hidden="true"><span style={{ transform: `scaleX(${share / 100})` }} /></div>
         </div>;
-      })}
+      })}</dl>
     </div>
-    <dl className="presence-secondary">
-      {secondaryLocations.map(({ key, label, icon: Icon }) => <div key={key}>
-        <dt><Icon size={14} aria-hidden="true" style={{ color: `var(--presence-${key})` }} />{label}</dt>
-        <dd>{data?.[key] != null ? number.format(data[key]) : '—'}</dd>
-      </div>)}
-    </dl>
     <p className="presence-foot"><Clock3 size={13} aria-hidden="true" />Actividad en los últimos {PRESENCE_WINDOW_MS / 1000} s · Se actualiza cada {PRESENCE_REFRESH_MS / 1000} s</p>
   </section>;
 }
