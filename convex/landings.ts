@@ -1,7 +1,7 @@
 import { POST_LABEL_FIELDS, LANDING_EXIT_FIELDS, BACK_POPUP_FIELDS, POST_OPTIONAL_FIELDS, BACK_POPUP_OPTIONAL_FIELDS, LANDING_EXIT_OPTIONAL_FIELDS } from '../shared/purchase-copy.js';
 import { CHECKOUT_FIELDS, CHECKOUT_OPTIONAL_FIELDS } from '../shared/checkout-copy.js';
 import { saveQuizDraft, publishQuiz } from './lib/quiz_records';
-import { draftLanguage, forStore, publishedLanguage, purchaseContent, resolveAddress, storedPurchase } from './lib/landing_records';
+import { draftLanguage, forStore, isClassic, publishedLanguage, purchaseContent, resolveAddress, storedPurchase } from './lib/landing_records';
 import { withPurchase } from '../shared/purchase-content.js';
 import { moveContent } from '../shared/locales/index.js';
 import { PROMOTION_COPY, ACTIVITY_COPY, ACTIVITY_DEFAULTS, LANDING_LABEL_FIELDS, noticeRegion } from '../shared/landing-copy.js';
@@ -244,7 +244,7 @@ function cleanParts(content: typeof landingContent.type) {
 }
 
 export const getForStore = query({
-  args: { storeId: v.id('stores'), type: landingKind },
+  args: { storeId: v.id('stores'), type: v.optional(v.union(v.literal('classic'), v.literal('quiz'), v.literal('custom'))) },
   handler: async (ctx, { storeId, type = 'classic' }) => {
     await requireAdmin(ctx);
     return await forStore(ctx, storeId, type);
@@ -338,7 +338,7 @@ export const cloneSources = query({
     await requireAdmin(ctx);
     const sources: { storeId: Id<'stores'>; name: string; subdomain: string; publishedAt: number; title: string }[] = [];
     for (const landing of await ctx.db.query('landings').collect()) {
-      if (landing.storeId === storeId || landing.template === 'quiz' || !landing.published) continue;
+      if (landing.storeId === storeId || !isClassic(landing) || !landing.published) continue;
       const store = await ctx.db.get(landing.storeId);
       if (!store) continue;
       sources.push({ storeId: store._id, name: store.name, subdomain: store.subdomain ?? landing.subdomain, publishedAt: landing.publishedAt ?? landing._creationTime, title: landing.published.hero.title });
@@ -407,9 +407,12 @@ export const list = query({
   }
 });
 export const unpublish = mutation({
-  args: { storeId: v.id('stores'), type: v.union(v.literal('classic'), v.literal('quiz')) }, handler: async (ctx, { storeId, type }) => {
+  args: { storeId: v.id('stores'), type: v.union(v.literal('classic'), v.literal('quiz'), v.literal('custom')) }, handler: async (ctx, { storeId, type }) => {
     await requireAdmin(ctx); const row = await forStore(ctx, storeId, type);
-    if (row) await ctx.db.patch(row._id, { published: undefined, publicationId: undefined, publishedAt: undefined });
+    if (!row) return;
+    // A custom landing's live HTML goes with it, unless it is also the draft.
+    if (row.customPublicationId && row.customPublicationId !== row.customDraftId) await ctx.db.delete(row.customPublicationId);
+    await ctx.db.patch(row._id, { published: undefined, publicationId: undefined, customPublicationId: undefined, publishedAt: undefined });
   }
 });
 // Run repeatedly in batches; existing IDs, content and order references remain intact.

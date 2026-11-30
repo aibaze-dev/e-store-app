@@ -113,9 +113,10 @@ export const list = query({
     const stores = await ctx.db.query('stores').order('desc').collect();
     return await Promise.all(stores.map(async store => {
       const main = await ctx.db.get(store.offer.mainProductId);
-      const classic = await forStore(ctx, store._id), quiz = await forStore(ctx, store._id, 'quiz');
-      const landing = classic?.published ? classic : quiz?.publicationId ? quiz : classic ?? quiz;
-      const live = Boolean(landing?.published || landing?.publicationId);
+      const classic = await forStore(ctx, store._id), custom = await forStore(ctx, store._id, 'custom'), quiz = await forStore(ctx, store._id, 'quiz');
+      // Same order as the store's address: classic, custom, quiz.
+      const landing = classic?.published ? classic : custom?.customPublicationId ? custom : quiz?.publicationId ? quiz : classic ?? quiz;
+      const live = Boolean(landing?.published || landing?.customPublicationId || landing?.publicationId);
       return {
         _id: store._id,
         name: store.name,
@@ -214,7 +215,8 @@ export const setDirectCheckout = mutation({
     if (!store) fail('La tienda ya no existe.');
     if (enabled) {
       const rows = await ctx.db.query('landings').withIndex('by_store', q => q.eq('storeId', id)).collect();
-      if (rows.length === 0) await ctx.db.insert('landings', { storeId: id, subdomain: await resolveAddress(ctx, id), template: 'classic', draft: await storedPurchase(ctx, store, true) });
+      // The custom landing's row never takes the orders of the checkout on its own.
+      if (rows.every(row => row.template === 'custom')) await ctx.db.insert('landings', { storeId: id, subdomain: await resolveAddress(ctx, id), template: 'classic', draft: await storedPurchase(ctx, store, true) });
       // The first time, the saved checkout texts go live with it.
       if (!store.purchasePublished) await publishPurchase(ctx, store);
     }

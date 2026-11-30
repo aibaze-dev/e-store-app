@@ -16,7 +16,7 @@ import { UploadContext, useMediaUpload } from './ImageField.jsx';
 // The color the checkout takes without one of its own, as the server decides it for the draft:
 // the published landing's, or the quiz's while no landing is published.
 function automaticAccent(landings) {
-  const classic = landings.find(landing => landing.template !== 'quiz' && landing.published);
+  const classic = landings.find(landing => landing.template !== 'quiz' && landing.template !== 'custom' && landing.published);
   if (classic) return { landingAccent: classic.published.style.accentColor };
   const quiz = landings.find(landing => landing.template === 'quiz')?.quizDraft;
   return quiz ? { quizColor: quiz.identity?.color || createQuizTemplate('').identity.color } : {};
@@ -35,7 +35,7 @@ export default function StoreCheckoutPage() {
   const upload = useMediaUpload();
   if (store === undefined || landings === undefined || products === undefined) return <PageSkeleton label="Cargando checkout" />;
   if (!store) return <EmptyState title="Esta tienda ya no está disponible" />;
-  const classic = landings.find(landing => landing.template !== 'quiz') ?? null;
+  const classic = landings.find(landing => landing.template !== 'quiz' && landing.template !== 'custom') ?? null;
   // One store, one language: with a landing, its editor translates the landing and the checkout together.
   const hasLanding = Boolean(classic?.draft?.hero?.title);
   async function save(form, action) {
@@ -62,10 +62,11 @@ export function StoreCheckoutView({ store, landings, hasLanding = false, onDirec
   const [notice, setNotice] = useState('');
   const storeId = store._id;
   const active = store.status === 'active';
-  // The checkout opens with a published landing or quiz; without them, only if it was opened on its own.
-  const published = landings.some(landing => landing.published || landing.publicationId);
+  // The checkout opens with a published landing (classic or custom) or quiz; without them, only if it was opened on its own.
+  const published = landings.some(landing => landing.published || landing.customPublicationId || landing.publicationId);
   const direct = Boolean(store.directCheckout);
-  const available = active && (published || (direct && landings.length > 0));
+  // The checkout on its own needs a classic or quiz row for its orders, never the custom one.
+  const available = active && (published || (direct && landings.some(landing => landing.template !== 'custom')));
   const address = store.subdomain || landings[0]?.subdomain;
   const url = address ? `${landingUrls(address).path}/checkout` : '';
   const run = async (key, action, done) => {

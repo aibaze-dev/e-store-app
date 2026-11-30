@@ -59,6 +59,7 @@ export const videoLibrary = query({
       collect(store.downsell?.videoUrl ? { videoUrl: store.downsell.videoUrl } : null, () => 'VSL del downsell', found);
       const landings = await ctx.db.query('landings').withIndex('by_store', q => q.eq('storeId', store._id)).collect();
       for (const landing of landings) {
+        if (landing.template === 'custom') continue;
         const place = landing.template === 'quiz' ? 'Quiz' : 'Landing';
         const landingLabel = (section: string) => `${place} · ${SECTION_LABELS[section] ?? 'Video'}`;
         collect(landing.draft, landingLabel, found);

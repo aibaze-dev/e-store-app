@@ -8,7 +8,7 @@ import { EmptyState, PageSkeleton } from '@/components/Field.jsx';
 import { useStoreWorkspace } from './StoreWorkspace.jsx';
 
 const ROLE_LABELS = { main: 'Principal', bonus: 'Bono', upsell: 'Extra', post_purchase: 'Post-compra' };
-const STATUS_FILTERS = { paid: 'Pagadas', pending: 'Pendientes', all: 'Todas' };
+const STATUS_FILTERS = { paid: 'Pagadas', pending: 'Pendientes', refunded: 'Reembolsadas', all: 'Todas' };
 const REVIEW_REASONS = { amount: ' y no coincide con la orden', duplicate: ' por una oferta post-compra que ya estaba pagada', late: ' por una orden vencida o rechazada' };
 
 // Campaign and ad of the link that brought the buyer, when the order has them.

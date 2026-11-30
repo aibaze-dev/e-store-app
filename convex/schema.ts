@@ -8,6 +8,8 @@ import { v } from 'convex/values';
 
 export const deviceType = v.optional(v.union(v.literal('desktop'), v.literal('tablet'), v.literal('mobile')));
 
+// Where a visit or a sale started: classic landing, quiz, custom landing or the checkout alone.
+export const saleOrigin = v.union(v.literal('classic'), v.literal('quiz'), v.literal('custom'), v.literal('direct'));
 export const presencePage = v.union(v.literal('landing'), v.literal('checkout'), v.literal('offer'), v.literal('thanks'));
 
 // Campaign parameters of the ad link (UTM and Meta IDs). Always stored through cleanAttribution.
@@ -161,7 +163,7 @@ export default defineSchema({
     deviceType,
     storeId: v.id('stores'),
     page: v.union(v.literal('landing'), v.literal('checkout')),
-    origin: v.optional(v.union(v.literal('classic'),v.literal('quiz'),v.literal('direct'))),
+    origin: v.optional(saleOrigin),
     day: v.string(),
     ipHash: v.optional(v.string()),
     ip: v.optional(v.string()),
@@ -241,6 +243,10 @@ export default defineSchema({
     publishedAt: v.optional(v.number()),
     quizDraft: v.optional(v.any()),
     publicationId: v.optional(v.id('quizPublications')),
+    // Custom landing (template 'custom'): the pasted HTML lives in customLandingHtml, so reading a
+    // store's rows never loads it. One document serves both while the draft is what is live.
+    customDraftId: v.optional(v.id('customLandingHtml')),
+    customPublicationId: v.optional(v.id('customLandingHtml')),
   }).index('by_store', ['storeId']).index('by_subdomain', ['subdomain']),
 
   // Items are a copy of what was sold; never rebuild a purchase from the current store.
@@ -251,7 +257,7 @@ export default defineSchema({
     landingId: v.id('landings'),
     parentOrderId: v.optional(v.id('orders')),
     attemptId: v.string(),
-    origin: v.optional(v.union(v.literal('classic'), v.literal('quiz'), v.literal('direct'))),
+    origin: v.optional(saleOrigin),
     quizSessionId: v.optional(v.id('quizSessions')),
     // Campaign that brought the buyer, copied when the order is created. A post-purchase
     // order repeats its parent's.
@@ -306,6 +312,8 @@ export default defineSchema({
     .index('by_store_seen', ['storeId', 'seenAt'])
     .index('by_seen', ['seenAt']),
 
+  // `language`: the one the store's drafts were in when this HTML was saved.
+  customLandingHtml: defineTable({ storeId: v.id('stores'), landingId: v.id('landings'), html: v.string(), language: v.optional(storeLanguage) }).index('by_store', ['storeId']),
   quizPublications: defineTable({ storeId: v.id('stores'), landingId: v.id('landings'), content: v.any() }).index('by_store', ['storeId']),
   quizSessions: defineTable({
     storeId: v.id('stores'), landingId: v.id('landings'), publicationId: v.id('quizPublications'),

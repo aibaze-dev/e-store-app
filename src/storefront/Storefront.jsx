@@ -27,6 +27,7 @@ const Checkout = lazy(() => checkoutPages().then(module => ({ default: module.Ch
 const DownsellOffer = lazy(() => checkoutPages().then(module => ({ default: module.DownsellOffer })));
 const ThankYou = lazy(() => checkoutPages().then(module => ({ default: module.ThankYou })));
 const SupportPage = lazy(() => import('./SupportPage.jsx'));
+const CustomLanding = lazy(() => import('./CustomLanding.jsx'));
 
 function StorefrontStatus({ subdomain, store, unavailable = false }) {
   const publicLanguage = useQuery(api.storefront.getLanguage, store ? 'skip' : { subdomain });
@@ -73,10 +74,10 @@ function LandingRoutes({ subdomain, via }) {
   const loading = <StorefrontStatus subdomain={subdomain} store={store} />;
   const unavailable = <StorefrontStatus subdomain={subdomain} store={store} unavailable />;
   const ready = element => view === undefined ? loading : element;
-  // Without a published landing the store's address opens what it does have: the quiz or the
-  // checkout. The campaign parameters travel along.
+  // Without a published landing the store's address opens what it does have: the custom landing,
+  // the quiz or the checkout. The campaign parameters travel along.
   const { search, hash } = useLocation();
-  const home = view?.home === 'quiz' || view?.home === 'checkout' ? <Navigate to={{ pathname: view.home, search, hash }} replace /> : unavailable;
+  const home = view?.home === 'custom' || view?.home === 'quiz' || view?.home === 'checkout' ? <Navigate to={{ pathname: view.home, search, hash }} replace /> : unavailable;
   // Recordings of the funnel of a store that exists: landing, quiz, checkout and offer.
   const exists = Boolean(classic || view);
   useEffect(() => { if (exists) startClarity(clarityTags(subdomain, attributionArgs(subdomain).attribution)); }, [exists, subdomain]);
@@ -84,6 +85,7 @@ function LandingRoutes({ subdomain, via }) {
     <Route index element={classic === undefined ? loading : classic ? <Landing view={classic} subdomain={subdomain} /> : ready(home)} />
     {/* The quiz starts on its own data; offer blocks appear once the store's view arrives. */}
     <Route path="quiz/*" element={<Suspense fallback={loading}><Quiz subdomain={subdomain} view={view}/></Suspense>} />
+    <Route path="custom" element={<CustomLanding subdomain={subdomain} loading={loading} unavailable={unavailable} />} />
     <Route path="checkout" element={ready(view ? <Checkout view={view} via={via} /> : unavailable)} />
     <Route path="oferta" element={ready(view?.downsell ? <DownsellOffer view={view} via={via} /> : unavailable)} />
     <Route path="*" element={ready(unavailable)} />

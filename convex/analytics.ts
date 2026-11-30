@@ -7,15 +7,15 @@ import { hashIp, normalizeIp, requestIp } from './lib/analytics_ip';
 import { createDeviceCounts, createIntervalReport, createReport, dateKey, shiftDate, startOfDate, validRange, PRESENCE_WINDOW_MS } from '../shared/analytics';
 import business from '../src/config/businessData.json';
 import { cleanAttribution } from '../shared/attribution.js';
-import { attribution as attributionArg, deviceType } from './schema';
+import { attribution as attributionArg, deviceType, saleOrigin } from './schema';
 
 export const recordView = mutation({
-  args: { subdomain: v.string(), page: v.union(v.literal('landing'), v.literal('checkout')), eventId: v.string(), deviceType, origin:v.optional(v.union(v.literal('classic'),v.literal('quiz'),v.literal('direct'))), attribution: v.optional(attributionArg) },
+  args: { subdomain: v.string(), page: v.union(v.literal('landing'), v.literal('checkout')), eventId: v.string(), deviceType, origin:v.optional(saleOrigin), attribution: v.optional(attributionArg) },
   handler: async (ctx, { subdomain, page, eventId, deviceType, origin, attribution }) => {
     if (!/^[a-z0-9-]{1,63}$/.test(subdomain) || !/^[a-zA-Z0-9-]{16,64}$/.test(eventId)) return null;
     const store=(await checkoutRecord(ctx,subdomain))?.store;
     if(!store)return null;
-    if(page==='landing'){const landing=await forStore(ctx,store._id,origin==='quiz'?'quiz':'classic');if(!landing || !(landing.published || landing.publicationId))return null;}
+    if(page==='landing'){const landing=await forStore(ctx,store._id,origin==='quiz'||origin==='custom'?origin:'classic');if(!landing || !(origin==='custom'?landing.customPublicationId:landing.published || landing.publicationId))return null;}
     const exists = await ctx.db.query('pageViews').withIndex('by_store_event', q => q.eq('storeId', store._id).eq('eventId', eventId)).first();
     if (exists) return { status: 'duplicate' as const, day: exists.day };
     // A separate key is optional; the existing server secret is domain-separated above.

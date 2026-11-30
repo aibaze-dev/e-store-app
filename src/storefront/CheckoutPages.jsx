@@ -79,7 +79,7 @@ export function Checkout({ view, via }) {
 
 // Where «back» leads: the quiz result for a quiz buyer, otherwise what the store's address
 // shows. A store that only has its checkout has nowhere to go back to.
-const backPath = (view, origin) => origin === 'quiz' ? '../quiz/resultado' : view.home === 'checkout' ? null : view.home === 'quiz' ? '../quiz' : '..';
+const backPath = (view, origin) => origin === 'quiz' ? '../quiz/resultado' : origin === 'custom' || view.home === 'custom' ? '../custom' : view.home === 'checkout' ? null : view.home === 'quiz' ? '../quiz' : '..';
 
 export function CheckoutView({ view, via, initialBuyer, preview = false, previewState = 'ready' }) {
   const location = useLocation();

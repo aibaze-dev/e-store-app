@@ -14,7 +14,7 @@ import { clientIp } from './lib/request_ip';
 import { paymentLocale as stripeLocale } from '../shared/checkout-copy.js';
 import { normalizeIp } from './lib/analytics_ip';
 import { attributionMetadata, cleanAttribution } from '../shared/attribution.js';
-import { attribution as attributionArg, deviceType } from './schema';
+import { attribution as attributionArg, deviceType, saleOrigin } from './schema';
 import { sessionExpiresAt } from '../shared/checkout-session.js';
 
 const via = v.union(v.literal('subdomain'), v.literal('path'));
@@ -23,7 +23,7 @@ const attemptId = v.string();
 const downsell = v.optional(v.boolean());
 // Post-purchase only: the last discount, offered after the downsell. Sent together with `downsell`.
 const finalDownsell = v.optional(v.boolean());
-const origin = v.optional(v.union(v.literal('classic'),v.literal('quiz'),v.literal('direct')));
+const origin = v.optional(saleOrigin);
 const quizToken = v.optional(v.string());
 // Address of the browser, read by the action from Convex's own request metadata (never from
 // the browser's arguments) and handed to the internal mutation.
@@ -77,7 +77,7 @@ async function loadProducts(ctx: MutationCtx, ids: Id<'products'>[]) {
 // Creates the order and its pending transaction once per attempt. A retry of the same
 // attempt returns the order already created, so it can never produce a second one.
 async function openOrder(ctx: MutationCtx, input: {
-  store: Doc<'stores'>; landing: Doc<'landings'>; attemptId: string; deviceType?: Doc<'orders'>['deviceType']; ip?: string; parentOrderId?: Id<'orders'>; downsell?: boolean; finalDownsell?: boolean; origin?: 'classic'|'quiz'|'direct'; quizSessionId?: Id<'quizSessions'>; attribution?: Doc<'orders'>['attribution']; retry?: boolean; build: () => Promise<Snapshot>;
+  store: Doc<'stores'>; landing: Doc<'landings'>; attemptId: string; deviceType?: Doc<'orders'>['deviceType']; ip?: string; parentOrderId?: Id<'orders'>; downsell?: boolean; finalDownsell?: boolean; origin?: 'classic'|'quiz'|'custom'|'direct'; quizSessionId?: Id<'quizSessions'>; attribution?: Doc<'orders'>['attribution']; retry?: boolean; build: () => Promise<Snapshot>;
 }): Promise<OpenOrder> {
   checkAttempt(input.attemptId);
   const existing = await ctx.db.query('orders').withIndex('by_attempt', q => q.eq('attemptId', input.attemptId)).first();
@@ -139,6 +139,7 @@ export const createOrder = internalMutation({
     if(args.origin==='quiz' && (!session || session.storeId!==store._id || !session.completedAt))fail('Completá el quiz antes de iniciar esta compra.');
     if(session && args.origin!=='quiz')fail('Origen de compra inválido.');
     if(args.origin==='classic') {const classic=await forStore(ctx,store._id);if(!classic?.published)fail('Landing no publicada.');landing=classic;}
+    if(args.origin==='custom') {const custom=await forStore(ctx,store._id,'custom');if(!custom?.customPublicationId)fail('Landing no publicada.');landing=custom;}
     if(session) {landing=(await ctx.db.get(session.landingId))!;await ctx.db.patch(session._id,{checkoutAt:session.checkoutAt ?? Date.now()});}
     return await openOrder(ctx, {
       store, landing, attemptId: args.attemptId, deviceType: args.deviceType, ip: args.ip, downsell: args.downsell, finalDownsell: args.finalDownsell, origin:args.origin ?? 'direct', quizSessionId:session?._id, retry: args.retry,

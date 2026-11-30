@@ -1,5 +1,6 @@
 const LandingsPage = lazy(() => import('./LandingsPage.jsx'));
 const QuizEditor = lazy(() => import('./QuizEditor.jsx'));
+const CustomLandingPage = lazy(() => import('./CustomLandingPage.jsx'));
 const QuizContacts = lazy(() => import('./QuizContacts.jsx'));
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Link, Navigate, NavLink, Route, Routes, matchPath, useLocation, useNavigate } from 'react-router-dom';
@@ -271,6 +272,7 @@ function Workspace({ user }) {
         <Route path="tiendas/:storeId/downsell" element={<StoreFormPage section="downsell" />} />
         <Route path="tiendas/:storeId/landings" element={<Suspense fallback={<PageSkeleton label="Cargando" />}><LandingsPage /></Suspense>} />
         <Route path="tiendas/:storeId/quiz" element={<Suspense fallback={<PageSkeleton label="Cargando" />}><QuizEditor /></Suspense>} />
+        <Route path="tiendas/:storeId/custom" element={<Suspense fallback={<PageSkeleton label="Cargando" />}><CustomLandingPage /></Suspense>} />
         <Route path="tiendas/:storeId/contactos" element={<Suspense fallback={<PageSkeleton label="Cargando" />}><QuizContacts /></Suspense>} />
         <Route path="tiendas/:storeId/landing" element={<LandingEditPage />} />
         <Route path="tiendas/:storeId/checkout" element={<StoreCheckoutPage />} />

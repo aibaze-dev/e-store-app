@@ -4,7 +4,7 @@ import { pixelIds } from '../shared/pixels.js';
 import { v } from 'convex/values';
 import { presencePage } from './schema';
 import { mutation, query, type QueryCtx } from './lib/functions';
-import { buildLandingView, buildPostPurchaseView } from './lib/landing_view';
+import { buildLandingView, buildPostPurchaseView, mainOffer } from './lib/landing_view';
 import { deliveryLink, liveDeliveries } from './lib/deliveries';
 import { requireAdmin } from './lib/permissions';
 import { storeProductName } from '../shared/artifact-registry.js';
@@ -28,6 +28,28 @@ export const getLanding = query({
     const landing = await forStore(ctx, store._id);
     if (!landing?.published) return null;
     return await buildLandingView(ctx, store, landing, landing.published);
+  },
+});
+
+// The published custom landing: its HTML as pasted, and the prices the page fills it with today.
+// A new price shows on the next visit without publishing again.
+export const getCustom = query({
+  args: { subdomain: v.string() },
+  handler: async (ctx, { subdomain }) => {
+    const store = await publicStore(ctx, subdomain);
+    if (!store || store.status !== 'active') return null;
+    const landing = await forStore(ctx, store._id, 'custom');
+    const live = landing?.customPublicationId ? await ctx.db.get(landing.customPublicationId) : null;
+    const offer = live ? await mainOffer(ctx, store) : null;
+    if (!landing || !live || !offer) return null;
+    return {
+      subdomain: landing.subdomain,
+      html: live.html,
+      store: { id: store._id, name: store.name, currency: store.currency, language: store.language ?? 'en', metaPixelIds: pixelIds(store.tracking) },
+      productName: storeProductName(offer.product, store.language) ?? offer.product.name,
+      price: offer.price,
+      compareAtPrice: offer.compareAtPrice ?? null,
+    };
   },
 });
 

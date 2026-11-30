@@ -41,6 +41,20 @@ async function buildActivity(ctx: QueryCtx, store: Doc<'stores'>, show: { recent
   };
 }
 
+// Regular (struck-through) price of a product in this store, shown only when it is above `price`.
+// Absent means a legacy product; null explicitly removes its reference price.
+export function compareAtPrice(product: Doc<'products'>, store: Doc<'stores'>, price?: number, legacyReference?: number) {
+  const reference = referencePriceFor(product, store.currency, legacyReference);
+  return price !== undefined && reference !== undefined && reference > price ? reference : undefined;
+}
+
+// The store's main product with its price and regular price, as every landing shows it.
+export async function mainOffer(ctx: QueryCtx, store: Doc<'stores'>) {
+  const product = await ctx.db.get(store.offer.mainProductId);
+  if (!product) return null;
+  return { product, price: store.offer.price, compareAtPrice: compareAtPrice(product, store, store.offer.price, store.offer.compareAtPrice) };
+}
+
 // Public shape of a landing. It never includes deliverables.
 export async function buildLandingView(ctx: QueryCtx, store: Doc<'stores'>, landing: Doc<'landings'>, content: Content) {
   // Product texts live on the products; a landing saved before that may still carry a copy.
@@ -48,10 +62,9 @@ export async function buildLandingView(ctx: QueryCtx, store: Doc<'stores'>, land
   const card = async (productId: Doc<'products'>['_id'], price?: number, legacyReference?: number) => {
     const product = await ctx.db.get(productId);
     if (!product) return null;
-    // Absent means a legacy product; null explicitly removes its reference price.
-    const reference = referencePriceFor(product, store.currency, legacyReference);
+    const reference = compareAtPrice(product, store, price, legacyReference);
     return { productId: product._id, ...storeProductCopy(product, store.language), coverUrl: product.coverUrl, featured: product.featured ?? false,
-      ...(price !== undefined && reference !== undefined && reference > price ? { compareAtPrice: reference } : {}) };
+      ...(reference !== undefined ? { compareAtPrice: reference } : {}) };
   };
   const main = await card(store.offer.mainProductId, store.offer.price, store.offer.compareAtPrice);
   if (!main) return null;

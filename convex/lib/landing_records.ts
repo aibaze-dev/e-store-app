@@ -3,8 +3,11 @@ import { cleanSubdomain, fail } from './validation';
 import { EMPTY_CONTENT } from '../../src/templates/content.js';
 import { createQuizTemplate } from '../../shared/quiz.js';
 import { purchaseAccent, withPurchase } from '../../shared/purchase-content.js';
-export const landingType = (row: Doc<'landings'>) => row.template === 'quiz' ? 'quiz' : 'classic';
-export async function forStore(ctx: QueryCtx, storeId: Id<'stores'>, type = 'classic') {
+export type LandingType = 'classic' | 'quiz' | 'custom';
+// A store has up to one row of each type. Any template that is neither quiz nor custom is the classic landing.
+export const landingType = (row: Pick<Doc<'landings'>, 'template'>): LandingType => row.template === 'quiz' || row.template === 'custom' ? row.template : 'classic';
+export const isClassic = (row: Pick<Doc<'landings'>, 'template'>) => landingType(row) === 'classic';
+export async function forStore(ctx: QueryCtx, storeId: Id<'stores'>, type: LandingType = 'classic') {
   return (await ctx.db.query('landings').withIndex('by_store', q => q.eq('storeId', storeId)).collect()).find(row => landingType(row) === type) ?? null;
 }
 export async function publicStore(ctx: QueryCtx, subdomain: string) {
@@ -15,18 +18,22 @@ export async function publicStore(ctx: QueryCtx, subdomain: string) {
   const fallback = legacy && await ctx.db.get(legacy.storeId);
   return fallback && (!fallback.subdomain || fallback.subdomain === address) ? fallback : null;
 }
-// An active store sells through its published landing, its published quiz or, with neither,
-// a checkout the seller opened on its own. `home` is what the store's address shows.
+// An active store sells through its published landing, its published custom landing, its
+// published quiz or, with none, a checkout the seller opened on its own. `home` is what the
+// store's address shows, in that order.
 export async function checkoutRecord(ctx: QueryCtx, subdomain: string) {
   const store = await publicStore(ctx, subdomain);
   if (!store || store.status !== 'active') return null;
   const rows = await ctx.db.query('landings').withIndex('by_store', q => q.eq('storeId', store._id)).collect();
-  const classic = rows.find(row => row.template !== 'quiz' && row.published);
+  const classic = rows.find(row => isClassic(row) && row.published);
   if (classic) return { store, landing: classic, home: 'landing' as const };
-  const quiz = rows.find(row => row.template === 'quiz' && row.publicationId);
+  const custom = rows.find(row => landingType(row) === 'custom' && row.customPublicationId);
+  if (custom) return { store, landing: custom, home: 'custom' as const };
+  const quiz = rows.find(row => landingType(row) === 'quiz' && row.publicationId);
   if (quiz) return { store, landing: quiz, home: 'quiz' as const };
-  // Orders keep a landing ID: the checkout on its own uses the store's draft row.
-  const draft = store.directCheckout ? rows.find(row => row.template !== 'quiz') ?? rows[0] : undefined;
+  // Orders keep a landing ID: the checkout on its own uses the store's classic or quiz row, never
+  // the custom one (stores.setDirectCheckout creates a classic draft row when there is none).
+  const draft = store.directCheckout ? rows.find(isClassic) ?? rows.find(row => landingType(row) === 'quiz') : undefined;
   return draft ? { store, landing: draft, home: 'checkout' as const } : null;
 }
 // The purchase texts as saved, with the color of the landing draft they were copied from.
@@ -41,8 +48,8 @@ export async function storedPurchase(ctx: QueryCtx, store: Doc<'stores'>, draft 
 // take its main color instead of the one of a landing nobody sees.
 async function quizAccent(ctx: QueryCtx, store: Doc<'stores'>, draft: boolean) {
   const rows = await ctx.db.query('landings').withIndex('by_store', q => q.eq('storeId', store._id)).collect();
-  if (rows.some(row => row.template !== 'quiz' && row.published)) return null;
-  const quiz = rows.find(row => row.template === 'quiz');
+  if (rows.some(row => isClassic(row) && row.published)) return null;
+  const quiz = rows.find(row => landingType(row) === 'quiz');
   const live = quiz?.publicationId ? (await ctx.db.get(quiz.publicationId))?.content : null;
   const shown = draft ? quiz?.quizDraft ?? live : live;
   if (!shown) return null;

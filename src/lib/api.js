@@ -6,6 +6,7 @@ export const api = {
   media: { uploadUrl: ref('media:uploadUrl'), finalize: ref('media:finalize'), videoLibrary: ref('media:videoLibrary'), logoLibrary: ref('media:logoLibrary') },
   quizzes: Object.fromEntries(['get','save','publish','publicConfig','start','recover','saveAnswer','sessions','detail','remove','funnel','resultArrival','checkoutArrival','checkoutContact','imageUploadUrl','imageUrl','cloneSources','cloneProposal'].map(name=>[name,ref(`quizzes:${name}`)])),
   quizWizard: {generate:ref('quiz_wizard:generate')},
+  customLandings: { get: ref('custom_landings:get'), save: ref('custom_landings:save'), publish: ref('custom_landings:publish') },
   translations: { landing: ref('translations:landing'), quiz: ref('translations:quiz') },
   quizImages: {generate:ref('quiz_images:generate')},
   analytics: { globalReport: ref('analytics:globalReport'), rollingActivity: ref('analytics:rollingActivity'), liveSessions: ref('analytics:liveSessions'), recordView: ref('analytics:recordView'), report: ref('analytics:report') },
@@ -18,7 +19,7 @@ export const api = {
   adTotals: { list: ref('ad_totals:list'), save: ref('ad_totals:save') },
   orders: { list: ref('orders:list'), recentSales: ref('orders:recentSales') },
   recovery: { failedCheckouts: ref('recovery:failedCheckouts'), unsentByStore: ref('recovery:unsentByStore'), send: ref('recovery:send') },
-  storefront: {getLanguage: ref('storefront:getLanguage'), previewDelivery: ref('storefront:previewDelivery'), getCheckout:ref('storefront:getCheckout'), getLanding: ref('storefront:getLanding'), getDelivery: ref('storefront:getDelivery'), returningPurchase: ref('storefront:returningPurchase'), heartbeat: ref('storefront:heartbeat'), checkoutVisitors: ref('storefront:checkoutVisitors') },
+  storefront: {getLanguage: ref('storefront:getLanguage'), previewDelivery: ref('storefront:previewDelivery'), getCheckout:ref('storefront:getCheckout'), getLanding: ref('storefront:getLanding'), getCustom: ref('storefront:getCustom'), getDelivery: ref('storefront:getDelivery'), returningPurchase: ref('storefront:returningPurchase'), heartbeat: ref('storefront:heartbeat'), checkoutVisitors: ref('storefront:checkoutVisitors') },
   checkout: { start: ref('checkout:start'), startPostPurchase: ref('checkout:startPostPurchase'), sessionStatus: ref('checkout:sessionStatus'), saveBuyerDraft: ref('checkout:saveBuyerDraft') },
   contactRequests: { page: ref('contact_requests:page'), create: ref('contact_requests:create'), list: ref('contact_requests:list'), counts: ref('contact_requests:counts'), openByStore: ref('contact_requests:openByStore'), setStatus: ref('contact_requests:setStatus'), canReply: ref('contact_requests:canReply'), reply: ref('contact_requests:reply'), thread: ref('contact_requests:thread'), send: ref('contact_requests:send'), retryEmail: ref('contact_requests:retryEmail') },
 };
