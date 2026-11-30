@@ -69,7 +69,7 @@ describe('live storefront analytics', () => {
   });
 });
 
-describe('rolling 12-hour activity', () => {
+describe('rolling store activity', () => {
   it('fills all twelve hours, paginates visits and counts only the selected store’s confirmed payments by paidAt', async () => {
     const { t, admin, store, storeId } = await campaign();
     const other = await admin.mutation(api.stores.create, store);
@@ -98,6 +98,11 @@ describe('rolling 12-hour activity', () => {
     expect(result.total).toMatchObject({ landingViews: 209, checkoutViews: 42, purchases: 4, checkoutPurchases: 4, revenue: { USD: 5700, ARS: 1900 } });
     expect(result.devices).toMatchObject({ desktop: { views: 251, purchases: 0 }, tablet: { views: 0, purchases: 4 } });
     expect(result.hours[1].revenue).toEqual({ USD: 1900, ARS: 1900 });
+    const recent = await admin.action(api.analytics.rollingActivity, { storeId, hours: 3 });
+    expect(recent.hours.map(h => h.start)).toEqual([end - 3 * hour, end - 2 * hour, end - hour]);
+    expect(recent.hours.map(h => h.views)).toEqual([0, 0, 251]);
+    expect(recent.hours.map(h => h.purchases)).toEqual([0, 0, 1]);
+    expect(recent.total).toMatchObject({ views: 251, purchases: 1, revenue: { USD: 1900 } });
     const day = dateKey(end - 60_000, business.timeZone);
     const today = await admin.action(api.analytics.rollingActivity, { storeId, day });
     expect(today.day).toBe(day);

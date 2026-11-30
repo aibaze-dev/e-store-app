@@ -1,5 +1,7 @@
+import { useState } from 'react';
 import { Banknote, ListFilter, ShoppingBag, TrendingUp } from 'lucide-react';
-import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Area, Bar, CartesianGrid, ComposedChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Button } from '@/components/ui/button';
 import { formatMoney } from '@/lib/format.js';
 import business from '@/config/businessData.json';
 import DeviceBreakdown from './DeviceBreakdown.jsx';
@@ -10,30 +12,71 @@ const percent = new Intl.NumberFormat('es-AR', { style: 'percent', maximumFracti
 const clock = new Intl.DateTimeFormat('es-AR', { timeZone: business.timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 const axis = { axisLine: false, tickLine: false, tick: { fill: 'var(--muted-foreground)', fontSize: 11 } };
 const visits = { key: 'views', label: 'Visitas', color: 'var(--chart-2)' };
-const sales = { key: 'purchases', label: 'Ventas pagas', color: 'var(--order-paid)' };
+const sales = { key: 'purchases', label: 'Compras pagadas', color: 'var(--order-paid)' };
 
-function Trend({ title, icon: Icon, value, series, points, format = number.format, unit, totals }) {
+const countDomain = [0, max => Math.max(1, max)];
+const tooltipStyle = { background: 'var(--popover)', color: 'var(--popover-foreground)', border: '1px solid var(--border)', borderRadius: 12, fontSize: 12 };
+const activitySeries = [visits, sales];
+
+function ActivityChart({ points, total, unit }) {
+  const [solo, setSolo] = useState(null);
+  const title = 'Visitas y compras ' + unit.toLowerCase();
+  return <section className="dashboard-card overflow-hidden" aria-label={title}>
+    <div className="flex flex-wrap items-center justify-between gap-4 border-b px-4 py-4 sm:px-6">
+      <h2 className="flex items-center gap-2 text-lg font-semibold tracking-tight sm:text-xl"><TrendingUp size={20} aria-hidden="true" />{title}</h2>
+      <div className="flex max-w-full flex-wrap gap-2" role="group" aria-label="Series del gráfico">
+        {activitySeries.map(s => {
+          const visible = !solo || solo === s.key;
+          const other = s.key === visits.key ? sales.key : visits.key;
+          const onlyVisible = solo === s.key;
+          return <Button key={s.key} variant="outline" aria-pressed={visible} aria-label={s.label} disabled={onlyVisible}
+            title={onlyVisible ? 'Serie visible' : (visible ? 'Ocultar ' : 'Mostrar ') + s.label.toLowerCase()}
+            onClick={() => setSolo(visible ? other : null)}
+            className="h-auto min-h-11 gap-2 rounded-xl px-3 py-2 shadow-none aria-pressed:bg-muted/50 aria-pressed:border-foreground/25 disabled:opacity-100">
+            <span aria-hidden="true" className={s.key === 'views' ? 'h-0.5 w-3' : 'h-3 w-2 rounded-t-sm'} style={{ backgroundColor: visible ? s.color : 'var(--muted-foreground)' }} />
+            <span className={visible ? 'text-xs' : 'text-xs text-muted-foreground line-through'}>{s.label}</span>
+            <strong className="text-base tabular-nums">{number.format(total[s.key])}</strong>
+          </Button>;
+        })}
+      </div>
+    </div>
+    <div className="h-60 px-1 py-3 sm:h-80 sm:px-4">
+      <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+        <ComposedChart data={points} margin={{ top: 12, right: 18, left: 0, bottom: 2 }} accessibilityLayer>
+          <CartesianGrid vertical={false} stroke="var(--border)" strokeDasharray="3 5" />
+          <XAxis {...axis} dataKey="label" minTickGap={26} tickMargin={8} />
+          <YAxis {...axis} allowDecimals={false} domain={countDomain} width="auto" tickMargin={6} />
+          <Tooltip labelFormatter={(label, payload) => payload?.[0]?.payload.interval ?? label} formatter={(n, name) => [number.format(n), name]}
+            cursor={{ stroke: 'var(--muted-foreground)', strokeDasharray: '3 4' }} contentStyle={tooltipStyle} />
+          {solo !== sales.key && <Area dataKey={visits.key} name={visits.label} stroke={visits.color} fill={visits.color} fillOpacity={0.13} strokeWidth={2.5}
+            dot={points.length <= 12 ? { r: 3, fill: 'var(--card)' } : false} activeDot={{ r: 5 }} isAnimationActive={false} />}
+          {solo !== visits.key && <Bar dataKey={sales.key} name={sales.label} fill={sales.color} radius={[3, 3, 0, 0]} maxBarSize={28} isAnimationActive={false} />}
+        </ComposedChart>
+      </ResponsiveContainer>
+    </div>
+  </section>;
+}
+
+function Trend({ title, icon: Icon, value, series, points, format = number.format, unit }) {
   return <section className="dashboard-card min-w-0 overflow-hidden" aria-label={title}>
     <div className="flex flex-wrap items-start justify-between gap-3 px-5 pt-5 sm:px-6">
       <div><h2 className="flex items-center gap-2 text-sm font-semibold"><Icon size={16} aria-hidden="true" />{title}</h2>
-        {value !== undefined && <p className="mt-2 text-3xl font-semibold tracking-tight tabular-nums">{format(value)}</p>}
+        <p className="mt-2 break-words text-3xl font-semibold tracking-tight tabular-nums">{format(value)}</p>
       </div>
-      {series.length > 1 ? <ul className="flex gap-5">{series.map(s => <li key={s.key}>
-        <span className="flex items-center gap-2 text-xs text-muted-foreground"><i className="w-4 border-t-2" style={{ borderColor: s.color, borderStyle: s.dash ? 'dashed' : 'solid' }} />{s.label}</span>
-        <strong className="text-xl font-semibold tabular-nums">{number.format(totals[s.key])}</strong>
-      </li>)}</ul> : <small className="text-xs text-muted-foreground">{unit}</small>}
+      <small className="text-xs text-muted-foreground">{unit}</small>
     </div>
     <div className="px-2 pb-3 pt-4 sm:px-3">
-      <ResponsiveContainer width="100%" height={series.length > 1 ? 218 : 166} minWidth={0}>
-        <LineChart data={points} margin={{ top: 10, right: 16, left: 0, bottom: 4 }} accessibilityLayer>
+      <ResponsiveContainer width="100%" height={150} minWidth={0}>
+        <ComposedChart data={points} margin={{ top: 10, right: 16, left: 0, bottom: 4 }} accessibilityLayer>
           <CartesianGrid vertical={false} stroke="var(--border)" strokeDasharray="3 5" />
-          <XAxis {...axis} dataKey="label" minTickGap={26} tickMargin={8} padding={{ left: 5, right: 5 }} />
-          <YAxis {...axis} allowDecimals={false} domain={[0, max => Math.max(1, max)]} width={series[0].key === 'amount' ? 'auto' : 40} tickFormatter={format} />
-          <Tooltip labelFormatter={(label, payload) => payload?.[0]?.payload.interval ?? label} formatter={(n, name) => [format(n), name]}
-            contentStyle={{ background: 'var(--popover)', color: 'var(--popover-foreground)', border: '1px solid var(--border)', borderRadius: 12, fontSize: 12 }} />
-          {series.map(s => <Line key={s.key} dataKey={s.key} name={s.label} stroke={s.color} strokeWidth={2.5}
-            strokeDasharray={s.dash} dot={points.length <= 12 ? { r: 3, fill: 'var(--card)' } : false} activeDot={{ r: 5 }} isAnimationActive={false} />)}
-        </LineChart>
+          <XAxis {...axis} dataKey="label" minTickGap={26} tickMargin={8} />
+          <YAxis {...axis} allowDecimals={false} domain={countDomain} width="auto" tickFormatter={format} />
+          <Tooltip labelFormatter={(label, payload) => payload?.[0]?.payload.interval ?? label} formatter={(n, name) => [format(n), name]} contentStyle={tooltipStyle} />
+          {series.key === sales.key
+            ? <Bar dataKey={series.key} name={series.label} fill={series.color} radius={[3, 3, 0, 0]} maxBarSize={24} isAnimationActive={false} />
+            : <Area dataKey={series.key} name={series.label} stroke={series.color} fill={series.color} fillOpacity={0.12} strokeWidth={2}
+                dot={points.length <= 12 ? { r: 2 } : false} isAnimationActive={false} />}
+        </ComposedChart>
       </ResponsiveContainer>
     </div>
   </section>;
@@ -69,15 +112,17 @@ export default function PeriodAnalytics({ data, currency }) {
   const currencies = Object.keys(total.revenue).sort();
   if (!currencies.length && currency) currencies.push(currency);
   return <>
-    <ConversionSummary total={total} sources={data.sources} currencies={currencies.length ? currencies : [business.currency]} />
+    <ActivityChart points={points} total={total} unit={unit} />
     <div className="grid gap-4 lg:grid-cols-2">
-      <Trend title="Ventas pagas" icon={ShoppingBag} value={total.purchases} series={[sales]} points={points} unit={unit} />
+      <Trend title="Ventas pagas" icon={ShoppingBag} value={total.purchases} series={sales} points={points} unit={unit} />
       {currencies.map(code => <Trend key={code} title={'Total facturado · ' + code} icon={Banknote} value={total.revenue[code] ?? 0}
-        series={[{ key: 'amount', label: 'Facturación', color: 'var(--chart-4)' }]} format={n => formatMoney(n, code)}
+        series={{ key: 'amount', label: 'Facturación', color: 'var(--chart-4)' }} format={n => formatMoney(n, code)}
         points={points.map(row => ({ ...row, amount: row.revenue[code] ?? 0 }))} unit={unit} />)}
     </div>
-    <Funnel total={total} />
-    {data.devices && <DeviceBreakdown devices={data.devices} total={total} />}
-    <Trend title={'Visitas y compras ' + unit.toLowerCase()} icon={TrendingUp} totals={total} points={points} series={[visits, { ...sales, dash: '6 3' }]} />
+    <div className="grid items-start gap-4 xl:grid-cols-2">
+      <Funnel total={total} />
+      {data.devices && <DeviceBreakdown devices={data.devices} total={total} />}
+    </div>
+    <ConversionSummary total={total} sources={data.sources} currencies={currencies.length ? currencies : [business.currency]} />
   </>;
 }

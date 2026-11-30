@@ -5,10 +5,13 @@ const labels = { mobile: 'Celular', desktop: 'Computadora', tablet: 'Tablet', un
 const number = new Intl.NumberFormat(business.locale);
 const percent = new Intl.NumberFormat('es-AR', { style: 'percent', maximumFractionDigits: 1 });
 
-function Count({ value, total }) {
+function Count({ value, total, color }) {
   return <TableCell className="text-right tabular-nums">
     <span className="font-semibold">{number.format(value)}</span>
-    {total > 0 && <span className="block text-xs text-muted-foreground">{percent.format(value / total)}</span>}
+    {total > 0 && <div className="mt-1 flex flex-wrap items-center justify-end gap-x-2 gap-y-1">
+      <span aria-hidden="true" className="h-1.5 w-10 overflow-hidden rounded-full bg-muted"><span className="block h-full rounded-full" style={{ width: `${value / total * 100}%`, backgroundColor: color }} /></span>
+      <span className="text-xs text-muted-foreground">{percent.format(value / total)}</span>
+    </div>}
   </TableCell>;
 }
 
@@ -26,8 +29,8 @@ export default function DeviceBreakdown({ devices, total }) {
         if (key === 'unknown' && !views && !purchases) return null;
         return <TableRow key={key}>
           <TableHead scope="row" className="whitespace-normal text-sm text-foreground">{label}</TableHead>
-          <Count value={views} total={total.views} />
-          <Count value={purchases} total={total.purchases} />
+          <Count value={views} total={total.views} color="var(--chart-2)" />
+          <Count value={purchases} total={total.purchases} color="var(--order-paid)" />
         </TableRow>;
       })}</TableBody>
     </Table> : <p className="text-sm text-muted-foreground">Sin visitas ni compras en este período.</p>}

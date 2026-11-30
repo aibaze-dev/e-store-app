@@ -144,13 +144,13 @@ export const readActivityTimes = internalQuery({
 });
 
 export const rollingActivity = action({
-  args: { storeId: v.id('stores'), day: v.optional(v.string()) },
-  handler: async (ctx, { storeId, day }) => {
+  args: { storeId: v.id('stores'), day: v.optional(v.string()), hours: v.optional(v.union(v.literal(3), v.literal(12))) },
+  handler: async (ctx, { storeId, day, hours: windowHours = 12 }) => {
     await requireAdmin(ctx);
     if (day !== undefined && !validRange(day, day)) throw new ConvexError('Elegí una fecha válida.');
     const asOf = Date.now();
     const hour = 3_600_000;
-    const start = day ? startOfDate(day, business.timeZone) : asOf - 12 * hour;
+    const start = day ? startOfDate(day, business.timeZone) : asOf - windowHours * hour;
     const end = day ? Math.min(asOf, startOfDate(shiftDate(day, 1), business.timeZone)) : asOf;
     const starts = Array.from({ length: Math.max(0, Math.ceil((end - start) / hour)) }, (_, i) => start + i * hour);
     const hourStart = (at: number) => start + Math.floor((at - start) / hour) * hour;
