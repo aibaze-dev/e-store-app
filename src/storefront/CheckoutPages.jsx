@@ -10,7 +10,7 @@ import PurchaseCelebration from './PurchaseCelebration.jsx';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAction, useConvexAuth, useQuery } from 'convex/react';
-import { Check, Gift, LoaderCircle, LockKeyhole, Plus, ShieldCheck, Zap } from 'lucide-react';
+import { Check, ChevronDown, Gift, LoaderCircle, LockKeyhole, Plus, ShieldCheck, Zap } from 'lucide-react';
 import { api } from '@/lib/api.js';
 import { majorAmount, storefrontMoney as formatMoney } from '@/lib/storefront-money.js';
 import { trackPixel, trackPixelOnce } from '@/lib/pixel.js';
@@ -27,6 +27,7 @@ import CheckoutPayment, { CheckoutPaymentPreview, SessionPayment, stripeKey, use
 import PostPurchaseOfferCard from '@/templates/PostPurchaseOfferCard.jsx';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { CheckoutActivityBar, CheckoutOfferTimer, useSimulatedCheckoutSignals } from './CheckoutSignals.jsx';
+import { CheckoutProductHeader, CheckoutSpots, CheckoutTrustGrid, CheckoutUrgencyBar, useSpotsLeft, useUrgencyCountdown } from './CheckoutBoosters.jsx';
 import { useStorePresence } from './useStorePresence.js';
 import { useViewTracking } from './useViewTracking.js';
 import { useQuizContact } from './useQuizContact.js';
@@ -92,6 +93,11 @@ export function CheckoutView({ view, via, initialBuyer, preview = false, preview
   const copy = checkoutConfig(view);
   const t = (key, values) => checkoutText(copy, key, values);
   const { offer, store } = view;
+  const urgencyLeft = useUrgencyCountdown(view.subdomain, copy.urgencyMinutes, { preview });
+  const spots = useSpotsLeft(view.subdomain, copy.spotsLeft, { preview, minimum: copy.spotsMin, decrease: copy.spotsDecrease !== false });
+  // Folded on phones when the seller asks for it; always open from the desktop layout up.
+  const [summaryOpen, setSummaryOpen] = useState(false);
+  const folded = copy.compactSummary && !summaryOpen;
   // Extras ticked in the landing's order builder arrive already selected.
   const [selected, setSelected] = useState(() => offer.upsells.filter(upsell => (!preview && location.state?.selected?.includes(upsell.productId))).map(upsell => upsell.productId));
   const [busy, setBusy] = useState(false);
@@ -135,7 +141,14 @@ export function CheckoutView({ view, via, initialBuyer, preview = false, preview
     {guarantee && <span className="inline-flex items-center gap-1.5"><ShieldCheck className="size-3.5" aria-hidden="true" />{guarantee}</span>}
   </p>;
 
+  // An empty text hides its piece: the seller clears it in the panel.
+  const spotsOn = copy.showSpots && Boolean(copy.spotsText?.trim());
+  const sealsOn = copy.showTrustGrid && copy.showTrust && ['trustPay', 'trustApproved', 'trustData', 'trustGuarantee'].some(seal => copy[`${seal}Label`]?.trim() || copy[`${seal}Text`]?.trim());
+  const guaranteeOn = Boolean(copy.showGuarantee && content.guarantee.enabled && content.guarantee.text);
+  const mainName = offerProductText(offer.main, view.content).name;
+
   return <div className="checkout-page min-h-screen bg-muted/40" style={classicTheme(content.style?.accentColor)}>
+    {copy.showUrgencyBar && <CheckoutUrgencyBar copy={copy} timeLeft={urgencyLeft} />}
     <header className="border-b bg-card"><div className="mx-auto flex max-w-6xl items-center gap-2 px-5 py-4 text-sm font-semibold sm:px-6">
       <LockKeyhole className="size-4 text-primary" aria-hidden="true" />{copy.secure}
       {backPath(view, origin) && <Link onClick={event => { if (preview) event.preventDefault(); }} to={backPath(view, origin)} className="ml-auto font-normal text-muted-foreground underline underline-offset-4 hover:text-foreground">{copy.back}</Link>}
@@ -143,10 +156,19 @@ export function CheckoutView({ view, via, initialBuyer, preview = false, preview
     {copy.showActivity && <CheckoutActivityBar shoppers={shoppers} copy={copy} />}
     <main className="mx-auto grid max-w-6xl grid-cols-[minmax(0,1fr)] gap-8 px-5 py-8 sm:px-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] lg:items-start lg:gap-12">
       <h1 ref={headingRef} tabIndex={-1} className="sr-only">{copy.title}</h1>
-      <aside className="checkout-sidebar min-w-0 space-y-3 lg:col-start-2 lg:row-start-1">
+      {/* First on phones, above the summary; on desktop it heads the form column. The main
+          product's own prices, the same ones its line in the summary shows. */}
+      {copy.showProductHeader && <CheckoutProductHeader name={mainName} cover={offer.main.coverUrl} price={offer.main.price} reference={offer.main.compareAtPrice} money={money} discountLabel={discountLabel} />}
+      <aside className={`checkout-sidebar min-w-0 space-y-3 lg:col-start-2 lg:row-start-1 ${copy.showProductHeader ? 'lg:row-span-2' : ''}`}>
         <section className="overflow-hidden rounded-xl border bg-card" aria-labelledby="checkout-summary">
-          <h2 id="checkout-summary" className="border-b px-4 py-3 font-semibold">{copy.summaryTitle}</h2>
-          <div className="space-y-4 p-4">
+          {copy.compactSummary ? <h2 id="checkout-summary" className={`border-b font-semibold lg:px-4 lg:py-3 ${folded ? 'max-lg:border-b-0' : ''}`}>
+            <button type="button" className="checkout-summary-toggle lg:hidden" aria-expanded={!folded} aria-controls="checkout-summary-body" onClick={() => setSummaryOpen(open => !open)}>
+              <span className="checkout-positive">{copy.summaryTitle}<ChevronDown className={`size-4 transition-transform ${folded ? '' : 'rotate-180'}`} aria-hidden="true" /></span>
+              <strong>{money(total)}</strong>
+            </button>
+            <span className="hidden lg:inline">{copy.summaryTitle}</span>
+          </h2> : <h2 id="checkout-summary" className="border-b px-4 py-3 font-semibold">{copy.summaryTitle}</h2>}
+          <div id="checkout-summary-body" className={`space-y-4 p-4 ${folded ? 'max-lg:hidden' : ''}`}>
             {/* Every product of the order as a card, like the extras: cover, name, prices and discount. */}
             <ul className="space-y-3">
               <li className="flex items-start gap-3">
@@ -181,12 +203,12 @@ export function CheckoutView({ view, via, initialBuyer, preview = false, preview
               {savings > 0 && <p className="checkout-savings rounded-lg px-3 py-2 text-center text-sm font-semibold">{t('savings', { importe: money(savings) })}</p>}
             </div>
           </div>
-          <div className="border-t bg-muted/40 p-4">{trust}</div>
+          <div className={`border-t bg-muted/40 p-4 ${folded ? 'max-lg:hidden' : ''}`}>{trust}</div>
         </section>
 
         {offer.upsells.length > 0 ? <section className="space-y-2 rounded-xl border bg-card p-3" aria-labelledby="checkout-extras">
           <h2 id="checkout-extras" className="flex items-center gap-2 text-sm font-semibold"><Zap className="size-4 shrink-0 text-primary" aria-hidden="true" />{copy.upsellTitle}</h2>
-          <CheckoutOfferTimer timeLeft={copy.showTimer ? timeLeft : null} label={view.content?.promotion?.timerLabel} />
+          <CheckoutOfferTimer timeLeft={copy.showTimer && !copy.showUrgencyBar ? timeLeft : null} label={view.content?.promotion?.timerLabel} />
           {offer.upsells.map(upsell => {
             const on = selected.includes(upsell.productId);
             return <article key={upsell.productId} className={`relative flex items-start gap-2.5 rounded-lg border p-2.5 transition-colors ${on ? 'checkout-extra-selected' : 'border-border'}`}>
@@ -202,11 +224,14 @@ export function CheckoutView({ view, via, initialBuyer, preview = false, preview
               </div>
             </article>;
           })}
-        </section> : <CheckoutOfferTimer timeLeft={copy.showTimer ? timeLeft : null} label={view.content?.promotion?.timerLabel} />}
+        </section> : <CheckoutOfferTimer timeLeft={copy.showTimer && !copy.showUrgencyBar ? timeLeft : null} label={view.content?.promotion?.timerLabel} />}
       </aside>
-      <section className="min-w-0 space-y-8 lg:col-start-1 lg:row-start-1">
+      <section className={`min-w-0 space-y-8 lg:col-start-1 ${copy.showProductHeader ? 'lg:row-start-2' : 'lg:row-start-1'}`}>
         {preview ? <CheckoutPaymentPreview copy={copy} totalLabel={money(total)} state={previewState} /> : <CheckoutPayment origin={origin} quizToken={origin==='quiz'?readQuizToken(view.subdomain):undefined} initialBuyer={initialBuyer} view={view} via={via} selected={selected} total={total} totalLabel={money(total)} onPayingChange={setBusy} payRef={payRef} onSession={setSession} />}
-        {trust}
+        {spotsOn || sealsOn ? <div className="checkout-reassurance">
+          {spotsOn && <CheckoutSpots copy={copy} spots={spots} />}
+          {sealsOn ? <CheckoutTrustGrid copy={copy} guarantee={guaranteeOn} guaranteeDays={content.guarantee.days} /> : trust}
+        </div> : trust}
       </section>
     </main>
     {copy.notifications && <DemoPurchaseToasts key={view.subdomain} copy={copy} preview={preview} checkoutCopy={copy} placement="bottom" region={content.activity.noticeRegion} language={viewLanguage(view)} />}

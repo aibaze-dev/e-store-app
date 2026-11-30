@@ -103,7 +103,7 @@ describe('checkout configuration publication', () => {
     const legacy = await publicView();
     expect(checkoutConfig(legacy)).toMatchObject({ upsellTitle: 'Extras anteriores', notifications: false, secure: 'Secure checkout' });
     const draft = normalizeContent(content);
-    draft.checkout = { ...CHECKOUT_DEFAULTS, secure: 'Compra protegida', guaranteeFallback: '', pay: 'Comprar por {importe}', upsellTitle: 'Completá tu kit', showActivity: false, showExit: false, notifications: true, paymentLocale: 'en' };
+    draft.checkout = { ...CHECKOUT_DEFAULTS, secure: 'Compra protegida', guaranteeFallback: '', pay: 'Comprar por {importe}', upsellTitle: 'Completá tu kit', showActivity: false, showExit: false, notifications: true, showUrgencyBar: true, showSpots: true, urgencyMinutes: 15, spotsLeft: 12, spotsMin: 4, spotsDecrease: false, urgencyColor: '#1f6feb', spotsText: '', paymentLocale: 'en' };
     // The checkout is saved and published from its own editor, apart from the landing.
     const save = value => admin.mutation(api.landings.savePurchaseDraft, { storeId, content: value });
     await save(draft);
@@ -120,7 +120,7 @@ describe('checkout configuration publication', () => {
     expect(checkoutConfig(published)).toEqual(draft.checkout);
     expect(published.offer).toEqual(legacy.offer);
     expect(await t.run(ctx => ctx.db.query('orders').collect())).toHaveLength(0);
-    for (const checkout of [{ secure: 'x'.repeat(601) }, { secure: '   ' }, { showActivity: 'false' }, { paymentLocale: 'invalid' }]) {
+    for (const checkout of [{ secure: 'x'.repeat(601) }, { secure: '   ' }, { showActivity: 'false' }, { paymentLocale: 'invalid' }, { urgencyMinutes: 0 }, { urgencyMinutes: 121 }, { spotsLeft: 2.5 }, { showSpots: 'yes' }, { urgencyColor: 'red' }, { urgencyColor: '#12345' }, { spotsMin: -1 }]) {
       await expect(save({ ...draft, checkout })).rejects.toThrow();
     }
     await expect(t.mutation(api.landings.savePurchaseDraft, { storeId, content: draft })).rejects.toThrow();

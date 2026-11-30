@@ -522,6 +522,53 @@
 .checkout-page [data-slot='badge'] { white-space: normal; }
 .checkout-page > header > div { flex-wrap: wrap; }
 
+/* Optional conversion pieces of the checkout (CheckoutBoosters.jsx). Red is the warning color
+   and green the verified one, the only fixed colors; the rest follows the checkout's tokens. */
+.checkout-urgency-bar { position: sticky; top: 0; z-index: 30; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 12px; padding: 12px 16px; background: linear-gradient(180deg, #e8401f, #d9361a); color: #fff; font-size: 16px; font-weight: 700; text-align: center; box-shadow: 0 6px 18px #d9361a40; }
+.checkout-urgency-clock { display: inline-block; min-width: 4.4ch; padding: 3px 10px; border-radius: 8px; background: #ffffff33; font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace; font-variant-numeric: tabular-nums; letter-spacing: .02em; box-shadow: inset 0 0 0 1px #ffffff40; }
+.checkout-urgency-bar.has-own-color { background: var(--urgency-bg); color: var(--urgency-ink); box-shadow: 0 6px 18px color-mix(in srgb, var(--urgency-bg) 30%, transparent); }
+.checkout-urgency-bar.has-own-color .checkout-urgency-clock { background: color-mix(in srgb, var(--urgency-ink) 18%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--urgency-ink) 25%, transparent); }
+.checkout-urgency-bar.is-ending .checkout-urgency-clock { animation: checkout-clock-pulse 1s ease-in-out infinite; }
+.checkout-product-header { position: relative; display: flex; align-items: center; gap: 14px; min-width: 0; padding: 16px 18px; overflow: hidden; border-radius: 16px; background: var(--card); box-shadow: 0 2px 4px #202a3b0d, 0 0 0 1px var(--border); }
+.checkout-product-header::before { content: ''; position: absolute; inset: 0 auto 0 0; width: 4px; background: var(--checkout-green); }
+.checkout-product-cover { width: 52px; height: 68px; flex-shrink: 0; border-radius: 8px; object-fit: cover; box-shadow: 0 4px 10px #202a3b26; }
+.checkout-product-off { padding: 2px 7px; border-radius: 6px; background: color-mix(in srgb, var(--destructive) 10%, transparent); color: var(--destructive); font-size: 12px; font-weight: 800; white-space: nowrap; align-self: center; }
+.checkout-product-name { margin: 0; font-size: 15px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: var(--classic-ink, var(--foreground)); }
+.checkout-product-price { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 0; }
+.checkout-product-price strong { font-size: 26px; line-height: 1.15; font-weight: 800; color: var(--checkout-green); }
+.checkout-product-price del { font-size: 14px; color: var(--muted-foreground); }
+.checkout-step-number { display: inline-grid; place-items: center; flex-shrink: 0; width: 32px; height: 32px; border-radius: 50%; background: var(--checkout-green); color: #fff; font-size: 16px; font-weight: 800; box-shadow: 0 3px 8px #07803b40; }
+.checkout-spots { display: flex; align-items: center; justify-content: center; gap: 10px; width: fit-content; max-width: 100%; margin: 0 auto; padding: 12px 22px; border-radius: 999px; background: var(--card); box-shadow: 0 4px 16px #202a3b14, 0 0 0 1px var(--border); font-size: 17px; font-weight: 600; text-align: center; }
+.checkout-spots-text { animation: checkout-spots-pop .5s ease-out; }
+.checkout-live-dot { position: relative; flex-shrink: 0; width: 9px; height: 9px; border-radius: 50%; background: #22c55e; }
+.checkout-live-dot::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: #22c55e; animation: checkout-live-ping 1.6s cubic-bezier(0, 0, .2, 1) infinite; }
+.checkout-reassurance { display: grid; gap: 22px; padding: 22px 16px; border-radius: 16px; background: var(--card); box-shadow: 0 2px 4px #202a3b0d, 0 0 0 1px var(--border); }
+.checkout-reassurance .checkout-spots { padding: 10px 18px; background: var(--muted); box-shadow: none; font-size: 15px; }
+@media (min-width: 640px) { .checkout-reassurance .checkout-spots { font-size: 16px; } }
+.checkout-trust-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px 16px; margin: 0; padding: 0; list-style: none; text-align: center; }
+@media (min-width: 640px) {
+  .checkout-trust-grid.is-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .checkout-trust-grid.is-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .checkout-trust-grid.is-3 > li:last-child:nth-child(odd) { grid-column: auto; }
+}
+.checkout-trust-grid > li { display: grid; justify-items: center; align-content: start; gap: 2px; }
+.checkout-trust-grid > li:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.checkout-trust-grid small { font-size: 13px; color: var(--muted-foreground); }
+.checkout-trust-grid strong { font-size: 14px; font-weight: 700; }
+.checkout-trust-icon { display: grid; place-items: center; width: 44px; height: 44px; margin-bottom: 8px; border-radius: 50%; background: var(--muted); color: var(--muted-foreground); }
+.checkout-trust-icon.is-positive { background: #eafbf0; color: var(--checkout-green); }
+.checkout-trust-icon svg { width: 20px; height: 20px; }
+/* Only below the desktop layout: there the summary is always open and the button hides (lg:hidden). */
+@media (max-width: 1023.98px) {
+  .checkout-summary-toggle { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 12px; padding: 16px; text-align: left; }
+  .checkout-summary-toggle > span { display: inline-flex; align-items: center; gap: 6px; font-weight: 500; }
+  .checkout-summary-toggle > strong { font-size: 20px; font-weight: 700; }
+}
+@keyframes checkout-live-ping { 75%, 100% { transform: scale(2.4); opacity: 0; } }
+@keyframes checkout-clock-pulse { 50% { background: #ffffff59; transform: scale(1.06); } }
+@keyframes checkout-spots-pop { from { opacity: .3; transform: translateY(3px); } }
+@media (prefers-reduced-motion: reduce) { .checkout-live-dot::after, .checkout-spots-text, .checkout-urgency-bar.is-ending .checkout-urgency-clock { animation: none; } }
+
 .popup-journey { display: grid; gap: 20px; margin-bottom: 28px; }
 .popup-journey-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 12px; }
 .popup-journey-card { display: grid; align-content: start; gap: 10px; padding: 18px; text-align: left; border: 1px solid var(--border); border-radius: 12px; background: var(--card); cursor: pointer; }
@@ -555,6 +602,12 @@
 .option-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 52px; padding: 10px 16px; }
 .option-row + .option-row { border-top: 1px solid var(--border); }
 .option-row > label { display: grid; gap: 2px; min-width: 0; font-size: 14px; cursor: pointer; }
+.boost-list { display: grid; gap: 10px; }
+.boost-item { border-radius: 14px; transition: box-shadow .15s, background-color .15s; }
+.boost-item[data-on] { background: color-mix(in srgb, var(--primary) 5%, var(--card)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--primary) 35%, transparent); }
+.boost-item[data-on] > .option-list { border-color: transparent; background: transparent; }
+.boost-settings { display: grid; gap: 14px; padding: 4px 16px 16px; }
+.boost-settings > .option-list { background: var(--card); }
 .option-row > label small { color: var(--muted-foreground); font-size: 12px; line-height: 1.5; }
 .landing-preview-actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--border); }
 .popup-journey-status { display: inline-flex; width: fit-content; align-items: center; gap: 6px; border-radius: 999px; padding: 2px 10px; font-size: 12px; font-weight: 600; background: var(--muted); color: var(--muted-foreground); }

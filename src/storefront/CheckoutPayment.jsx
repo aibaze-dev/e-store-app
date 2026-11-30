@@ -15,6 +15,7 @@ import { sessionDeadline, sessionEnded, sessionTimeLeft } from '../../shared/che
 import { confirmCheckout } from './confirmCheckout.js';
 import { attributionArgs } from './attribution.js';
 import { detectDeviceType } from './deviceType.js';
+import { StepNumber } from './CheckoutBoosters.jsx';
 
 export const stripeKey = import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY;
 // Stripe.js is only loaded when a payment form is actually shown.
@@ -25,11 +26,14 @@ const stripeFor = locale => {
 };
 const appearance = { variables: { colorPrimary: '#075bd8', colorText: '#202a3b', borderRadius: '10px', fontFamily: 'Arial, sans-serif', fontSizeBase: '16px' } };
 
+// The icon of a section, or its number when the seller turned on numbered steps.
+const stepIcon = (copy, Icon, step) => copy.numberedSteps && step ? <StepNumber value={step} /> : <Icon aria-hidden="true" />;
+
 // Only email and name: card, wallets and anything else are Stripe's own Payment Element.
 export function PersonalDetails({ buyer, setBuyer, disabled, formId, onBlur, copy = CHECKOUT_DEFAULTS }) {
   const field = (key, label, autocomplete, type, placeholder, hint) => <Field label={label} hint={hint}>{ids => <Input {...ids} form={formId} name={key} type={type} placeholder={placeholder} autoComplete={autocomplete} required maxLength={key === 'email' ? 254 : 100} value={buyer[key]} disabled={disabled} onChange={event => setBuyer(current => ({ ...current, [key]: event.target.value }))} />}</Field>;
   return <fieldset disabled={disabled} onBlur={onBlur} className="checkout-personal space-y-3">
-    <legend className="mb-6 flex items-center gap-3 text-2xl font-bold"><UserRound aria-hidden="true" />{copy.personalTitle}</legend>
+    <legend className="mb-6 flex items-center gap-3 text-2xl font-bold">{stepIcon(copy, UserRound, 1)}{copy.personalTitle}</legend>
     <div className="grid gap-5 sm:grid-cols-2">
       {field('email', copy.emailLabel, 'email', 'email', copy.emailPlaceholder)}
       {field('name', copy.nameLabel, 'name', 'text', copy.namePlaceholder)}
@@ -95,7 +99,7 @@ export function useSessionClock(session) {
 // Shown instead of the card form once the session can no longer be paid.
 function SessionExpired({ copy, onRenew, heading = true }) {
   return <div className="space-y-6">
-    {heading && <h2 className="flex items-center gap-3 text-2xl font-bold"><CreditCard aria-hidden="true" />{copy.paymentTitle}</h2>}
+    {heading && <h2 className="flex items-center gap-3 text-2xl font-bold">{stepIcon(copy, CreditCard, 2)}{copy.paymentTitle}</h2>}
     <Alert role="alert"><Clock aria-hidden="true" /><AlertDescription>{copy.expiredError}</AlertDescription></Alert>
     <Button type="button" className="checkout-pay h-16 w-full text-lg" onClick={onRenew}>{copy.renew}</Button>
   </div>;
@@ -125,7 +129,7 @@ function PaymentForm({ buyer, total, currency, totalLabel, onPayingChange, onIni
     finally { submitting.current = false; setBusy(false); onPayingChange(false); }
   }
   return <form id="checkout-payment" onSubmit={submit} className="space-y-6" aria-busy={busy}>
-    <h2 className="flex items-center gap-3 text-2xl font-bold"><CreditCard aria-hidden="true" />{copy.paymentTitle}</h2>
+    <h2 className="flex items-center gap-3 text-2xl font-bold">{stepIcon(copy, CreditCard, buyer ? 2 : 0)}{copy.paymentTitle}</h2>
     <ErrorAlert>{state.type === 'error' ? copy.loadError : error}</ErrorAlert>
     {askEmail && <Field label={copy.emailLabel} hint={copy.emailHint}>{ids => <Input {...ids} type="email" name="email" autoComplete="email" required maxLength={254} placeholder={copy.emailPlaceholder} value={email} disabled={busy} onChange={event => setEmail(event.target.value)} />}</Field>}
     {state.type === 'success' && <PaymentElement options={PAYMENT_ELEMENT_OPTIONS} onReady={() => setReady(true)} onLoadError={() => setLoadError(true)} />}
@@ -178,7 +182,7 @@ export default function CheckoutPayment({ view, via, selected, total, totalLabel
     {ready && clock.ended && !paying ? <SessionExpired copy={copy} onRenew={renew} /> : ready ? <CheckoutElementsProvider key={`${session.clientSecret}:${copy.paymentLocale}`} stripe={stripe} options={{ clientSecret: session.clientSecret, elementsOptions: { appearance }, adaptivePricing: { allowed: false } }}>
       <PaymentForm copy={copy} total={total} currency={view.store.currency} buyer={buyer} totalLabel={totalLabel} onPayingChange={setProcessing} payRef={payRef} onInitiate={() => trackPixel(view.store.metaPixelIds, 'InitiateCheckout', { value: majorAmount(total, view.store.currency), currency: view.store.currency })} />
     </CheckoutElementsProvider> : <div className="space-y-6">
-      <h2 className="flex items-center gap-3 text-2xl font-bold"><CreditCard aria-hidden="true" />{copy.paymentTitle}</h2>
+      <h2 className="flex items-center gap-3 text-2xl font-bold">{stepIcon(copy, CreditCard, 2)}{copy.paymentTitle}</h2>
       <ErrorAlert>{error}</ErrorAlert>
       <p className="text-sm text-muted-foreground" role="status">{!stripeKey ? copy.unavailable : !error ? copy.loadingSecure : ''}</p>
       {error && <Button variant="outline" onClick={() => setRetry(value => value + 1)}>{copy.retry}</Button>}
@@ -216,7 +220,7 @@ export function CheckoutPaymentPreview({ copy, totalLabel, state = 'ready', askC
   return <div className="space-y-9">
     {askContact && <PersonalDetails buyer={buyer} setBuyer={setBuyer} copy={copy} disabled={state === 'processing'} />}
     <section className="space-y-6">
-      <h2 className="flex items-center gap-3 text-2xl font-bold"><CreditCard aria-hidden="true" />{copy.paymentTitle}</h2>
+      <h2 className="flex items-center gap-3 text-2xl font-bold">{stepIcon(copy, CreditCard, askContact ? 2 : 0)}{copy.paymentTitle}</h2>
       {messages[state] && (['loading', 'loadingSecure', 'unavailable'].includes(state) ? <p role="status" className="text-sm text-muted-foreground">{messages[state]}</p> : <ErrorAlert>{messages[state]}</ErrorAlert>)}
       {state === 'sessionError' && <Button type="button" variant="outline">{copy.retry}</Button>}
       <div className="space-y-4 rounded-xl border p-4">

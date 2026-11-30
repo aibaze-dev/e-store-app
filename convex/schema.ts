@@ -1,5 +1,5 @@
 import { POST_LABEL_FIELDS, POST_OPTION_FIELDS, LANDING_EXIT_FIELDS, BACK_POPUP_FIELDS, POPUP_OPTION_FIELDS } from '../shared/purchase-copy.js';
-import { CHECKOUT_FIELDS, CHECKOUT_FLAGS } from '../shared/checkout-copy.js';
+import { CHECKOUT_BOOST_COLORS, CHECKOUT_BOOST_FLAGS, CHECKOUT_BOOST_NUMBERS, CHECKOUT_FIELDS, CHECKOUT_FLAGS } from '../shared/checkout-copy.js';
 import { LANDING_LABEL_DEFAULTS, NOTICE_REGION_CODES } from '../shared/landing-copy.js';
 import { ATTRIBUTION_FIELDS } from '../shared/attribution.js';
 import { PAYMENT_LOCALES, STORE_LANGUAGE_CODES } from '../shared/languages.js';
@@ -49,7 +49,9 @@ export const purchaseFields = {
   backPopup: optionalTexts(BACK_POPUP_FIELDS), popupOptions: optionalFlags(POPUP_OPTION_FIELDS),
   checkout: v.optional(v.object({
     ...Object.fromEntries(Object.keys(CHECKOUT_FIELDS).map(key => [key, v.optional(v.string())])),
-    ...Object.fromEntries(Object.keys(CHECKOUT_FLAGS).map(key => [key, v.optional(v.boolean())])),
+    ...Object.fromEntries(Object.keys({ ...CHECKOUT_FLAGS, ...CHECKOUT_BOOST_FLAGS }).map(key => [key, v.optional(v.boolean())])),
+    ...Object.fromEntries(Object.keys(CHECKOUT_BOOST_NUMBERS).map(key => [key, v.optional(v.number())])),
+    ...Object.fromEntries(Object.keys(CHECKOUT_BOOST_COLORS).map(key => [key, v.optional(v.string())])),
     paymentLocale: v.optional(paymentLocale),
   })),
   postPurchase: v.optional(v.object({

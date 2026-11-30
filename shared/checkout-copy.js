@@ -65,12 +65,51 @@ const FIELDS = {
   exitGuarantee: { group: 'exit', label: 'Cierre con garantía sin días' },
   exitClosing: { group: 'exit', label: 'Cierre sin garantía' },
   exitClose: { group: 'exit', label: 'Cerrar popup (accesibilidad)' },
+  urgencyText: { group: 'boost', label: 'Barra de urgencia (antes del contador)' },
+  spotsText: { group: 'boost', label: 'Cupos disponibles' },
+  trustPayLabel: { group: 'boost', label: 'Sello de pago · línea chica' },
+  trustPayText: { group: 'boost', label: 'Sello de pago · línea destacada' },
+  trustApprovedLabel: { group: 'boost', label: 'Sello de contenido · línea chica' },
+  trustApprovedText: { group: 'boost', label: 'Sello de contenido · línea destacada' },
+  trustDataLabel: { group: 'boost', label: 'Sello de datos · línea chica' },
+  trustDataText: { group: 'boost', label: 'Sello de datos · línea destacada' },
+  trustGuaranteeLabel: { group: 'boost', label: 'Sello de garantía · días' },
+  trustGuaranteeText: { group: 'boost', label: 'Sello de garantía · línea destacada' },
 };
 export const CHECKOUT_FIELDS = withValues(FIELDS, 'checkout');
-export const CHECKOUT_OPTIONAL_FIELDS = ['guaranteeFallback', 'emailHint', 'purchaseText', 'purchaseLocationText', 'noticeAge', 'noticeExample', 'exitEmoji', 'exitClosing', 'exitGuarantee', 'exitGuaranteeDays'];
-export const CHECKOUT_GROUPS = { header: 'Encabezado y confianza', personal: 'Datos personales', payment: 'Pago', summary: 'Resumen de compra', extras: 'Extras', activity: 'Actividad y avisos', legal: 'Enlaces legales', errors: 'Carga, errores y validación', exit: 'Popup al salir' };
+// The texts of the conversion pieces may be left empty: an empty one hides that line or seal.
+const BOOST_TEXTS = Object.keys(FIELDS).filter(key => FIELDS[key].group === 'boost');
+export const CHECKOUT_OPTIONAL_FIELDS = [...BOOST_TEXTS, 'guaranteeFallback', 'emailHint', 'purchaseText', 'purchaseLocationText', 'noticeAge', 'noticeExample', 'exitEmoji', 'exitClosing', 'exitGuarantee', 'exitGuaranteeDays'];
+export const CHECKOUT_GROUPS = { header: 'Encabezado y confianza', personal: 'Datos personales', payment: 'Pago', summary: 'Resumen de compra', extras: 'Extras', activity: 'Actividad y avisos', legal: 'Enlaces legales', errors: 'Carga, errores y validación', boost: 'Urgencia, cupos y sellos', exit: 'Popup al salir' };
 export const CHECKOUT_FLAGS = { showActivity: 'Mostrar barra de actividad simulada', showTimer: 'Mostrar contador (en el checkout, el vencimiento real de la sesión de pago)', notifications: 'Mostrar avisos de compra simulados', showTrust: 'Mostrar sellos de confianza', showGuarantee: 'Mostrar garantía configurada', showExit: 'Mostrar popup al salir' };
-export const CHECKOUT_DEFAULTS = { ...Object.fromEntries(Object.entries(CHECKOUT_FIELDS).map(([key, field]) => [key, field.value])), ...Object.fromEntries(Object.keys(CHECKOUT_FLAGS).map(key => [key, true])), paymentLocale: 'en' };
+// Optional conversion pieces: every one starts off, so a checkout only changes when its seller turns them on.
+export const CHECKOUT_BOOST_FLAGS = {
+  showUrgencyBar: 'Barra roja de urgencia arriba, con cuenta regresiva',
+  showProductHeader: 'Tarjeta con el producto y su precio arriba del formulario',
+  numberedSteps: 'Pasos numerados (1 Datos personales · 2 Medio de pago)',
+  showSpots: 'Cupos disponibles con punto en vivo',
+  showTrustGrid: 'Grilla de 4 sellos de confianza debajo del pago',
+  compactSummary: 'Resumen del pedido plegable en celulares',
+  spotsDecrease: 'Los cupos bajan solos mientras el visitante mira',
+};
+// Flags of those pieces that start on (they refine a piece that is itself off by default).
+const BOOST_FLAGS_ON = ['spotsDecrease'];
+// Numbers of those pieces: minutes of the urgency countdown and spots it starts with.
+// `flag`: the piece the number belongs to, so the panel shows it next to its switch.
+export const CHECKOUT_BOOST_NUMBERS = {
+  urgencyMinutes: { flag: 'showUrgencyBar', label: 'Minutos de la cuenta regresiva', min: 1, max: 120, value: 10 },
+  spotsLeft: { flag: 'showSpots', label: 'Cupos al entrar', min: 1, max: 9999, value: 20 },
+  spotsMin: { flag: 'showSpots', label: 'Cupos mínimos (no baja de acá)', min: 0, max: 9999, value: 3, hint: 'Si es mayor que los cupos al entrar, el número queda fijo.' },
+};
+// Own colors of those pieces; empty keeps the default one.
+export const CHECKOUT_BOOST_COLORS = { urgencyColor: { flag: 'showUrgencyBar', label: 'Color de la barra de urgencia', fallback: '#d9361a' } };
+export const isBoostColor = value => value === '' || /^#[0-9a-f]{6}$/i.test(value);
+const BOOST_DEFAULTS = {
+  ...Object.fromEntries(Object.keys(CHECKOUT_BOOST_FLAGS).map(key => [key, BOOST_FLAGS_ON.includes(key)])),
+  ...Object.fromEntries(Object.entries(CHECKOUT_BOOST_NUMBERS).map(([key, field]) => [key, field.value])),
+  ...Object.fromEntries(Object.keys(CHECKOUT_BOOST_COLORS).map(key => [key, ''])),
+};
+export const CHECKOUT_DEFAULTS = { ...Object.fromEntries(Object.entries(CHECKOUT_FIELDS).map(([key, field]) => [key, field.value])), ...Object.fromEntries(Object.keys(CHECKOUT_FLAGS).map(key => [key, true])), ...BOOST_DEFAULTS, paymentLocale: 'en' };
 export const checkoutText = (copy, key, values = {}) => formatLandingText(copy[key], values);
 // The editor's checkout preview mounts no Stripe form: these stand in for Stripe's own card
 // labels (card, number, expiry, security code, and how the expiry is written) in the payment form language.
@@ -78,7 +117,7 @@ export const PAYMENT_PREVIEW_LABELS = section('paymentPreview');
 // What a checkout starts with in a language: its texts, every option on, and Stripe's form
 // in the language of the store.
 const FLAGS = Object.fromEntries(Object.keys(CHECKOUT_FLAGS).map(key => [key, true]));
-export const checkoutDefaults = language => ({ ...defaultTexts('checkout', language), ...FLAGS, paymentLocale: isStoreLanguage(language) ? language : 'en' });
+export const checkoutDefaults = language => ({ ...defaultTexts('checkout', language), ...FLAGS, ...BOOST_DEFAULTS, paymentLocale: isStoreLanguage(language) ? language : 'en' });
 // The language of Stripe's payment form: the store's, unless the seller left it to the browser.
 // A draft saves no language of its own for the form (convex/landings.ts), so `chosen` is a
 // language only in content saved before a store had one language: there, one that is neither

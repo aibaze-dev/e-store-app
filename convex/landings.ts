@@ -1,5 +1,5 @@
 import { POST_LABEL_FIELDS, LANDING_EXIT_FIELDS, BACK_POPUP_FIELDS, POST_OPTIONAL_FIELDS, BACK_POPUP_OPTIONAL_FIELDS, LANDING_EXIT_OPTIONAL_FIELDS } from '../shared/purchase-copy.js';
-import { CHECKOUT_FIELDS, CHECKOUT_OPTIONAL_FIELDS } from '../shared/checkout-copy.js';
+import { CHECKOUT_BOOST_COLORS, CHECKOUT_BOOST_NUMBERS, CHECKOUT_FIELDS, isBoostColor, CHECKOUT_OPTIONAL_FIELDS } from '../shared/checkout-copy.js';
 import { saveQuizDraft, publishQuiz } from './lib/quiz_records';
 import { draftLanguage, forStore, isClassic, publishedLanguage, purchaseContent, resolveAddress, storedPurchase } from './lib/landing_records';
 import { withPurchase } from '../shared/purchase-content.js';
@@ -116,7 +116,15 @@ function cleanParts(content: typeof landingContent.type) {
     postLabels: cleanLabels('postLabels', POST_LABEL_FIELDS, 'Post-compra', POST_OPTIONAL_FIELDS), postOptions: content.postOptions ?? {},
     purchaseStyle: { accentColor: checkoutColor },
     landingExit: cleanLabels('landingExit', LANDING_EXIT_FIELDS, 'Salida de la landing', LANDING_EXIT_OPTIONAL_FIELDS), backPopup: cleanLabels('backPopup', BACK_POPUP_FIELDS, 'Volver atrás', BACK_POPUP_OPTIONAL_FIELDS), popupOptions: content.popupOptions ?? {},
-    checkout: { ...content.checkout, ...Object.fromEntries(Object.entries(CHECKOUT_FIELDS).filter(([key]) => content.checkout?.[key] !== undefined).map(([key, field]) => [key, cleanText(content.checkout[key], `${field.group === 'exit' ? 'Salida del checkout' : 'Checkout'} · ${field.label}`, 600, !CHECKOUT_OPTIONAL_FIELDS.includes(key))])) },
+    checkout: { ...content.checkout, ...Object.fromEntries(Object.entries(CHECKOUT_BOOST_NUMBERS).filter(([key]) => content.checkout?.[key] !== undefined).map(([key, field]) => {
+      const value = number(content.checkout[key], `Checkout · ${field.label}`, field.max);
+      if (value !== undefined && value < field.min) fail(`Checkout · ${field.label}: ingresá un número entre ${field.min} y ${field.max}.`);
+      return [key, value];
+    })), ...Object.fromEntries(Object.entries(CHECKOUT_BOOST_COLORS).filter(([key]) => content.checkout?.[key] !== undefined).map(([key, field]) => {
+      const value = String(content.checkout[key]).trim();
+      if (!isBoostColor(value)) fail(`Checkout · ${field.label}: elegí un color válido (#RRGGBB).`);
+      return [key, value.toLowerCase()];
+    })), ...Object.fromEntries(Object.entries(CHECKOUT_FIELDS).filter(([key]) => content.checkout?.[key] !== undefined).map(([key, field]) => [key, cleanText(content.checkout[key], `${field.group === 'exit' ? 'Salida del checkout' : 'Checkout'} · ${field.label}`, 600, !CHECKOUT_OPTIONAL_FIELDS.includes(key))])) },
     labels: Object.fromEntries(Object.entries(LANDING_LABEL_FIELDS).map(([key, field]) => [key, cleanText(content.labels?.[key] ?? field.value, field.label, 240)])),
     introduction: { ...storyHeading('introduction'), text: cleanText(content.introduction?.text ?? '', 'Introducción', 2400), badge: cleanText(content.introduction?.badge ?? '', 'Frase destacada', 120) },
     transformation: { ...storyHeading('transformation'), ...storyImage('transformation') },
