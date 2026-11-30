@@ -6,7 +6,7 @@ import { createQuizTemplate } from '../shared/quiz.js';
 
 vi.mock('../convex/lib/analytics_ip', async original => ({ ...await original(), requestIp: vi.fn(async () => '192.0.2.1') }));
 const ADMIN = 'owner@example.com';
-const BIBLIA = readFileSync(new URL('./fixtures/biblia-clara.html', import.meta.url), 'utf8');
+const BIBLIA = readFileSync(new URL('../shared/custom-landing-reference.html', import.meta.url), 'utf8');
 beforeEach(() => { vi.stubEnv('ADMIN_EMAILS', ADMIN); vi.stubEnv('STRIPE_SECRET_KEY', 'sk_test_only'); vi.stubEnv('STRIPE_WEBHOOK_SECRET', WEBHOOK_SECRET); });
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 

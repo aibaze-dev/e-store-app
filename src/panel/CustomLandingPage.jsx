@@ -82,7 +82,9 @@ export function CustomLandingEditor({ data, base, onSave, onPublish }) {
   };
   const copyPrompt = async () => {
     try {
-      await navigator.clipboard.writeText(customLandingPrompt({ productName: data.productName, language, bonuses: data.bonuses }));
+      // The landing to follow travels in the prompt; it is fetched only when the prompt is copied.
+      const { default: reference } = await import('../../shared/custom-landing-reference.html?raw');
+      await navigator.clipboard.writeText(customLandingPrompt({ productName: data.productName, language, bonuses: data.bonuses, images: data.images, reference }));
       setCopied(true); setTimeout(() => setCopied(false), 2000);
     } catch { setError('No se pudo copiar. Probá de nuevo.'); }
   };
@@ -95,7 +97,7 @@ export function CustomLandingEditor({ data, base, onSave, onPublish }) {
     <header className="space-y-2">
       <p className="text-xs font-semibold tracking-widest text-primary uppercase">Landings / Custom</p>
       <h1 className="text-3xl font-semibold tracking-tight">Landing custom</h1>
-      <p className="max-w-2xl text-sm leading-6 text-muted-foreground">Copiá el prompt, pedile la landing a tu agente y pegá acá el HTML que te devuelva. Los botones que van a <code>/checkout</code> abren el checkout de la tienda y los precios salen siempre de la oferta actual.</p>
+      <p className="max-w-2xl text-sm leading-6 text-muted-foreground">Copiá el prompt y pegalo en la conversación donde trabajaste la oferta: lleva la landing de referencia que el agente tiene que rehacer para este producto. Después pegá acá el HTML que te devuelva. Los botones que van a <code>/checkout</code> abren el checkout de la tienda y los precios salen siempre de la oferta actual.</p>
       <p className="text-sm font-medium">{live ? `${data.landing.publishedAt ? `Publicada el ${formatDate(data.landing.publishedAt)}` : 'Publicada'}${pending ? ' · con cambios sin publicar' : ''}` : data.landing ? 'Borrador' : 'Sin configurar'}{dirty ? ' · cambios sin guardar' : ''}</p>
     </header>
 

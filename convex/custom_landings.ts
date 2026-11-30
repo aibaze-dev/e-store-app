@@ -31,9 +31,15 @@ export const get = query({
     const landing = await forStore(ctx, storeId, 'custom');
     const offer = await mainOffer(ctx, store);
     const bonuses = [];
+    // Images the store already has, for the prompt: the agent uses them instead of leaving gaps.
+    const images: { label: string; url: string }[] = [];
+    if (offer?.product.coverUrl) images.push({ label: `Portada de ${storeProductName(offer.product, store.language) ?? offer.product.name}`, url: offer.product.coverUrl });
     for (const bonus of store.offer.bonuses) {
       const product = await ctx.db.get(bonus.productId);
-      if (product) bonuses.push(storeProductName(product, store.language) ?? product.name);
+      if (!product) continue;
+      const name = storeProductName(product, store.language) ?? product.name;
+      bonuses.push(name);
+      if (product.coverUrl) images.push({ label: `Portada del bono ${name}`, url: product.coverUrl });
     }
     const draft = landing?.customDraftId ? await ctx.db.get(landing.customDraftId) : null;
     return {
@@ -48,6 +54,7 @@ export const get = query({
       store: { id: store._id, name: store.name, language: store.language ?? 'en', currency: store.currency },
       productName: offer ? storeProductName(offer.product, store.language) ?? offer.product.name : '',
       bonuses,
+      images,
       price: store.offer.price,
       compareAtPrice: offer?.compareAtPrice ?? null,
     };

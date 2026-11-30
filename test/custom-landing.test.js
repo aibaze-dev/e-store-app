@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { CUSTOM_VARIABLES, cleanCustomHtml, customDocument, customLandingPrompt, customPriceValues, fillCustomVariables, removeDiscountParts, resolveCustomHtml, validateCustomHtml } from '../shared/custom-landing.js';
 
-const BIBLIA = readFileSync(new URL('./fixtures/biblia-clara.html', import.meta.url), 'utf8');
+const BIBLIA = readFileSync(new URL('../shared/custom-landing-reference.html', import.meta.url), 'utf8');
 const MINIMAL = '<div class="x"><p>{{price}}</p><a href="/checkout">Comprar</a></div>';
 // What the page shows without its styles and scripts, to look at its text alone.
 const visible = html => html.replace(/<(style|script)\b[\s\S]*?<\/\1>/gi, '').replace(/<!--[\s\S]*?-->/g, '');
@@ -75,18 +75,29 @@ describe('the pasted HTML contract', () => {
     expect(page).toContain("window.open(link.href,'_blank','noopener')");
   });
 
-  it('gives the agent the store data and the whole contract', () => {
-    const prompt = customLandingPrompt({ productName: 'Biblia Clara', language: 'pt', bonuses: ['Juego ¿Quién soy?'] });
+  it('gives the agent the store data, the contract and the landing to rebuild', () => {
+    const images = [{ label: 'Portada de Biblia Clara', url: 'https://img.example/cover.webp' }];
+    const prompt = customLandingPrompt({ productName: 'Biblia Clara', language: 'pt', bonuses: ['Juego ¿Quién soy?'], images, reference: BIBLIA });
     expect(prompt).toContain('Biblia Clara');
     expect(prompt).toContain('(pt)');
     expect(prompt).toContain('Juego ¿Quién soy?');
+    expect(prompt).toContain('https://img.example/cover.webp');
     expect(prompt).toContain('<a href="/checkout">');
     for (const name of CUSTOM_VARIABLES) expect(prompt).toContain(`{{${name}}}`);
-    // What makes the answer the landing of this offer, ready to paste.
-    expect(prompt).toContain('en esta conversación');
-    expect(prompt).toContain('no inventes direcciones');
-    expect(prompt).toContain('celular y en escritorio');
+    // The result has to be that landing for this offer, not a new design.
+    expect(prompt).toContain('misma estructura y mismos componentes');
+    // And it has to move: a looping scene, scroll reveals and counters, without breaking in the sandbox.
+    expect(prompt).toContain('ESCENA ANIMADA EN BUCLE');
+    expect(prompt).toContain('IntersectionObserver');
+    expect(prompt).toContain('sin localStorage');
+    expect(prompt).toContain('prefers-reduced-motion');
+    expect(prompt).toContain('pedido listo para un generador de imágenes');
+    expect(prompt).toContain('no los reescribas desde cero');
+    expect(prompt).toContain('No inventes direcciones');
+    expect(prompt).toContain('no se reemplaza por un dibujo');
     expect(prompt).toContain('sin bloque de código Markdown');
+    expect(prompt.endsWith(BIBLIA.trim())).toBe(true);
+    expect(customLandingPrompt({ productName: 'Guía' })).toContain('Imágenes ya cargadas en la tienda: ninguna');
   });
 
   it('takes the HTML out of a Markdown code fence and leaves any other text as it is', () => {
