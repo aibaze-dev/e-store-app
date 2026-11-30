@@ -114,7 +114,7 @@ export function StoreDashboardView({ store, summary, landing, quiz, orders, prod
           </Link>)}
         </section>
         <StoreOfferSummary store={store} products={products} />
-        <LandingContentSummary landing={landing} storeId={store._id} />
+        <LandingContentSummary landing={landing} storeId={store._id} purchase={store.purchaseDraft} />
       </div>
 
       <div className="space-y-6">

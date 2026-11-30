@@ -58,7 +58,7 @@ function Funnel({ total }) {
   </section>;
 }
 
-export default function PeriodAnalytics({ data, currency, investment }) {
+export default function PeriodAnalytics({ data, currency }) {
   const { total } = data;
   const hourly = Boolean(data.hours);
   const unit = hourly ? 'Por hora' : 'Por día';
@@ -69,7 +69,7 @@ export default function PeriodAnalytics({ data, currency, investment }) {
   const currencies = Object.keys(total.revenue).sort();
   if (!currencies.length && currency) currencies.push(currency);
   return <>
-    <ConversionSummary investment={investment} total={total} sources={data.sources} currencies={currencies.length ? currencies : [business.currency]} />
+    <ConversionSummary total={total} sources={data.sources} currencies={currencies.length ? currencies : [business.currency]} />
     <div className="grid gap-4 lg:grid-cols-2">
       <Trend title="Ventas pagas" icon={ShoppingBag} value={total.purchases} series={[sales]} points={points} unit={unit} />
       {currencies.map(code => <Trend key={code} title={'Total facturado · ' + code} icon={Banknote} value={total.revenue[code] ?? 0}

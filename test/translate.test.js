@@ -255,7 +255,8 @@ describe('the external JSON prompt and import', () => {
     expect(importedContent.hero.imageUrl).toBe(base.hero.imageUrl);
     expect(importedContent.checkout).toMatchObject({ paymentLocale: 'auto', showTimer: false });
     expect(importedContent.activity.noticeRegion).toBe('lt');
-    await admin.mutation(api.landings.saveDraft, { storeId, draft: importedContent, productLanguage });
+    // An import carries the checkout's texts too, as the editor saves it.
+    await admin.mutation(api.landings.saveDraft, { storeId, draft: importedContent, productLanguage, withPurchase: true });
     // Until it is published the store keeps selling as it was, in its language.
     expect(await t.query(api.storefront.getCheckout, { subdomain: 'tienda' })).toEqual(published);
     expect((await t.run(ctx => ctx.db.get(storeId)))).toMatchObject({ draftLanguage: 'lt' });

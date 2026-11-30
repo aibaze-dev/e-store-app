@@ -57,6 +57,8 @@ export const purchaseFields = {
     finalTitle: v.optional(v.string()), finalText: v.optional(v.string()), finalCtaText: v.optional(v.string()),
   })),
   postPurchaseBenefits: v.optional(v.object({ ...sectionFields, title: v.string(), items: v.array(feature) })),
+  // The checkout's own color. Empty: it follows the published landing, or the quiz without one.
+  purchaseStyle: v.optional(v.object({ accentColor: v.optional(v.string()) })),
   postPurchaseVideo: v.optional(v.object({
     enabled: v.boolean(), title: v.string(), url: v.string(),
     format: v.optional(v.union(v.literal('auto'), v.literal('reel'), v.literal('landscape'))),

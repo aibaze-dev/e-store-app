@@ -27,8 +27,9 @@ export default function StoreOfferSummary({ store, products, openInNewTab = fals
   </section>;
 }
 
-export function LandingContentSummary({ landing, storeId }) {
-  const content = landing?.draft;
+// `purchase`: what is saved from Checkout; the post-purchase rows read it and lead there.
+export function LandingContentSummary({ landing, storeId, purchase }) {
+  const content = landing?.draft && { ...landing.draft, ...(purchase && { postPurchase: purchase.postPurchase, postPurchaseBenefits: purchase.postPurchaseBenefits, postPurchaseVideo: purchase.postPurchaseVideo }) };
   const count = (items, singular, plural) => `${items?.length || 0} ${items?.length === 1 ? singular : plural}`;
   const sections = [
     ['hero', 'Presentación', plainText([content?.hero.title, content?.hero.titleAccent].filter(Boolean).join(' ')) || 'Sin título principal'],
@@ -46,6 +47,6 @@ export function LandingContentSummary({ landing, storeId }) {
   return <section className="dashboard-card p-5 sm:p-7">
     <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-lg font-semibold">Contenido de la landing</h2><Link className="text-sm text-primary underline underline-offset-4" to={`${storePath(storeId)}/landing`}>Editar landing</Link></div>
     <p className="mt-2 text-sm text-muted-foreground">Resumen del borrador · {landing?.published ? 'con una versión publicada' : 'todavía sin publicar'}</p>
-    <div className="mt-5 grid gap-3 sm:grid-cols-2">{sections.map(([id, title, detail]) => <Link key={id} to={`${storePath(storeId)}/landing#${id}`} className="rounded-xl border p-4 transition-colors hover:bg-accent"><p className="text-xs font-semibold text-muted-foreground">{title}</p><p className="mt-2 text-sm leading-6 break-words">{detail}</p></Link>)}</div>
+    <div className="mt-5 grid gap-3 sm:grid-cols-2">{sections.map(([id, title, detail]) => <Link key={id} to={`${storePath(storeId)}/${id.startsWith('postPurchase') ? 'checkout' : 'landing'}#${id}`} className="rounded-xl border p-4 transition-colors hover:bg-accent"><p className="text-xs font-semibold text-muted-foreground">{title}</p><p className="mt-2 text-sm leading-6 break-words">{detail}</p></Link>)}</div>
   </section>;
 }

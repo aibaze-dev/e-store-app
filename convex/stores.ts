@@ -230,6 +230,8 @@ export const publishCheckoutTexts = mutation({
     await requireAdmin(ctx);
     const store = await ctx.db.get(id);
     if (!store) fail('La tienda ya no existe.');
+    // One store, one language: next to a published landing, a translation goes live with it.
+    if (store.draftLanguage && (await forStore(ctx, id))?.published) fail('Hay una traducción sin publicar. Publicala desde la landing para que la landing y el checkout cambien de idioma juntos.');
     await publishPurchase(ctx, store);
     return id;
   },

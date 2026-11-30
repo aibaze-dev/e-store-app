@@ -273,7 +273,7 @@ export default function StoreFormPage({ section }) {
     {show('post') && <Card>
       <CardHeader><CardTitle>Oferta post-compra</CardTitle><CardDescription>Se ofrece después del primer pago y se cobra con un segundo checkout. Si el comprador la rechaza, sigue a sus entregables.</CardDescription></CardHeader>
       <CardContent className="space-y-5">
-        {storeId && <p className="text-sm leading-6 text-muted-foreground">Los textos, beneficios y video VSL se configuran en <Link to={`/panel/tiendas/${storeId}/landing#postPurchase`} target="_blank" rel="noreferrer" className="underline">las secciones de post-compra del editor de landing</Link>. Guardá aquí el producto y el precio antes de generar sus textos con IA.</p>}
+        {storeId && <p className="text-sm leading-6 text-muted-foreground">Los textos, beneficios y video VSL se configuran en <Link to={`/panel/tiendas/${storeId}/checkout#postPurchase`} target="_blank" rel="noreferrer" className="underline">la pestaña Post-compra de Checkout</Link>. Guardá aquí el producto y el precio antes de generar sus textos con IA.</p>}
         <label className="flex min-h-11 items-center gap-3 text-sm font-medium">
           <input type="checkbox" className="size-5 accent-primary" checked={form.postEnabled} onChange={event => set({ postEnabled: event.target.checked })} disabled={busy} />
           Ofrecer un producto después de la compra
@@ -299,7 +299,7 @@ export default function StoreFormPage({ section }) {
         </label>
         {form.downEnabled && <div className="grid gap-5 sm:grid-cols-2">
           <Field label="Descuento %" className="sm:col-span-2" hint={`Entero entre 1 y 90, sobre el precio del producto principal. ${discountHint(form.price, form.downPercent)}`}>{props => percentInput(props, form.downPercent, downPercent => set({ downPercent }))}</Field>
-          {storeId && <p className="text-sm leading-6 sm:col-span-2">Los textos del popup y de su página se editan y previsualizan en <Link className="underline" to={`/panel/tiendas/${storeId}/landing#popupBack`}>Landing → Popups</Link>.</p>}
+          {storeId && <p className="text-sm leading-6 sm:col-span-2">Los textos del popup y de su página se editan y previsualizan en <Link className="underline" to={`/panel/tiendas/${storeId}/checkout#popupBack`}>Checkout → Popups</Link>.</p>}
           <div className="sm:col-span-2"><VideoField label="Video VSL de la oferta (opcional)" hint="Se muestra en la página de la oferta con descuento. Vacío: sin video." value={form.downVideoUrl} onChange={downVideoUrl => set({ downVideoUrl })} disabled={busy} /></div>
         </div>}
       </CardContent>
@@ -311,7 +311,7 @@ export default function StoreFormPage({ section }) {
         {form.postEnabled
           ? <>
             <Field label="Descuento % (opcional)" hint={`Entero entre 1 y 90, sobre el precio de la oferta post-compra${toMinor(form.postPrice, form.currency) > 0 ? ` (${formatMoney(toMinor(form.postPrice, form.currency), form.currency)})` : ''}. Vacío: sin downsell. ${discountHint(form.postPrice, form.postDownPercent)}`}>{props => percentInput(props, form.postDownPercent, postDownPercent => set({ postDownPercent }))}</Field>
-            {storeId && <p className="text-sm leading-6 text-muted-foreground">El título, texto y botón de esta oferta con descuento se editan en <Link to={`/panel/tiendas/${storeId}/landing#postPurchaseDownsell`} target="_blank" rel="noreferrer" className="underline">la sección de post-compra del editor de landing</Link>.</p>}
+            {storeId && <p className="text-sm leading-6 text-muted-foreground">El título, texto y botón de esta oferta con descuento se editan en <Link to={`/panel/tiendas/${storeId}/checkout#postPurchaseDownsell`} target="_blank" rel="noreferrer" className="underline">la pestaña Post-compra de Checkout</Link>.</p>}
           </>
           : <p className="text-sm leading-6 text-muted-foreground">Esta tienda no tiene una oferta post-compra activa. {storeId ? <>Activala en <Link to={`/panel/tiendas/${storeId}/post-compra`} className="underline">Oferta post-compra</Link> para configurar su downsell.</> : 'Activala para configurar su downsell.'}</p>}
       </CardContent>

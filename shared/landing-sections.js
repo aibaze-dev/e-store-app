@@ -29,17 +29,20 @@ export const LANDING_SECTIONS = {
   postPurchaseDownsell: ['05', 'Post-compra · Una oportunidad más'],
   postPurchaseFinal: ['06', 'Post-compra · Última oportunidad'],
   postPurchaseCopy: ['01', 'Textos y estados de post-compra'],
-  popupLanding: ['01', 'Salida de la landing'], popupCheckout: ['02', 'Salida del checkout'], popupBack: ['03', 'Oferta al volver atrás'], popupPost: ['04', 'Popups después del pago'],
+  popupLanding: ['24', 'Popup al salir de la landing'],
+  popupCheckout: ['01', 'Salida del checkout'], popupBack: ['02', 'Oferta al volver atrás'], popupPost: ['03', 'Popups después del pago'],
 };
 
-export const LANDING_TABS = [
-  { id: 'landing', label: 'Config. landing' },
-  { id: 'post', label: 'Post-compra' },
+// The landing has its editor; checkout, popups and post-purchase have theirs, in Checkout.
+export const LANDING_TABS = [{ id: 'landing', label: 'Config. landing' }];
+export const PURCHASE_TABS = [
   { id: 'checkout', label: 'Checkout' },
   { id: 'popups', label: 'Popups' },
+  { id: 'post', label: 'Post-compra' },
 ];
 
 export function landingSectionTab(id = '') {
+  if (id === 'popupLanding') return 'landing';
   if (id.startsWith('popup')) return 'popups';
   if (id.startsWith('postPurchase')) return 'post';
   if (id.startsWith('checkout')) return 'checkout';

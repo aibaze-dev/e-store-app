@@ -85,8 +85,11 @@ describe('starting a landing from another store', () => {
     full.postLabels = { paidTitle: 'Obrigado', paymentNote: '' };
     full.postPurchase.finalText = 'Última oportunidade';
     full.postPurchaseVideo = { enabled: true, title: 'Apresentação', url: 'https://cdn.example.com/post.mp4', format: 'reel' };
+    // The landing and the checkout's texts are saved and published apart.
     await admin.mutation(api.landings.saveDraft, { storeId: source, draft: full });
+    await admin.mutation(api.landings.savePurchaseDraft, { storeId: source, content: full });
     await admin.mutation(api.landings.publish, { storeId: source });
+    await admin.mutation(api.stores.publishCheckoutTexts, { id: source });
     await save(target, 'destino', 'Publicación anterior');
     await admin.mutation(api.landings.publish, { storeId: target });
     const olderPublication = await t.query(api.storefront.getLanding, { subdomain: 'destino' });
@@ -104,6 +107,7 @@ describe('starting a landing from another store', () => {
     expect(preview).toMatchObject({ content: copied, checkout: sourceSale.checkout, offer: sourceSale.offer,
       postPurchaseOffer: { content: { language: 'pt', postPurchaseVideo: full.postPurchaseVideo, postLabels: copied.postLabels } } });
     await admin.mutation(api.landings.publish, { storeId: target });
+    await admin.mutation(api.stores.publishCheckoutTexts, { id: target });
     const sale = await t.query(api.storefront.getCheckout, { subdomain: 'destino' });
     expect(sale).toMatchObject({ content: sourceSale.content, offer: sourceSale.offer, store: { name: 'Nueva', language: 'pt' } });
     // Product texts live on the products, so the copied offer brings them along.

@@ -104,14 +104,18 @@ describe('checkout configuration publication', () => {
     expect(checkoutConfig(legacy)).toMatchObject({ upsellTitle: 'Extras anteriores', notifications: false, secure: 'Secure checkout' });
     const draft = normalizeContent(content);
     draft.checkout = { ...CHECKOUT_DEFAULTS, secure: 'Compra protegida', guaranteeFallback: '', pay: 'Comprar por {importe}', upsellTitle: 'Completá tu kit', showActivity: false, showExit: false, notifications: true, paymentLocale: 'en' };
-    const save = value => admin.mutation(api.landings.saveDraft, { storeId, subdomain: 'inversion', template: 'classic', draft: value });
+    // The checkout is saved and published from its own editor, apart from the landing.
+    const save = value => admin.mutation(api.landings.savePurchaseDraft, { storeId, content: value });
     await save(draft);
     // Saved as sent, except Stripe's language: it is the store's, so the draft keeps none of its own.
     const { paymentLocale: _store, ...savedCheckout } = draft.checkout;
-    expect((await admin.query(api.landings.getForStore, { storeId })).draft.checkout).toEqual(savedCheckout);
+    expect((await t.run(ctx => ctx.db.get(storeId))).purchaseDraft.checkout).toEqual(savedCheckout);
     expect((await admin.query(api.landings.preview, { storeId })).content.checkout).toEqual(savedCheckout);
     expect(checkoutConfig(await publicView()).secure).toBe('Secure checkout');
+    // Publishing the landing leaves the checkout's saved texts waiting.
     await admin.mutation(api.landings.publish, { storeId });
+    expect(checkoutConfig(await publicView()).secure).toBe('Secure checkout');
+    await admin.mutation(api.stores.publishCheckoutTexts, { id: storeId });
     const published = await publicView();
     expect(checkoutConfig(published)).toEqual(draft.checkout);
     expect(published.offer).toEqual(legacy.offer);
@@ -119,7 +123,7 @@ describe('checkout configuration publication', () => {
     for (const checkout of [{ secure: 'x'.repeat(601) }, { secure: '   ' }, { showActivity: 'false' }, { paymentLocale: 'invalid' }]) {
       await expect(save({ ...draft, checkout })).rejects.toThrow();
     }
-    await expect(t.mutation(api.landings.saveDraft, { storeId, subdomain: 'inversion', draft })).rejects.toThrow();
+    await expect(t.mutation(api.landings.savePurchaseDraft, { storeId, content: draft })).rejects.toThrow();
     expect(checkoutConfig(await publicView())).toEqual(draft.checkout);
   });
 });
@@ -257,8 +261,8 @@ describe('checkout', () => {
     const stripe = mockStripe();
     const args = { subdomain: 'inversion', upsellProductIds: [], attemptId: attempt(), via: 'path', elements: true };
     await t.action(api.checkout.start, args);
-    await admin.mutation(api.landings.saveDraft, { storeId, subdomain: 'inversion', template: 'classic', draft: { ...content, checkout: { paymentLocale: 'pt' } } });
-    await admin.mutation(api.landings.publish, { storeId });
+    await admin.mutation(api.landings.savePurchaseDraft, { storeId, content: { ...content, checkout: { paymentLocale: 'pt' } } });
+    await admin.mutation(api.stores.publishCheckoutTexts, { id: storeId });
     await t.action(api.checkout.start, args);
     await t.action(api.checkout.start, { ...args, attemptId: attempt() });
     expect(stripe.requests.map(request => request.body.locale)).toEqual(['en', 'en', 'pt']);
@@ -1073,7 +1077,9 @@ describe('post-purchase landing content', () => {
     draft.checkout = { paymentTitle: 'Tu medio de pago', paymentLocale: 'en' };
     draft.postPurchaseBenefits = { enabled: true, title: 'Tu siguiente paso', items: [{ title: 'Profundizá', description: 'Contenido adicional', icon: 'book' }] };
     draft.postPurchaseVideo = { enabled: true, format: 'reel', title: 'Presentación del curso', url: 'https://example-123.convex.cloud/api/storage/4e364f57-c5e6-4e8f-a3cb-0d97e097b5dc' };
+    // The landing's exit popup is the landing's; the rest is saved from the checkout's editor.
     await admin.mutation(api.landings.saveDraft, { storeId, subdomain: 'inversion', template: 'classic', draft });
+    await admin.mutation(api.landings.savePurchaseDraft, { storeId, content: draft });
     const preview = await admin.query(api.landings.preview, { storeId });
     expect(preview.postPurchaseOffer.content.postPurchase.title).toBe('Continuá con el curso');
     expect(preview.postPurchaseOffer.price).toBe(4700);
@@ -1091,6 +1097,8 @@ describe('post-purchase landing content', () => {
     expect(beforePublish.presentation.postLabels).toEqual({});
     expect((await t.query(api.storefront.getLanding, { subdomain: 'inversion' })).content.landingExit).toEqual({});
     await admin.mutation(api.landings.publish, { storeId });
+    expect((await t.query(api.storefront.getDelivery, { sessionId: 'cs_test_1' })).postPurchaseOffer.content.postPurchase.title).toBe('');
+    await admin.mutation(api.stores.publishCheckoutTexts, { id: storeId });
     const afterPublish = await t.query(api.storefront.getDelivery, { sessionId: 'cs_test_1' });
     expect(afterPublish.postPurchaseOffer.content.postPurchase).toMatchObject(draft.postPurchase);
     expect(afterPublish.postPurchaseOffer.content.postPurchaseVideo).toEqual(draft.postPurchaseVideo);

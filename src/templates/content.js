@@ -7,7 +7,7 @@ import { CLASSIC_ACCENT, CLASSIC_STORY, splitHeroTitle } from '../../shared/clas
 // The texts each section starts with are `sections` in each language of shared/locales: these
 // are the English ones, and normalizeContent ties them to the language of the store.
 export const EMPTY_CONTENT = withDefaultTexts({
-  checkout: {}, offerProducts: {},
+  checkout: {}, offerProducts: {}, purchaseStyle: { accentColor: '' },
   postLabels: {}, postOptions: {}, landingExit: {}, backPopup: {}, popupOptions: {},
   labels: { ...LANDING_LABEL_DEFAULTS },
   ...POST_PURCHASE_CONTENT,

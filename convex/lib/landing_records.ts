@@ -2,6 +2,7 @@ import type { QueryCtx, MutationCtx, Id, Doc } from './functions';
 import { cleanSubdomain, fail } from './validation';
 import { EMPTY_CONTENT } from '../../src/templates/content.js';
 import { createQuizTemplate } from '../../shared/quiz.js';
+import { purchaseAccent, withPurchase } from '../../shared/purchase-content.js';
 export const landingType = (row: Doc<'landings'>) => row.template === 'quiz' ? 'quiz' : 'classic';
 export async function forStore(ctx: QueryCtx, storeId: Id<'stores'>, type = 'classic') {
   return (await ctx.db.query('landings').withIndex('by_store', q => q.eq('storeId', storeId)).collect()).find(row => landingType(row) === type) ?? null;
@@ -48,18 +49,23 @@ async function quizAccent(ctx: QueryCtx, store: Doc<'stores'>, draft: boolean) {
   const color = shown.identity?.color;
   return typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color) ? color : createQuizTemplate('').identity.color;
 }
+// What the purchase pages show: the saved texts, painted with the checkout's color (its own,
+// the quiz's without a published landing, or the landing's).
 export async function purchaseContent(ctx: QueryCtx, store: Doc<'stores'>, draft = false) {
   const content = await storedPurchase(ctx, store, draft);
-  const accentColor = await quizAccent(ctx, store, draft);
-  // The landing's own button color goes with its accent: it does not follow the quiz.
-  return accentColor ? { ...content, style: { ...content.style, accentColor, buttonColor: '' } } : content;
+  const { accentColor, source } = purchaseAccent({ own: content.purchaseStyle?.accentColor, quizColor: await quizAccent(ctx, store, draft), landingAccent: content.style.accentColor });
+  // The landing's own button color goes with its accent: it does not follow another one.
+  return source === 'landing' ? content : { ...content, style: { ...content.style, accentColor, buttonColor: '' } };
 }
 // The checkout, /oferta and /gracias show the texts published here, whichever experience leads to them.
 export async function publishPurchase(ctx: MutationCtx, store: Doc<'stores'>) {
+  const classic = await forStore(ctx, store._id);
   // With nothing saved to publish, the texts already live stay: the defaults never replace them.
-  const saved = store.purchaseDraft ?? (await forStore(ctx, store._id))?.draft;
+  const saved = store.purchaseDraft ?? classic?.draft;
   if (!saved && store.purchasePublished) return;
-  await ctx.db.patch(store._id, { purchasePublished: saved ?? await storedPurchase(ctx, store, true), ...publishedLanguage(store) });
+  const draft = saved ?? await storedPurchase(ctx, store, true);
+  // What belongs to the landing stays as the landing published it: its draft does not go live from here.
+  await ctx.db.patch(store._id, { purchasePublished: classic?.published ? withPurchase(classic.published, draft) : draft, ...publishedLanguage(store) });
 }
 // The language the store's drafts are written in: a translation not published yet, or the store's.
 export const draftLanguage = (store: Doc<'stores'>) => store.draftLanguage ?? store.language;

@@ -1,7 +1,8 @@
 import { POST_LABEL_FIELDS, LANDING_EXIT_FIELDS, BACK_POPUP_FIELDS, POST_OPTIONAL_FIELDS, BACK_POPUP_OPTIONAL_FIELDS, LANDING_EXIT_OPTIONAL_FIELDS } from '../shared/purchase-copy.js';
 import { CHECKOUT_FIELDS, CHECKOUT_OPTIONAL_FIELDS } from '../shared/checkout-copy.js';
 import { saveQuizDraft, publishQuiz } from './lib/quiz_records';
-import { draftLanguage, forStore, publishedLanguage, resolveAddress } from './lib/landing_records';
+import { draftLanguage, forStore, publishedLanguage, purchaseContent, resolveAddress, storedPurchase } from './lib/landing_records';
+import { withPurchase } from '../shared/purchase-content.js';
 import { moveContent } from '../shared/locales/index.js';
 import { PROMOTION_COPY, ACTIVITY_COPY, ACTIVITY_DEFAULTS, LANDING_LABEL_FIELDS, noticeRegion } from '../shared/landing-copy.js';
 import { postPurchaseContent, videoSource } from '../shared/post-purchase.js';
@@ -61,6 +62,7 @@ function cleanParts(content: typeof landingContent.type) {
   const barColor = ownColor(content.promotion?.barColor, 'Color de la barra de oferta');
   const ctaColor = ownColor(content.hero.ctaColor, 'Color del botón del hero');
   const buttonColor = ownColor(content.style.buttonColor, 'Color de los botones');
+  const checkoutColor = ownColor(content.purchaseStyle?.accentColor, 'Color del checkout');
   const days = content.guarantee.days;
   if (days !== undefined && (!Number.isInteger(days) || days < 1 || days > 365)) fail('Garantía: ingresá entre 1 y 365 días.');
   const endsAt = content.promotion?.endsAt;
@@ -112,6 +114,7 @@ function cleanParts(content: typeof landingContent.type) {
   const cleanLabels = (key: 'postLabels' | 'landingExit' | 'backPopup', fields: Record<string, { label: string }>, screen: string, optional: string[]) => Object.fromEntries(Object.entries(fields).filter(([name]) => content[key]?.[name] !== undefined).map(([name, field]) => [name, cleanText(content[key][name], `${screen} · ${field.label}`, 1200, !optional.includes(name))]));
   return {
     postLabels: cleanLabels('postLabels', POST_LABEL_FIELDS, 'Post-compra', POST_OPTIONAL_FIELDS), postOptions: content.postOptions ?? {},
+    purchaseStyle: { accentColor: checkoutColor },
     landingExit: cleanLabels('landingExit', LANDING_EXIT_FIELDS, 'Salida de la landing', LANDING_EXIT_OPTIONAL_FIELDS), backPopup: cleanLabels('backPopup', BACK_POPUP_FIELDS, 'Volver atrás', BACK_POPUP_OPTIONAL_FIELDS), popupOptions: content.popupOptions ?? {},
     checkout: { ...content.checkout, ...Object.fromEntries(Object.entries(CHECKOUT_FIELDS).filter(([key]) => content.checkout?.[key] !== undefined).map(([key, field]) => [key, cleanText(content.checkout[key], `${field.group === 'exit' ? 'Salida del checkout' : 'Checkout'} · ${field.label}`, 600, !CHECKOUT_OPTIONAL_FIELDS.includes(key))])) },
     labels: Object.fromEntries(Object.entries(LANDING_LABEL_FIELDS).map(([key, field]) => [key, cleanText(content.labels?.[key] ?? field.value, field.label, 240)])),
@@ -256,17 +259,20 @@ export const preview = query({
     const store = await ctx.db.get(storeId);
     const landing = await forStore(ctx, storeId, type);
     if (!store || !landing) return null;
-    if (type === 'quiz') return { quiz: landing.quizDraft, view: await buildLandingView(ctx, store, landing, landing.draft) };
+    if (type === 'quiz') return { quiz: landing.quizDraft, view: await buildLandingView(ctx, store, landing, await purchaseContent(ctx, store, true)) };
     // The draft is shown in its own language, the one the store will have once it is published.
     const drafted = { ...store, language: draftLanguage(store) };
-    const view = await buildLandingView(ctx, drafted, landing, landing.draft);
-    return view && { ...view, postPurchaseOffer: await buildPostPurchaseView(ctx, drafted, landing.draft) };
+    // Checkout, popups and post-purchase are the ones saved from Checkout.
+    const draft = withPurchase(landing.draft, store.purchaseDraft);
+    const view = await buildLandingView(ctx, drafted, landing, draft);
+    return view && { ...view, postPurchaseOffer: await buildPostPurchaseView(ctx, drafted, draft) };
   },
 });
 
 export const saveDraft = mutation({
   // productLanguage: language the draft and its product texts are written in; the store's by default.
-  args: { storeId: v.id('stores'), subdomain: v.optional(v.string()), type: landingKind, template: v.optional(v.string()), draft: v.optional(landingContent), productLanguage: v.optional(storeLanguage), quiz: v.optional(v.any()) },
+  // withPurchase: the draft also carries the checkout's texts (generated, imported or translated with it).
+  args: { storeId: v.id('stores'), subdomain: v.optional(v.string()), type: landingKind, template: v.optional(v.string()), draft: v.optional(landingContent), productLanguage: v.optional(storeLanguage), quiz: v.optional(v.any()), withPurchase: v.optional(v.boolean()) },
   handler: async (ctx, args) => {
     await requireAdmin(ctx);
     if (args.type === 'quiz') return saveQuizDraft(ctx, args.storeId, args.subdomain, args.quiz);
@@ -285,12 +291,40 @@ export const saveDraft = mutation({
     // Product names and descriptions belong to the catalog, not to this landing.
     if (args.draft.offerProducts) await saveOfferProductTexts(ctx, store, language ?? 'en', args.draft.offerProducts);
     const existing = await forStore(ctx, args.storeId);
-    await ctx.db.patch(args.storeId, { purchaseDraft: draft, draftLanguage: language === store.language ? undefined : language });
+    // Checkout, popups and post-purchase are saved from Checkout (savePurchaseDraft): a landing
+    // form opened before those were edited cannot write its older copy over them.
+    const purchase = args.withPurchase ? undefined : store.purchaseDraft ?? existing?.draft;
+    await ctx.db.patch(args.storeId, { purchaseDraft: withPurchase(draft, purchase), draftLanguage: language === store.language ? undefined : language });
     if (existing) {
       await ctx.db.patch(existing._id, { subdomain, template, draft });
       return existing._id;
     }
     return await ctx.db.insert('landings', { storeId: args.storeId, subdomain, template, draft });
+  },
+});
+
+// The checkout's own editor: checkout, /oferta, /gracias, their popups, the post-purchase offer
+// and the checkout's color. Nothing of the landing is read from `content`. Guarantee, brand and
+// legal links are saved from here only while no landing is published; with one, they are its.
+export const savePurchaseDraft = mutation({
+  args: { storeId: v.id('stores'), content: landingContent, productLanguage: v.optional(storeLanguage) },
+  handler: async (ctx, args) => {
+    await requireAdmin(ctx);
+    const store = await ctx.db.get(args.storeId);
+    if (!store) fail('La tienda ya no existe.');
+    const classic = await forStore(ctx, args.storeId);
+    const base = store.purchaseDraft ?? classic?.draft ?? await storedPurchase(ctx, store, true);
+    const shared = !classic?.published;
+    const language = args.productLanguage ?? draftLanguage(store);
+    // Cleaned over what is already saved: a landing section that needs fixing does not stop this save.
+    const cleaned = cleanContent(withPurchase(base, args.content, { shared }), language);
+    if (language && cleaned.checkout.paymentLocale === language) delete cleaned.checkout.paymentLocale;
+    if (args.content.offerProducts) await saveOfferProductTexts(ctx, store, language ?? 'en', args.content.offerProducts);
+    const purchaseDraft = withPurchase(base, cleaned, { shared });
+    await ctx.db.patch(args.storeId, { purchaseDraft, draftLanguage: language === store.language ? undefined : language });
+    // The landing draft shows the same guarantee and links the day it is edited.
+    if (shared && classic) await ctx.db.patch(classic._id, { draft: { ...classic.draft, guarantee: purchaseDraft.guarantee, footer: purchaseDraft.footer } });
+    return args.storeId;
   },
 });
 
@@ -358,7 +392,10 @@ export const publish = mutation({
     if (!landing) fail('Guardá el borrador antes de publicar.');
     if (!landing.draft.hero.title) fail('Para publicar, completá el título principal.');
     const store = (await ctx.db.get(storeId))!;
-    await ctx.db.patch(storeId, { purchasePublished: landing.draft, ...publishedLanguage(store) });
+    // The checkout's texts go live from Checkout. The landing takes them along only the first
+    // time, and with a translation waiting: the whole store changes language at once.
+    const purchase = store.draftLanguage ? store.purchaseDraft : store.purchasePublished ?? store.purchaseDraft;
+    await ctx.db.patch(storeId, { purchasePublished: withPurchase(landing.draft, purchase), ...publishedLanguage(store) });
     await ctx.db.patch(landing._id, { published: landing.draft, publishedAt: Date.now() });
     return landing._id;
   },

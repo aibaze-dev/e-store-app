@@ -1,31 +1,62 @@
 import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
-import { useMutation, useQuery } from 'convex/react';
-import { LoaderCircle, Rocket, ShoppingCart } from 'lucide-react';
+import { Link, useLocation, useParams } from 'react-router-dom';
+import { useAction, useMutation, useQuery } from 'convex/react';
+import { ShoppingCart } from 'lucide-react';
+import { createQuizTemplate } from '../../shared/quiz.js';
 import { api } from '@/lib/api.js';
 import { landingUrls } from '@/lib/site.js';
 import { errorText } from '@/lib/format.js';
-import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { EmptyState, ErrorAlert, PageSkeleton } from '@/components/Field.jsx';
 import { ShareLink } from './StoreDashboardPage.jsx';
 import StoreOfferSummary from './StoreOfferSummary.jsx';
+import { LandingConfigurator } from './LandingEditPage.jsx';
+import { UploadContext, useMediaUpload } from './ImageField.jsx';
+
+// The color the checkout takes without one of its own, as the server decides it for the draft:
+// the published landing's, or the quiz's while no landing is published.
+function automaticAccent(landings) {
+  const classic = landings.find(landing => landing.template !== 'quiz' && landing.published);
+  if (classic) return { landingAccent: classic.published.style.accentColor };
+  const quiz = landings.find(landing => landing.template === 'quiz')?.quizDraft;
+  return quiz ? { quizColor: quiz.identity?.color || createQuizTemplate('').identity.color } : {};
+}
 
 export default function StoreCheckoutPage() {
   const { storeId } = useParams();
+  const { hash } = useLocation();
   const store = useQuery(api.stores.get, { id: storeId });
   const landings = useQuery(api.landings.list, { storeId });
   const products = useQuery(api.products.list, {});
   const setDirect = useMutation(api.stores.setDirectCheckout);
+  const savePurchase = useMutation(api.landings.savePurchaseDraft);
   const publishTexts = useMutation(api.stores.publishCheckoutTexts);
+  const translate = useAction(api.translations.landing);
+  const upload = useMediaUpload();
   if (store === undefined || landings === undefined || products === undefined) return <PageSkeleton label="Cargando checkout" />;
   if (!store) return <EmptyState title="Esta tienda ya no está disponible" />;
-  return <StoreCheckoutView store={store} landings={landings} products={products}
-    onDirect={enabled => setDirect({ id: storeId, enabled })} onPublishTexts={() => publishTexts({ id: storeId })} />;
+  const classic = landings.find(landing => landing.template !== 'quiz') ?? null;
+  // One store, one language: with a landing, its editor translates the landing and the checkout together.
+  const hasLanding = Boolean(classic?.draft?.hero?.title);
+  async function save(form, action) {
+    await savePurchase({ storeId, content: form.content, ...(form.productLanguage && { productLanguage: form.productLanguage }) });
+    if (action === 'publish') await publishTexts({ id: storeId });
+  }
+  return <div className="space-y-8">
+    <StoreCheckoutView store={store} landings={landings} hasLanding={hasLanding} onDirect={enabled => setDirect({ id: storeId, enabled })} />
+    <UploadContext.Provider value={upload}>
+      <LandingConfigurator key={storeId} scope="purchase" landing={classic} store={store} products={products} hash={hash} uploading={upload.pending}
+        autoAccent={automaticAccent(landings)} onSave={save} onTranslate={hasLanding ? undefined : args => translate({ storeId, ...args })} />
+    </UploadContext.Provider>
+    <div className="mx-auto max-w-5xl space-y-6">
+      <StoreOfferSummary store={store} products={products} />
+      <p className="text-sm leading-7 text-muted-foreground">El total se calcula con el producto principal y los extras elegidos. La oferta post-compra es opcional y se cobra en un segundo pago. Después de pagar, el comprador recibe sus entregables (documentos y enlaces) en pantalla.</p>
+    </div>
+  </div>;
 }
 
 // Presentational: receives the store and its actions, so it can be rendered without a backend.
-export function StoreCheckoutView({ store, landings, products, onDirect, onPublishTexts }) {
+export function StoreCheckoutView({ store, landings, hasLanding = false, onDirect }) {
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -37,7 +68,6 @@ export function StoreCheckoutView({ store, landings, products, onDirect, onPubli
   const available = active && (published || (direct && landings.length > 0));
   const address = store.subdomain || landings[0]?.subdomain;
   const url = address ? `${landingUrls(address).path}/checkout` : '';
-  const pendingTexts = Boolean(store.purchaseDraft) && JSON.stringify(store.purchaseDraft) !== JSON.stringify(store.purchasePublished);
   const run = async (key, action, done) => {
     setBusy(key); setError(''); setNotice('');
     try { await action(); setNotice(done); } catch (failure) { setError(errorText(failure, 'No se pudo cambiar el checkout. Volvé a intentar.')); } finally { setBusy(''); }
@@ -59,17 +89,6 @@ export function StoreCheckoutView({ store, landings, products, onDirect, onPubli
       <ErrorAlert>{error}</ErrorAlert>
       {notice && <p className="text-sm text-muted-foreground" role="status">{notice}</p>}
     </section>
-    <section className="dashboard-card space-y-4 p-5 sm:p-7" aria-labelledby="checkout-texts-title">
-      <h2 id="checkout-texts-title" className="text-base font-semibold">Textos del checkout</h2>
-      <p className="text-sm leading-7 text-muted-foreground">Los textos, avisos y opciones del checkout, /oferta y /gracias se configuran, traducen y previsualizan en la <Link to={`/panel/tiendas/${storeId}/landing#checkout`} className="font-medium text-primary underline underline-offset-4">pestaña Checkout del editor</Link>. Guardá el borrador ahí; se publican al publicar la landing, al publicar el quiz si no hay landing publicada, o desde acá.</p>
-      <div className="flex flex-wrap items-center gap-3">
-        <Button type="button" variant={pendingTexts ? 'default' : 'outline'} disabled={Boolean(busy) || !pendingTexts} onClick={() => run('texts', onPublishTexts, 'Textos del checkout publicados.')}>
-          {busy === 'texts' ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <Rocket aria-hidden="true" />}{busy === 'texts' ? 'Publicando…' : 'Publicar textos del checkout'}
-        </Button>
-        <p className="text-sm text-muted-foreground">{pendingTexts ? 'Hay cambios guardados sin publicar.' : 'Los textos publicados están al día.'}</p>
-      </div>
-    </section>
-    <StoreOfferSummary store={store} products={products} />
-    <p className="text-sm leading-7 text-muted-foreground">El total se calcula con el producto principal y los extras elegidos. La oferta post-compra es opcional y se cobra en un segundo pago. Después de pagar, el comprador recibe sus entregables (documentos y enlaces) en pantalla.</p>
+    {hasLanding && <p className="text-sm leading-7 text-muted-foreground">Para traducir, usá el <Link to={`/panel/tiendas/${storeId}/landing`} className="underline underline-offset-4">editor de landing</Link>: traduce la landing y el checkout juntos, así la tienda cambia de idioma de una sola vez.</p>}
   </div>;
 }
