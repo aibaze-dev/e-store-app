@@ -120,17 +120,29 @@ export function CustomLandingEditor({ data, base, onSave, onPublish }) {
       <p className="text-sm font-medium">{live ? `${data.landing.publishedAt ? `Publicada el ${formatDate(data.landing.publishedAt)}` : 'Publicada'}${pending ? ' · con cambios sin publicar' : ''}` : data.landing ? 'Borrador' : 'Sin configurar'}{dirty ? ' · cambios sin guardar' : ''}</p>
     </header>
 
-    <div className="flex flex-wrap gap-2">
-      <Button type="button" variant="outline" onClick={copyPrompt} disabled={copying}>{copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}{copying ? 'Preparando prompt…' : copied ? 'Prompt copiado' : 'Copiar prompt'}</Button>
-      <Button type="button" variant="outline" disabled={blocked || !dirty} onClick={saveDraft}>{busy === 'save' ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <Save aria-hidden="true" />}{busy === 'save' ? 'Guardando…' : 'Guardar'}</Button>
-      <Button type="button" disabled={blocked || (live && !pending && !dirty)} onClick={publishDraft}>{busy === 'publish' ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <Rocket aria-hidden="true" />}{busy === 'publish' ? 'Publicando…' : live ? 'Publicar cambios' : 'Publicar'}</Button>
-      {live && url && <Button asChild variant="outline"><a href={url} target="_blank" rel="noopener noreferrer"><ExternalLink aria-hidden="true" />Ver publicada</a></Button>}
+    <div className="grid items-start gap-4 xl:grid-cols-2">
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" variant="outline" onClick={copyPrompt} disabled={copying}>{copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}{copying ? 'Preparando prompt…' : copied ? 'Prompt copiado' : 'Copiar prompt'}</Button>
+        <Button type="button" variant="outline" disabled={blocked || !dirty} onClick={saveDraft}>{busy === 'save' ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <Save aria-hidden="true" />}{busy === 'save' ? 'Guardando…' : 'Guardar'}</Button>
+        <Button type="button" disabled={blocked || (live && !pending && !dirty)} onClick={publishDraft}>{busy === 'publish' ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <Rocket aria-hidden="true" />}{busy === 'publish' ? 'Publicando…' : live ? 'Publicar cambios' : 'Publicar'}</Button>
+        {live && url && <Button asChild variant="outline"><a href={url} target="_blank" rel="noopener noreferrer"><ExternalLink aria-hidden="true" />Ver publicada</a></Button>}
+      </div>
+      <aside aria-labelledby="custom-variables-title" className="space-y-2 rounded-lg border bg-card p-4 text-sm leading-6">
+        <h2 id="custom-variables-title" className="font-semibold">Dónde configurar las variables</h2>
+        <p>Al guardar estos valores, la landing publicada los muestra en la próxima visita.</p>
+        <ul className="list-disc space-y-1 pl-5">
+          <li><code>{'{{price}}'}</code> es el precio de venta. Editá el campo «Precio» del producto principal en <Link className="underline" target="_blank" rel="noopener noreferrer" to={`${base}/productos#principal`}>Productos y oferta</Link>.</li>
+          <li><code>{'{{original_price}}'}</code> es el precio tachado. Desde esa misma sección, abrí «Editar presentación del producto» y cargá el «Precio normal (tachado)» en la moneda de la tienda.</li>
+          <li><code>{'{{savings}}'}</code> se calcula automáticamente restando el precio de venta al precio normal.</li>
+          <li><code>{'{{currency}}'}</code> muestra el código de la moneda. Podés cambiarla en <Link className="underline" target="_blank" rel="noopener noreferrer" to={`${base}/configuracion`}>Configuración de la tienda</Link>, en el campo «Moneda».</li>
+        </ul>
+        {!hasDiscount && <p role="note" className="text-muted-foreground">Esta tienda no tiene un precio normal mayor al de venta. La landing oculta el precio tachado y el ahorro.</p>}
+      </aside>
     </div>
     <ErrorAlert>{error}</ErrorAlert>
     {status && <p role="status" className="text-sm">{status}</p>}
     {!data.subdomain && <p role="note" className="rounded-lg border bg-card p-4 text-sm">Antes de guardar, definí el subdominio de tu tienda en <Link className="underline" to={`${base}/configuracion`}>Configuración</Link>.</p>}
     {outdated && <p role="note" className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">Este HTML se guardó cuando la tienda estaba en {languageName(data.htmlLanguage)} y ahora está en {languageName(language)}. Traducir la tienda no traduce esta landing: pedile a tu agente la landing en {languageName(language)} y pegá el HTML nuevo.</p>}
-    {!hasDiscount && <p role="note" className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">La tienda no tiene un precio normal mayor al de venta: el precio tachado, el ahorro y las etiquetas como «Precio normal:» no se muestran. Podés cargar el precio normal del producto en <Link className="underline" to={`${base}/productos`}>Productos y oferta</Link>.</p>}
 
     <div className="grid gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
       <section className="space-y-2.5" aria-labelledby="custom-html-label">
