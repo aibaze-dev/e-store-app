@@ -159,8 +159,10 @@ export const checkoutArrival = mutation({args:{token:v.string()},handler:async(c
  if(!session.checkoutAt)await ctx.db.patch(session._id,{checkoutAt:Date.now()});
 }});
 type Screen = { id: string; title: string };
-const emptyFunnel = () => ({ started: 0, contacts: 0, finalPage: 0, estimatedFinal: 0, checkout: 0, publicationSessions: 0 });
+const emptyFunnel = () => ({ started: 0, contacts: 0, finalPage: 0, estimatedFinal: 0, checkout: 0 });
 
+// The screens shown are those of the latest publication, counted over every session of
+// every version: republishing keeps the ids of the screens, so the history carries over.
 export const funnelPublication = internalQuery({
   args: { storeId: v.id('stores') },
   handler: async (ctx, { storeId }) => {
@@ -175,8 +177,8 @@ export const funnelPublication = internalQuery({
 });
 
 export const funnelPage = internalQuery({
-  args: { storeId: v.id('stores'), publicationId: v.union(v.id('quizPublications'), v.null()), cursor: v.union(v.string(), v.null()), before: v.number() },
-  handler: async (ctx, { storeId, publicationId, cursor, before }) => {
+  args: { storeId: v.id('stores'), cursor: v.union(v.string(), v.null()), before: v.number() },
+  handler: async (ctx, { storeId, cursor, before }) => {
     await requireAdmin(ctx);
     const page = await ctx.db.query('quizSessions')
       .withIndex('by_store', q => q.eq('storeId', storeId).lte('_creationTime', before))
@@ -193,8 +195,6 @@ export const funnelPage = internalQuery({
         totals.estimatedFinal++;
       }
       if (session.checkoutAt != null) totals.checkout++;
-      if (session.publicationId !== publicationId) continue;
-      totals.publicationSessions++;
       const completed = new Set([...session.history, ...(session.stepEvents ?? []).map(event => event.stepId)]);
       for (const id of completed) steps.set(id, (steps.get(id) ?? 0) + 1);
     }
@@ -214,7 +214,7 @@ export const funnel = action({
     let cursor: string | null = null;
     for (;;) {
       const page: { totals: typeof totals; steps: [string, number][]; cursor: string; done: boolean } = await ctx.runQuery(
-        makeFunctionReference<'query'>('quizzes:funnelPage'), { storeId, publicationId: publication?.id ?? null, cursor, before: asOf });
+        makeFunctionReference<'query'>('quizzes:funnelPage'), { storeId, cursor, before: asOf });
       for (const key of Object.keys(totals) as (keyof typeof totals)[]) totals[key] += page.totals[key];
       for (const [id, count] of page.steps) counts.set(id, (counts.get(id) ?? 0) + count);
       if (page.done) break;

@@ -196,6 +196,7 @@ export default {
     before: 'Przed',
     after: 'Po',
     video: 'Wideo',
+    videoUnmute: 'Dotknij, aby włączyć dźwięk',
     chartValue: 'Wartość',
     chartValues: 'Wartości wykresu',
     save: 'Dziś oszczędzasz {porcentaje}%',

@@ -205,6 +205,7 @@ export default {
     before: 'Before',
     after: 'After',
     video: 'Video',
+    videoUnmute: 'Tap to turn on the sound',
     chartValue: 'Value',
     chartValues: 'Chart values',
     save: 'Save {porcentaje}% today',

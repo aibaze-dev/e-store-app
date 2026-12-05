@@ -1,7 +1,8 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { Check, Gift, Info, ShieldCheck, Star, Target } from 'lucide-react';
+import { Check, Gift, Info, ShieldCheck, Star, Target, VolumeX } from 'lucide-react';
 import { storefrontMoney } from '@/lib/storefront-money.js';
 import { createConfetti, tint } from './confetti.js';
+import { releaseVsl, takeVsl } from './vslPlayer.js';
 import { displayRef, evaluate, gaugeFor, matches, personalize, resolveRef, statPercent } from '../../shared/quiz.js';
 import { QUIZ_COPY, quizText } from '../../shared/quiz-copy.js';
 import { tieTexts } from '../../shared/locales/index.js';
@@ -20,15 +21,37 @@ export function Rich({ text }) {
 
 const Img = ({ src, alt = '', className }) => src ? <img className={className} src={src} alt={alt} loading="lazy" onError={e => { e.currentTarget.hidden = true; }} /> : null;
 
-// The result VSL starts on its own. After the quiz the visitor has already interacted, so it
-// usually plays with sound; if the browser refuses, it starts muted and the controls unmute it.
-function Vsl({ src, label }) {
-  const player = useRef(null);
+// The result VSL starts on its own, with sound. It plays in the <video> the quiz unlocked during
+// the visitor's taps (vslPlayer.js), so Safari/iOS allows the sound too. If the browser still
+// refuses (e.g. the result page was reloaded, with no tap yet), it plays muted and a button
+// over the video turns the sound on.
+function Vsl({ src, label, unmuteText }) {
+  const box = useRef(null), player = useRef(null);
+  const [muted, setMuted] = useState(false);
   useEffect(() => {
-    const element = player.current;
-    element?.play()?.catch(() => { element.muted = true; element.play()?.catch(() => {}); });
+    const video = takeVsl();
+    player.current = video;
+    video.controls = true;
+    if (video.getAttribute('src') !== src) video.src = src;
+    else video.currentTime = 0;
+    box.current.prepend(video);
+    const sync = () => setMuted(video.muted);
+    video.addEventListener('volumechange', sync);
+    video.muted = false;
+    sync();
+    video.play()?.catch(() => { video.muted = true; video.play()?.catch(() => {}); });
+    return () => { video.removeEventListener('volumechange', sync); releaseVsl(video); player.current = null; };
   }, [src]);
-  return <video ref={player} controls autoPlay playsInline preload="auto" src={src} aria-label={label} />;
+  useEffect(() => { player.current?.setAttribute('aria-label', label); }, [label, src]);
+  const unmute = () => {
+    const video = player.current;
+    if (!video) return;
+    video.muted = false;
+    if (video.paused) video.play()?.catch(() => {});
+  };
+  return <div className="quiz-vsl" ref={box}>
+    {muted && <button type="button" className="quiz-vsl-unmute" onClick={unmute}><VolumeX aria-hidden="true" />{unmuteText}</button>}
+  </div>;
 }
 
 // Answer labels for a step, empty when it was skipped.
@@ -222,7 +245,7 @@ export function QuizBlocks({ blocks = [], context, view, copy = QUIZ_COPY.en, on
       {b.type === 'rating' && <Rating block={b} t={t} copy={copy} />}
       {b.type === 'beforeAfter' && <><BeforeAfter block={b} t={t} copy={copy} />{b.text && <p className="quiz-disclaimer">{t(b.text)}</p>}</>}
       {b.type === 'image' && <Img src={b.imageUrl} alt={t(b.alt)} className="quiz-image" />}
-      {b.type === 'video' && b.videoUrl && <Vsl src={b.videoUrl} label={t(b.title) || copy.video} />}
+      {b.type === 'video' && b.videoUrl && <Vsl src={b.videoUrl} label={t(b.title) || copy.video} unmuteText={copy.videoUnmute} />}
       {b.type === 'answers' && <dl>{context.quiz.steps.filter(s => context.answers[s.id] != null && s.type !== 'contact').map(s => <div key={s.id}><dt>{t(s.title)}</dt><dd>{displayRef(`answer:${s.id}`, context)}</dd></div>)}</dl>}
       {['metric', 'scale'].includes(b.type) && <><strong className="quiz-metric">{displayRef(b.ref, context)} {t(b.suffix)}</strong>{b.type === 'scale' && typeof value === 'number' && <meter min={b.min} max={b.max} value={value} aria-label={t(b.title)} />}</>}
       {b.type === 'comparison' && <dl className="quiz-comparison">{data.map((p, i) => <div key={i}><dt>{p.label}</dt><dd>{p.value ?? '—'}</dd></div>)}</dl>}

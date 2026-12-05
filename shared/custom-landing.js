@@ -1,5 +1,5 @@
 import { formatCurrency } from './currencies.js';
-import { STORE_LANGUAGES, storeLocale } from './languages.js';
+import { storeLocale } from './languages.js';
 
 // Custom landing: an HTML page written elsewhere (by an agent) and pasted as is. Its contract is
 // the HTML's own: independent blocks with their <style> (and optional <script> and Google Fonts
@@ -15,66 +15,32 @@ const VARIABLE = /\{\{\s*([^{}]*?)\s*\}\}/g;
 const CHECKOUT_LINK = /<a\b[^>]*\bhref\s*=\s*(["'])\/checkout(?:[?#][^"']*)?\1/i;
 const COMMENT = /<!--[\s\S]*?(?:-->|$)/g;
 
-// What the seller gives the agent: the store's data, what to do, the contract and the landing to
-// follow (shared/custom-landing-reference.html). Without the reference an agent meets the
-// contract and designs a page of its own; with it, it rebuilds that page for this offer.
-export function customLandingPrompt({ productName = '', language = 'en', bonuses = [], images = [], reference = '' } = {}) {
-  const lang = STORE_LANGUAGES.find(item => item.code === language) ?? STORE_LANGUAGES.find(item => item.code === 'en');
+// What the seller gives the agent that already built their landing (in its own project): the
+// contract first, and the one thing it must not do, redesign the page. The product name points
+// to the landing; the store's images replace local ones.
+export function customLandingPrompt({ productName = '', images = [] } = {}) {
   const lines = [
-    'DATOS DE LA TIENDA',
-    `- Producto: ${productName || '(sin nombre)'}`,
-    `- Idioma de la landing: ${lang.name} (${lang.code})${lang.variant ? ` — ${lang.variant}` : ''}`,
-    bonuses.length ? `- Bonos incluidos: ${bonuses.join(' · ')}` : '- Bonos incluidos: ninguno',
-    ...(images.length ? ['- Imágenes ya cargadas en la tienda:', ...images.map(image => `  - ${image.label}: ${image.url}`)] : ['- Imágenes ya cargadas en la tienda: ninguna']),
+    `Exportá la landing de venta que ya tenés en este proyecto${productName ? ` (la de «${productName}»)` : ''} como un único HTML para pegar en mi tienda de Ateneo. La tienda pone los precios y abre su propio checkout.`,
     '',
-    'TU ROL',
-    'Sos director de arte y desarrollador front-end de landings de venta directa para anuncios en celular. Tu trabajo se mide por dos cosas: que la página se vea de primer nivel y que quien llega desde un anuncio entienda la oferta sin leer todo.',
+    '⚠️ NO TOQUES EL DISEÑO',
+    'La landing tiene que quedar IDÉNTICA a la que tenés: mismos bloques y en el mismo orden, mismos textos, colores, tipografías, imágenes, tamaños, espaciados y animaciones, en celular y en escritorio. No rediseñes, no "mejores", no simplifiques, no resumas textos, no agregues ni quites secciones. Lo ÚNICO que cambia es lo que exigen las reglas de abajo, y con el mínimo cambio posible.',
     '',
-    'QUÉ HACER',
-    'Al final de este mensaje va una LANDING DE REFERENCIA en HTML. Es el piso de calidad, no el techo. Rehacela para la oferta que venimos trabajando en esta conversación (la del producto de arriba): misma estructura y mismos componentes, con el contenido, la paleta y las imágenes de esta oferta, y con más movimiento y más recursos visuales que la referencia (sección MOVIMIENTO). No diseñes una página distinta ni la simplifiques.',
+    'REGLAS (obligatorias: si una no se cumple, la tienda rechaza la landing o la compra no funciona)',
+    '1. COMPRA: todo botón de compra es exactamente <a href="/checkout">…</a>, con el mismo estilo que tenía. Reemplazá cualquier otro destino de compra: links a Hotmart, Stripe, Gumroad, WhatsApp u otro checkout, <form>, <button> con onclick y redirecciones por JavaScript (location.href, window.open). Solo un <a href="/checkout"> abre el checkout. Tiene que haber al menos uno.',
+    '2. PRECIOS: todo importe del producto se escribe con estas variables, tal cual y SIN símbolo de moneda delante (ya llegan con él): {{price}} = precio de venta · {{original_price}} = precio normal tachado · {{savings}} = cuánto se ahorra · {{currency}} = código de moneda (ej. USD). Ninguna otra variable con {{ }}: la tienda rechaza el HTML. Reemplazá TODOS los precios del producto (hero, caja de oferta, barra fija, cierre, scripts); ninguno queda escrito a mano.',
+    '3. DESCUENTO: si la tienda no tiene precio normal mayor que el de venta, se borra el elemento que contiene {{original_price}} o {{savings}}. Lo que solo tiene sentido con descuento y no usa esas variables («-70% OFF», «Oferta por tiempo limitado») llevá el atributo data-if="has_discount" en su elemento, y desaparece entero. Los porcentajes y los importes escritos a mano (ej. «Bono valorado en $47») no se recalculan.',
+    '4. FORMATO: un fragmento de HTML, sin <!doctype>, <html>, <head> ni <body>; los <style>, <script> y <link> de fuentes van dentro. Si la landing usa un framework o un build (React, Next, Vue, Astro, Tailwind, etc.), entregá el resultado ya renderizado, con su CSS y su JavaScript dentro. Máximo 400 KB: nada de imágenes en base64.',
+    '5. IMÁGENES: solo URLs públicas absolutas (https://…); las rutas locales (./img/hero.jpg, /assets/…, imports) no cargan en la tienda. Usá las imágenes de la tienda de abajo donde correspondan; si una imagen local no tiene URL pública, dejá su <img> con src="" y listala en un comentario al principio del HTML para que yo la suba.',
+    '6. AISLAMIENTO: la página corre en un iframe aislado. localStorage, sessionStorage, cookies e indexedDB fallan (si algo los usa, como una cuenta regresiva, hacelo funcionar sin ellos); los formularios no se envían (sacalos); quitá píxeles y analítica propios (Meta Pixel, Google Analytics, GTM, TikTok, Hotjar), porque la tienda ya los dispara. Si un script falla, el contenido tiene que seguir visible.',
+    '7. ENLACES: para ir a otra parte de la página, <a href="#id-del-bloque">. Cualquier otro enlace se abre en una pestaña nueva.',
     '',
-    'ESTRUCTURA Y DISEÑO',
-    '- Conservá los bloques de la referencia y su orden: barra de anuncio en movimiento, hero con carrusel de imágenes y caja de precio, cinta de valores, dolores, solución con imagen, cómo funciona, para quién es, bonos, oferta completa con cuenta regresiva y lista de valor, garantía con sello, reseñas, preguntas frecuentes y cierre con precio. Quitá un bloque solo si la oferta no tiene nada para él (por ejemplo, bonos cuando no hay ninguno).',
-    '- Copiá el HTML, el CSS y los scripts de cada bloque de la referencia y cambiá lo que haga falta: no los reescribas desde cero. Carrusel, cintas, cuenta regresiva, sello, acordeón, botones con pulso y cajas de precio quedan como están.',
-    '- Cambiá el prefijo de clase bc- por uno corto propio de este producto, en el HTML, el CSS y los scripts.',
-    '- Paleta: adaptá los colores a la marca de esta oferta con el mismo sistema de la referencia (fondo claro, color principal oscuro, acento, rojo para la urgencia, verde para lo gratis). Tipografía: el mismo par de título con serifa y texto sin serifa, salvo que la marca ya tenga el suyo.',
-    '- Textos: los de esta oferta (público, problema, promesa, tono), con la misma densidad que la referencia: frases cortas, negritas, emojis, botones en mayúsculas.',
-    `- Todo el texto visible, en ${lang.name}.`,
+    ...(images.length ? ['IMÁGENES DE LA TIENDA', ...images.map(image => `- ${image.label}: ${image.url}`), ''] : []),
+    'ANTES DE RESPONDER, VERIFICÁ',
+    '- Se ve idéntica a tu landing en celular (390 px) y en escritorio.',
+    '- Todos los botones de compra son <a href="/checkout">; no queda ningún precio del producto a mano ni otras variables que las cuatro.',
+    '- Sin rutas de imagen locales, sin <html>/<head>/<body>, sin localStorage, cookies, formularios ni píxeles.',
     '',
-    'MOVIMIENTO (obligatorio)',
-    'La página tiene que sentirse viva desde el primer segundo, como si tuviera GIFs, pero sin archivos: todo con CSS y JavaScript propio dentro de cada bloque.',
-    '- Una ESCENA ANIMADA EN BUCLE en el hero o en la solución, que muestre el producto en uso como lo haría un GIF de demostración: para un libro o guía, páginas que pasan o un índice que se va marcando; para una app o un plan, una pantalla donde avanza el progreso, se tildan tareas o cambia el día; para un curso, lecciones que se completan. Armala con HTML, CSS (@keyframes) y, si hace falta, SVG en línea. Dura entre 6 y 12 segundos y se repite sola. Acompaña a las fotos del producto: no las reemplaza.',
-    '- Entrada al hacer scroll: cada bloque y sus tarjetas aparecen con un desplazamiento corto y opacidad, escalonados (IntersectionObserver). Lo que ya está en pantalla al cargar se ve sin esperar.',
-    '- Números que cuentan: las cifras de la oferta (cantidad de lecciones, días, páginas, personas) suben desde cero cuando entran en pantalla.',
-    '- Elegí además al menos tres de estos, donde sumen: barra de progreso que se llena, tildes que se dibujan en las listas, brillo que recorre el botón principal, tarjetas que se inclinan al pasar el cursor, comparación antes/después con deslizador, burbujas de chat o notificaciones que entran una a una, subrayado que se dibuja bajo la palabra clave del título, fondo con degradado que se mueve lento.',
-    '- En celular, una barra fija abajo con el precio ({{price}}) y un botón de compra, que aparece cuando el botón del hero sale de pantalla.',
-    '- Si hay URLs de GIF o video reales en la conversación, usalas: GIF como <img>, video como <video autoplay muted loop playsinline> sin controles.',
-    '- Reglas del movimiento: animá solo transform y opacity; nada que mueva el contenido de lugar mientras se lee; sin librerías ni scripts externos; sin localStorage, sessionStorage ni cookies (la página corre aislada y fallan); respetá prefers-reduced-motion mostrando todo quieto y visible. Si un script falla, el contenido tiene que seguir viéndose: nada queda oculto esperando a JavaScript.',
-    '',
-    'IMÁGENES',
-    '- Usá las imágenes de la lista de arriba y las que tengan una URL pública en esta conversación. No inventes direcciones.',
-    '- Donde la referencia lleva una foto y no hay ninguna para poner, dejá el <img> con src="" (la referencia ya lo oculta). Una foto que falta no se reemplaza por un dibujo: la escena animada es un recurso aparte.',
-    '- Por cada imagen que falte, escribí en el comentario inicial del HTML un pedido listo para un generador de imágenes: qué se ve, estilo, encuadre, colores de la paleta y tamaño (1080×1080 para el carrusel y los bonos, 1080×1350 para la solución).',
-    '- Reseñas: solo testimonios reales. Si no hay, dejá el bloque con textos marcados como ejemplo a reemplazar, como en la referencia.',
-    '- Cuenta regresiva: poné en data-deadline la fecha que hayamos definido. Si no definimos ninguna, quitá solo la caja de la cuenta regresiva.',
-    '',
-    'CONTRATO CON LA TIENDA',
-    '- Cada botón de compra es exactamente <a href="/checkout">…</a>. Ningún formulario, ningún otro destino de compra.',
-    '- Los importes del producto se escriben con estas variables, tal cual, sin símbolo de moneda delante: {{price}} (precio de venta), {{original_price}} (precio normal, tachado), {{savings}} (cuánto se ahorra) y {{currency}} (código de la moneda, por ejemplo USD). Las tres primeras ya llegan con su símbolo. No uses otras variables.',
-    '- Cualquier otro importe que escribas a mano (por ejemplo, el valor de un bono) queda fijo: no cambia con el precio ni con la moneda de la tienda.',
-    '- Cada bloque sigue siendo independiente: su <style> con reglas de su prefijo y su <script> acotado con document.currentScript.closest(…). Sin scripts externos, sin frameworks, sin <html>, <head> ni <body>.',
-    '- Para ir a otra parte de la página, usá <a href="#id-del-bloque">.',
-    '',
-    'ANTES DE RESPONDER, REVISÁ',
-    '- Están todos los bloques de la referencia que aplican, en su orden, y ninguno quedó más pobre que el original.',
-    '- Hay una escena animada en bucle, entrada al hacer scroll, números que cuentan, tres recursos más de la lista y la barra fija en celular.',
-    '- A 390 px de ancho nada se desborda ni se superpone, y los botones ocupan todo el ancho.',
-    '- Todos los botones de compra van a /checkout y no queda ningún importe del producto escrito a mano.',
-    '- No queda ningún texto de la referencia (Biblia Clara) ni ninguna de sus imágenes.',
-    '',
-    'RESPUESTA',
-    'Respondé solo con el HTML completo: sin explicaciones y sin bloque de código Markdown. Si la respuesta no entra en un mensaje, cortá al final de un bloque y seguí en el siguiente cuando te diga «seguí».',
-    ...(reference ? ['', 'LANDING DE REFERENCIA', reference.trim()] : []),
+    'RESPUESTA: solo el HTML completo, sin explicaciones y sin bloque de código Markdown. Si no entra en un mensaje, cortá al final de un bloque y seguí cuando te diga «seguí».',
   ];
   return lines.join('\n');
 }

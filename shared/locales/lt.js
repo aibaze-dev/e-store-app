@@ -196,6 +196,7 @@ export default {
     before: 'Prieš',
     after: 'Po',
     video: 'Vaizdo įrašas',
+    videoUnmute: 'Palieskite, kad įjungtumėte garsą',
     chartValue: 'Reikšmė',
     chartValues: 'Diagramos reikšmės',
     save: 'Šiandien sutaupote {porcentaje} %',

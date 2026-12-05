@@ -75,29 +75,32 @@ describe('the pasted HTML contract', () => {
     expect(page).toContain("window.open(link.href,'_blank','noopener')");
   });
 
-  it('gives the agent the store data, the contract and the landing to rebuild', () => {
+  it('asks the agent for the landing it already built, design untouched, under the store rules', () => {
     const images = [{ label: 'Portada de Biblia Clara', url: 'https://img.example/cover.webp' }];
-    const prompt = customLandingPrompt({ productName: 'Biblia Clara', language: 'pt', bonuses: ['Juego ¿Quién soy?'], images, reference: BIBLIA });
-    expect(prompt).toContain('Biblia Clara');
-    expect(prompt).toContain('(pt)');
-    expect(prompt).toContain('Juego ¿Quién soy?');
+    const prompt = customLandingPrompt({ productName: 'Biblia Clara', images });
+    expect(prompt).toContain('«Biblia Clara»');
     expect(prompt).toContain('https://img.example/cover.webp');
+    // The design comes first, then the rules.
+    expect(prompt).toContain('NO TOQUES EL DISEÑO');
+    expect(prompt).toContain('IDÉNTICA');
+    expect(prompt.indexOf('NO TOQUES EL DISEÑO')).toBeLessThan(prompt.indexOf('REGLAS'));
     expect(prompt).toContain('<a href="/checkout">');
     for (const name of CUSTOM_VARIABLES) expect(prompt).toContain(`{{${name}}}`);
-    // The result has to be that landing for this offer, not a new design.
-    expect(prompt).toContain('misma estructura y mismos componentes');
-    // And it has to move: a looping scene, scroll reveals and counters, without breaking in the sandbox.
-    expect(prompt).toContain('ESCENA ANIMADA EN BUCLE');
-    expect(prompt).toContain('IntersectionObserver');
-    expect(prompt).toContain('sin localStorage');
-    expect(prompt).toContain('prefers-reduced-motion');
-    expect(prompt).toContain('pedido listo para un generador de imágenes');
-    expect(prompt).toContain('no los reescribas desde cero');
-    expect(prompt).toContain('No inventes direcciones');
-    expect(prompt).toContain('no se reemplaza por un dibujo');
+    expect(prompt).toContain('data-if="has_discount"');
+    // What breaks once pasted: other checkouts, local images, the sandbox and duplicated pixels.
+    expect(prompt).toContain('Hotmart');
+    expect(prompt).toContain('rutas locales');
+    expect(prompt).toContain('localStorage');
+    expect(prompt).toContain('Meta Pixel');
     expect(prompt).toContain('sin bloque de código Markdown');
-    expect(prompt.endsWith(BIBLIA.trim())).toBe(true);
-    expect(customLandingPrompt({ productName: 'Guía' })).toContain('Imágenes ya cargadas en la tienda: ninguna');
+    // No reference page, no translation and no report on the offer.
+    expect(prompt).not.toContain('LANDING DE REFERENCIA');
+    expect(prompt).not.toContain(BIBLIA.trim().slice(0, 200));
+    expect(prompt).not.toMatch(/traduc|idioma|no coinciden/i);
+    // Without images in the store, no images section.
+    const bare = customLandingPrompt();
+    expect(bare).not.toContain('IMÁGENES DE LA TIENDA');
+    expect(bare).not.toContain('(la de');
   });
 
   it('takes the HTML out of a Markdown code fence and leaves any other text as it is', () => {

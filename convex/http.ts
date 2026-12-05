@@ -1,14 +1,15 @@
 import { httpRouter } from 'convex/server';
+import Stripe from 'stripe';
 import { registerStaticRoutes } from '@convex-dev/static-hosting';
 import { components, internal } from './_generated/api';
 import { authComponent, createAuth } from './auth';
 import { httpAction } from './lib/functions';
-import { timingSafeEqual, verifyWebhookSignature } from './lib/stripe';
+import { timingSafeEqual } from './lib/stripe';
 
 const http = httpRouter();
 authComponent.registerRoutes(http, createAuth, { cors: true });
 
-// Stripe confirms payments here. Only events with a valid signature change any state.
+// Verify the original body before processing payments or accepting a dispute.
 http.route({
   path: '/api/stripe/webhook',
   method: 'POST',
@@ -16,29 +17,63 @@ http.route({
     const secret = process.env.STRIPE_WEBHOOK_SECRET;
     if (!secret) return new Response('Webhook not configured', { status: 503 });
     const payload = await request.text();
-    if (!(await verifyWebhookSignature(payload, request.headers.get('stripe-signature'), secret))) {
-      return new Response('Invalid signature', { status: 400 });
+    const signature = request.headers.get('stripe-signature');
+    if (!signature) return new Response('Missing signature', { status: 400 });
+    let event: Stripe.Event;
+    try {
+      // Convex uses asynchronous Web Crypto for HMAC.
+      event = await Stripe.webhooks.constructEventAsync(payload, signature, secret, undefined, Stripe.createSubtleCryptoProvider());
+    } catch {
+      return new Response('Invalid signature or payload', { status: 400 });
     }
-    let event;
-    try { event = JSON.parse(payload); } catch { return new Response('Invalid payload', { status: 400 }); }
-    const object = event?.data?.object;
-    if (typeof event?.id !== 'string' || typeof event?.type !== 'string' || !object) {
+    if (typeof event?.id !== 'string' || typeof event?.type !== 'string' || !event.data?.object) {
       return new Response('Invalid payload', { status: 400 });
     }
+    if (event.type === 'charge.dispute.created') {
+      const { id: disputeId, status } = event.data.object;
+      if (!disputeId || !status) return new Response('Invalid dispute', { status: 400 });
+      if (status !== 'needs_response') {
+        console.info('Skipping Stripe dispute', { eventId: event.id, disputeId, status });
+        return new Response(null, { status: 200 });
+      }
+      const key = process.env.STRIPE_SECRET_KEY;
+      if (!key) {
+        console.error('Missing STRIPE_SECRET_KEY for dispute', { eventId: event.id, disputeId });
+        return new Response('Dispute handling not configured', { status: 503 });
+      }
+      try {
+        const stripe = new Stripe(key, { httpClient: Stripe.createFetchHttpClient() });
+        // Stripe may redeliver this snapshot days after the dispute was resolved.
+        const current = await stripe.disputes.retrieve(disputeId);
+        if (current.status === 'needs_response') {
+          const closed = await stripe.disputes.close(disputeId, {}, { idempotencyKey: `accept-dispute-${disputeId}` });
+          console.info('Accepted Stripe dispute', { eventId: event.id, disputeId, status: closed.status });
+        } else {
+          console.info('Stripe dispute already handled', { eventId: event.id, disputeId, status: current.status });
+        }
+      } catch (error) {
+        console.error('Failed to accept Stripe dispute', {
+          eventId: event.id, disputeId, message: error instanceof Error ? error.message : String(error),
+        });
+        return new Response('Dispute processing failed', { status: 502 });
+      }
+      return new Response(null, { status: 200 });
+    }
     const text = (value: unknown) => (typeof value === 'string' ? value : undefined);
-    const isSession = event.type.startsWith('checkout.session.');
+    const session = event.type.startsWith('checkout.session.') ? event.data.object as Stripe.Checkout.Session : undefined;
+    const charge = event.type === 'charge.refunded' ? event.data.object : undefined;
     await ctx.runMutation(internal.checkout.handleStripeEvent, {
       eventId: event.id,
       type: event.type,
-      sessionId: isSession ? text(object.id) : undefined,
-      orderId: isSession ? text(object.client_reference_id) : undefined,
-      paymentStatus: isSession ? text(object.payment_status) : undefined,
-      paymentIntentId: text(object.payment_intent),
-      amountTotal: isSession && typeof object.amount_total === 'number' ? object.amount_total : undefined,
-      currency: text(object.currency),
-      email: isSession ? text(object.customer_details?.email) : undefined,
-      name: isSession ? text(object.customer_details?.name) : undefined,
-      refunded: event.type === 'charge.refunded' ? object.refunded === true : undefined,
+      sessionId: text(session?.id),
+      orderId: text(session?.client_reference_id),
+      paymentStatus: text(session?.payment_status),
+      paymentIntentId: text(session?.payment_intent ?? charge?.payment_intent),
+      amountTotal: typeof session?.amount_total === 'number' ? session.amount_total : undefined,
+      currency: text(session?.currency ?? charge?.currency),
+      email: text(session?.customer_details?.email),
+      name: text(session?.customer_details?.name),
+      refunded: charge ? charge.refunded === true : undefined,
     });
     return new Response(null, { status: 200 });
   }),

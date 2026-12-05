@@ -91,7 +91,7 @@ describe('simplified quiz authoring and shared presentation', () => {
   expect(row.ip).toBeUndefined();
   expect((await f.t.run(ctx=>ctx.db.get(row._id))).ip).toBe('192.0.2.1');
  });
- it('counts displayed results, preserves historical estimates, and scopes screen counts to the latest publication', async () => {
+ it('counts displayed results, preserves historical estimates, and counts screens over the whole history', async () => {
   const f = await fixture();
   const key = token();
   await publish(f);
@@ -116,9 +116,14 @@ describe('simplified quiz authoring and shared presentation', () => {
   await f.t.mutation(api.quizzes.saveAnswer, { token: other, ...command(start.session, 'option1') });
   await f.t.mutation(api.quizzes.checkoutArrival, { token: key });
   expect(await report()).toMatchObject({
-    started: 3, finalPage: 2, estimatedFinal: 1, checkout: 1, publicationSessions: 1,
-    screens: [{ id: 'choice', count: 1 }, { id: 'optional', count: 0 }, { id: 'contact', count: 0 }],
+    started: 3, finalPage: 2, estimatedFinal: 1, checkout: 1,
+    screens: [{ id: 'choice', count: 3 }, { id: 'optional', count: 0 }, { id: 'contact', count: 2 }],
   });
+  // Any version counts: a new first screen does not hide the earlier sessions.
+  const fresh = tiny();
+  fresh.steps.unshift(newStep('text', 'welcome'));
+  await publish(f, fresh);
+  expect(await report()).toMatchObject({ started: 3, screens: [{ id: 'welcome', count: 0 }, { id: 'choice', count: 3 }, { id: 'contact', count: 2 }] });
  });
  it('retains bonuses, extras, downsell, post-purchase attribution and delivery after webhooks',async()=>{
   const f=await fixture();const extra=await f.admin.mutation(api.products.create,product('Extra','extra'));

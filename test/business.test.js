@@ -481,6 +481,43 @@ describe('checkout countdown', () => {
 });
 
 describe('stripe webhook and delivery', () => {
+  it('accepts a signed dispute once, including when Stripe redelivers the original snapshot', async () => {
+    const t = backend();
+    const dispute = { id: 'dp_test', status: 'needs_response' };
+    const event = stripeEvent('charge.dispute.created', dispute);
+    const stripeApi = vi.fn()
+      .mockResolvedValueOnce(Response.json(dispute))
+      .mockResolvedValueOnce(Response.json({ ...dispute, status: 'lost' }))
+      .mockResolvedValueOnce(Response.json({ ...dispute, status: 'lost' }));
+    vi.stubGlobal('fetch', stripeApi);
+    expect((await sendWebhook(t, event, { secret: 'whsec_wrong' })).status).toBe(400);
+    expect(stripeApi).not.toHaveBeenCalled();
+    expect((await sendWebhook(t, event)).status).toBe(200);
+    expect((await sendWebhook(t, event)).status).toBe(200);
+    const url = 'https://api.stripe.com/v1/disputes/dp_test';
+    expect(stripeApi.mock.calls.map(([path, init]) => [init.method, path])).toEqual([
+      ['GET', url], ['POST', url + '/close'], ['GET', url],
+    ]);
+    expect(new Headers(stripeApi.mock.calls[1][1].headers).get('Idempotency-Key')).toBe('accept-dispute-dp_test');
+  });
+
+  it('skips inquiries and lets Stripe retry a failed dispute closure', async () => {
+    const t = backend();
+    const dispute = { id: 'dp_test', status: 'needs_response' };
+    const event = stripeEvent('charge.dispute.created', dispute);
+    const stripeApi = vi.fn()
+      .mockResolvedValueOnce(Response.json(dispute))
+      .mockResolvedValueOnce(Response.json({ error: { message: 'Permission denied' } }, { status: 403 }))
+      .mockResolvedValueOnce(Response.json(dispute))
+      .mockResolvedValueOnce(Response.json({ ...dispute, status: 'lost' }));
+    vi.stubGlobal('fetch', stripeApi);
+    const inquiry = stripeEvent('charge.dispute.created', { ...dispute, status: 'warning_needs_response' });
+    expect((await sendWebhook(t, inquiry)).status).toBe(200);
+    expect(stripeApi).not.toHaveBeenCalled();
+    expect((await sendWebhook(t, event)).status).toBe(502);
+    expect((await sendWebhook(t, event)).status).toBe(200);
+  });
+
   it('shows links only after a verified payment and applies a repeated event once', async () => {
     const { t, admin } = await campaign();
     mockStripe();

@@ -28,7 +28,7 @@ function Stage({ label, count, total, color = 'var(--chart-1)' }) {
 }
 
 function QuizFunnel({ funnel }) {
-  const { started, finalPage, checkout, screens, publicationSessions, estimatedFinal } = funnel;
+  const { started, finalPage, checkout, screens, estimatedFinal } = funnel;
   return <>
     <section className="qe-card qe-stack" aria-labelledby="quiz-funnel">
       <div><h2 id="quiz-funnel">Embudo del quiz</h2>
@@ -48,12 +48,12 @@ function QuizFunnel({ funnel }) {
     </section>
     {screens.length > 0 && <section className="qe-card qe-stack" aria-labelledby="quiz-screens">
       <div><h2 id="quiz-screens">Avance por pantalla</h2>
-        <p className="text-sm text-muted-foreground">Sesiones que completaron cada pantalla de la última versión publicada
-          {' '}(sobre {number.format(publicationSessions)}). Las respuestas pueden llevar a distintas pantallas.</p>
+        <p className="text-sm text-muted-foreground">Sesiones de todas las versiones que completaron cada pantalla · Porcentaje sobre
+          los inicios. Las respuestas pueden llevar a distintas pantallas.</p>
       </div>
-      {publicationSessions ? <ol className="grid gap-4">
-        {screens.map((screen, i) => <Stage key={screen.id} label={`${i + 1}. ${screen.title}`} count={screen.count} total={publicationSessions} color="var(--chart-2)" />)}
-      </ol> : <p className="qe-hint">Todavía no hay sesiones en esta versión.</p>}
+      {started ? <ol className="grid gap-4">
+        {screens.map((screen, i) => <Stage key={screen.id} label={`${i + 1}. ${screen.title}`} count={screen.count} total={started} color="var(--chart-2)" />)}
+      </ol> : <p className="qe-hint">Todavía no hay sesiones.</p>}
     </section>}
   </>;
 }

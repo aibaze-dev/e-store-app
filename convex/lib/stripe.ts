@@ -4,7 +4,6 @@ import type { PAYMENT_LOCALES } from '../../shared/languages.js';
 
 const API = 'https://api.stripe.com/v1';
 const API_VERSION = '2026-10-28.endive';
-const SIGNATURE_TOLERANCE_SECONDS = 300;
 
 export type LineItem = { name: string; amount: number };
 
@@ -65,30 +64,9 @@ export async function createEmbeddedCheckoutSession(secretKey: string, input: {
   return { id: session.id as string, clientSecret: session.client_secret as string, expiresAt };
 }
 
-function hex(buffer: ArrayBuffer) {
-  return [...new Uint8Array(buffer)].map(byte => byte.toString(16).padStart(2, '0')).join('');
-}
-
 export function timingSafeEqual(a: string, b: string) {
   if (a.length !== b.length) return false;
   let diff = 0;
   for (let i = 0; i < a.length; i += 1) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
   return diff === 0;
-}
-
-export async function signPayload(payload: string, secret: string, timestamp: number) {
-  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-  return hex(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(`${timestamp}.${payload}`)));
-}
-
-// Verifies the Stripe-Signature header (scheme v1) against the raw request body.
-export async function verifyWebhookSignature(payload: string, header: string | null, secret: string, now = Date.now()) {
-  if (!header) return false;
-  const parts = header.split(',').map(part => part.trim().split('='));
-  const timestamp = Number(parts.find(([name]) => name === 't')?.[1]);
-  const signatures = parts.filter(([name]) => name === 'v1').map(([, value]) => value);
-  if (!Number.isFinite(timestamp) || signatures.length === 0) return false;
-  if (Math.abs(now / 1000 - timestamp) > SIGNATURE_TOLERANCE_SECONDS) return false;
-  const expected = await signPayload(payload, secret, timestamp);
-  return signatures.some(signature => timingSafeEqual(signature, expected));
 }

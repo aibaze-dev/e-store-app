@@ -82,9 +82,7 @@ export function CustomLandingEditor({ data, base, onSave, onPublish }) {
   };
   const copyPrompt = async () => {
     try {
-      // The landing to follow travels in the prompt; it is fetched only when the prompt is copied.
-      const { default: reference } = await import('../../shared/custom-landing-reference.html?raw');
-      await navigator.clipboard.writeText(customLandingPrompt({ productName: data.productName, language, bonuses: data.bonuses, images: data.images, reference }));
+      await navigator.clipboard.writeText(customLandingPrompt({ productName: data.productName, images: data.images }));
       setCopied(true); setTimeout(() => setCopied(false), 2000);
     } catch { setError('No se pudo copiar. Probá de nuevo.'); }
   };
@@ -97,7 +95,7 @@ export function CustomLandingEditor({ data, base, onSave, onPublish }) {
     <header className="space-y-2">
       <p className="text-xs font-semibold tracking-widest text-primary uppercase">Landings / Custom</p>
       <h1 className="text-3xl font-semibold tracking-tight">Landing custom</h1>
-      <p className="max-w-2xl text-sm leading-6 text-muted-foreground">Copiá el prompt y pegalo en la conversación donde trabajaste la oferta: lleva la landing de referencia que el agente tiene que rehacer para este producto. Después pegá acá el HTML que te devuelva. Los botones que van a <code>/checkout</code> abren el checkout de la tienda y los precios salen siempre de la oferta actual.</p>
+      <p className="max-w-2xl text-sm leading-6 text-muted-foreground">Copiá el prompt y pegalo en el agente donde ya armaste tu landing (Claude Code, por ejemplo): le explica cómo entregarla para esta tienda sin cambiar su diseño. Después pegá acá el HTML que te devuelva. Los botones que van a <code>/checkout</code> abren el checkout de la tienda y los precios salen siempre de la oferta actual.</p>
       <p className="text-sm font-medium">{live ? `${data.landing.publishedAt ? `Publicada el ${formatDate(data.landing.publishedAt)}` : 'Publicada'}${pending ? ' · con cambios sin publicar' : ''}` : data.landing ? 'Borrador' : 'Sin configurar'}{dirty ? ' · cambios sin guardar' : ''}</p>
     </header>
 
@@ -110,7 +108,7 @@ export function CustomLandingEditor({ data, base, onSave, onPublish }) {
     <ErrorAlert>{error}</ErrorAlert>
     {status && <p role="status" className="text-sm">{status}</p>}
     {!data.subdomain && <p role="note" className="rounded-lg border bg-card p-4 text-sm">Antes de guardar, definí el subdominio de tu tienda en <Link className="underline" to={`${base}/configuracion`}>Configuración</Link>.</p>}
-    {outdated && <p role="note" className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">Este HTML se guardó cuando la tienda estaba en {languageName(data.htmlLanguage)} y ahora está en {languageName(language)}. Traducir la tienda no traduce esta landing: copiá el prompt de nuevo, pedile la landing a tu agente y pegá el HTML nuevo.</p>}
+    {outdated && <p role="note" className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">Este HTML se guardó cuando la tienda estaba en {languageName(data.htmlLanguage)} y ahora está en {languageName(language)}. Traducir la tienda no traduce esta landing: pedile a tu agente la landing en {languageName(language)} y pegá el HTML nuevo.</p>}
     {!hasDiscount && <p role="note" className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">La tienda no tiene un precio normal mayor al de venta: el precio tachado, el ahorro y las etiquetas como «Precio normal:» no se muestran. Podés cargar el precio normal del producto en <Link className="underline" to={`${base}/productos`}>Productos y oferta</Link>.</p>}
 
     <div className="grid gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">

@@ -14,8 +14,14 @@ import { ensureQuizToken, readQuizToken } from './quiz-session.js';
 import { attributionArgs } from './attribution.js';
 import { detectDeviceType } from './deviceType.js';
 import { trackPageView } from '@/lib/pixel.js';
+import { primeVsl } from './vslPlayer.js';
 
 export { QuizBlocks } from './QuizResult.jsx';
+
+// The result VSL the quiz unlocks during the visitor's taps (vslPlayer.js): the default
+// result's first, else any result's. Another result's VSL reuses the same unlocked player.
+const resultVsl = quiz => [...(quiz.results || [])].sort((a, b) => Boolean(b.default) - Boolean(a.default))
+  .flatMap(r => r.blocks || []).find(b => b.type === 'video' && b.enabled !== false && b.videoUrl)?.videoUrl || '';
 
 export function quizTheme(identity = {}) {
   return { '--quiz-accent': identity.color || '#2e8b62', '--quiz-bg': identity.background || '#f6f3ef', '--quiz-text': identity.textColor || '#1c2530' };
@@ -53,7 +59,8 @@ export function QuizPlayer({ quiz, session, view, language, onCommand, onCheckou
     finally { submitting.current = false; }
   }
   const identity = quiz.identity || {};
-  return <div className={`quiz-public ${preview ? 'is-preview' : ''}`} style={quizTheme(identity)}>
+  const vsl = resultVsl(quiz);
+  return <div className={`quiz-public ${preview ? 'is-preview' : ''}`} style={quizTheme(identity)} onClickCapture={vsl ? () => primeVsl(vsl) : undefined}>
     <header className="quiz-header">
       <div className="quiz-header-row">
         {session.history.length > 0 && !result ? <button type="button" className="quiz-back" disabled={busy} onClick={() => onCommand('back', null)} aria-label={identity.backText || copy.back}><ChevronLeft aria-hidden="true" /></button> : <span className="quiz-back" aria-hidden="true" />}
