@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { useMutation, useQuery } from 'convex/react';
 import { Check, Copy, ExternalLink, LoaderCircle, Monitor, Rocket, Save, Smartphone } from 'lucide-react';
 import { api } from '@/lib/api.js';
+import { authClient } from '@/lib/auth-client.js';
 import { landingUrls } from '@/lib/site.js';
 import { errorText, formatDate } from '@/lib/format.js';
 import { Button } from '@/components/ui/button';
@@ -52,6 +53,7 @@ export function CustomLandingEditor({ data, base, onSave, onPublish }) {
   const [error, setError] = useState('');
   const [status, setStatus] = useState('');
   const [copied, setCopied] = useState(false);
+  const [copying, setCopying] = useState(false);
   const [notice, setNotice] = useState(false);
   const errors = html.trim() ? validateCustomHtml(html) : [];
   const dirty = html !== saved;
@@ -81,10 +83,29 @@ export function CustomLandingEditor({ data, base, onSave, onPublish }) {
     try { await action(); setStatus(message); } catch (failure) { setError(errorText(failure, 'No se pudo completar la operación.')); } finally { setBusy(''); }
   };
   const copyPrompt = async () => {
+    setCopying(true); setCopied(false); setError('');
+    let failureMessage = 'No se pudo copiar el prompt. Probá de nuevo.';
+    const loadPrompt = async () => {
+      const { data: upload, error } = await authClient.$fetch('/landings/upload-access', { method: 'GET', cache: 'no-store' });
+      if (!upload?.url || !upload.token || error) {
+        failureMessage = error?.status === 503
+          ? 'Revisá la configuración de UPLOAD_TOKEN en Convex y volvé a copiar el prompt.'
+          : 'No se pudo obtener el acceso de subida. Revisá tu sesión de administrador y volvé a intentar.';
+        throw new Error(failureMessage);
+      }
+      return customLandingPrompt({ productName: data.productName, images: data.images, upload });
+    };
     try {
-      await navigator.clipboard.writeText(customLandingPrompt({ productName: data.productName, images: data.images }));
+      // Start the clipboard write during the click, including in browsers with transient activation.
+      if (typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
+        const content = loadPrompt().then(text => new Blob([text], { type: 'text/plain' }));
+        await navigator.clipboard.write([new ClipboardItem({ 'text/plain': content })]);
+      } else {
+        await navigator.clipboard.writeText(await loadPrompt());
+      }
       setCopied(true); setTimeout(() => setCopied(false), 2000);
-    } catch { setError('No se pudo copiar. Probá de nuevo.'); }
+    } catch { setError(failureMessage); }
+    finally { setCopying(false); }
   };
   const saveDraft = () => run('save', () => onSave(html), 'Borrador guardado.');
   const publishDraft = () => run('publish', async () => { if (dirty) await onSave(html); await onPublish(); }, 'Landing custom publicada.');
@@ -100,7 +121,7 @@ export function CustomLandingEditor({ data, base, onSave, onPublish }) {
     </header>
 
     <div className="flex flex-wrap gap-2">
-      <Button type="button" variant="outline" onClick={copyPrompt}>{copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}{copied ? 'Prompt copiado' : 'Copiar prompt'}</Button>
+      <Button type="button" variant="outline" onClick={copyPrompt} disabled={copying}>{copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}{copying ? 'Preparando prompt…' : copied ? 'Prompt copiado' : 'Copiar prompt'}</Button>
       <Button type="button" variant="outline" disabled={blocked || !dirty} onClick={saveDraft}>{busy === 'save' ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <Save aria-hidden="true" />}{busy === 'save' ? 'Guardando…' : 'Guardar'}</Button>
       <Button type="button" disabled={blocked || (live && !pending && !dirty)} onClick={publishDraft}>{busy === 'publish' ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <Rocket aria-hidden="true" />}{busy === 'publish' ? 'Publicando…' : live ? 'Publicar cambios' : 'Publicar'}</Button>
       {live && url && <Button asChild variant="outline"><a href={url} target="_blank" rel="noopener noreferrer"><ExternalLink aria-hidden="true" />Ver publicada</a></Button>}

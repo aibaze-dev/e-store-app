@@ -77,7 +77,13 @@ describe('the pasted HTML contract', () => {
 
   it('asks the agent for the landing it already built, design untouched, under the store rules', () => {
     const images = [{ label: 'Portada de Biblia Clara', url: 'https://img.example/cover.webp' }];
-    const prompt = customLandingPrompt({ productName: 'Biblia Clara', images });
+    const upload = { url: 'https://example.convex.site/api/landings/assets', token: 'token-for-test' };
+    const prompt = customLandingPrompt({ productName: 'Biblia Clara', images, upload });
+    expect(prompt).toContain(`POST por archivo a ${upload.url}`);
+    expect(prompt).toContain(`Authorization: Bearer ${upload.token}`);
+    expect(prompt).toContain('tipo MIME real');
+    expect(prompt).toContain('campo url de la respuesta JSON');
+    expect(prompt).not.toContain('src=""');
     expect(prompt).toContain('«Biblia Clara»');
     expect(prompt).toContain('https://img.example/cover.webp');
     // The design comes first, then the rules.
@@ -98,7 +104,8 @@ describe('the pasted HTML contract', () => {
     expect(prompt).not.toContain(BIBLIA.trim().slice(0, 200));
     expect(prompt).not.toMatch(/traduc|idioma|no coinciden/i);
     // Without images in the store, no images section.
-    const bare = customLandingPrompt();
+    const bare = customLandingPrompt({ upload });
+    expect(() => customLandingPrompt({})).toThrow('Faltan los datos de subida');
     expect(bare).not.toContain('IMÁGENES DE LA TIENDA');
     expect(bare).not.toContain('(la de');
   });

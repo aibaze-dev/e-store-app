@@ -18,7 +18,8 @@ const COMMENT = /<!--[\s\S]*?(?:-->|$)/g;
 // What the seller gives the agent that already built their landing (in its own project): the
 // contract first, and the one thing it must not do, redesign the page. The product name points
 // to the landing; the store's images replace local ones.
-export function customLandingPrompt({ productName = '', images = [] } = {}) {
+export function customLandingPrompt({ productName = '', images = [], upload }) {
+  if (!upload?.url || !upload.token) throw new Error('Faltan los datos de subida para preparar el prompt.');
   const lines = [
     `Exportá la landing de venta que ya tenés en este proyecto${productName ? ` (la de «${productName}»)` : ''} como un único HTML para pegar en mi tienda de Ateneo. La tienda pone los precios y abre su propio checkout.`,
     '',
@@ -30,11 +31,17 @@ export function customLandingPrompt({ productName = '', images = [] } = {}) {
     '2. PRECIOS: todo importe del producto se escribe con estas variables, tal cual y SIN símbolo de moneda delante (ya llegan con él): {{price}} = precio de venta · {{original_price}} = precio normal tachado · {{savings}} = cuánto se ahorra · {{currency}} = código de moneda (ej. USD). Ninguna otra variable con {{ }}: la tienda rechaza el HTML. Reemplazá TODOS los precios del producto (hero, caja de oferta, barra fija, cierre, scripts); ninguno queda escrito a mano.',
     '3. DESCUENTO: si la tienda no tiene precio normal mayor que el de venta, se borra el elemento que contiene {{original_price}} o {{savings}}. Lo que solo tiene sentido con descuento y no usa esas variables («-70% OFF», «Oferta por tiempo limitado») llevá el atributo data-if="has_discount" en su elemento, y desaparece entero. Los porcentajes y los importes escritos a mano (ej. «Bono valorado en $47») no se recalculan.',
     '4. FORMATO: un fragmento de HTML, sin <!doctype>, <html>, <head> ni <body>; los <style>, <script> y <link> de fuentes van dentro. Si la landing usa un framework o un build (React, Next, Vue, Astro, Tailwind, etc.), entregá el resultado ya renderizado, con su CSS y su JavaScript dentro. Máximo 400 KB: nada de imágenes en base64.',
-    '5. IMÁGENES: solo URLs públicas absolutas (https://…); las rutas locales (./img/hero.jpg, /assets/…, imports) no cargan en la tienda. Usá las imágenes de la tienda de abajo donde correspondan; si una imagen local no tiene URL pública, dejá su <img> con src="" y listala en un comentario al principio del HTML para que yo la suba.',
+    '5. ARCHIVOS: conservá las URLs públicas que ya funcionan y usá las imágenes de la tienda donde correspondan. Revisá las rutas locales en el HTML, el CSS y los scripts. Antes de entregar la landing, subí cada archivo local que necesite y reemplazá todas sus referencias con la URL pública devuelta, incluso en srcset, poster y fondos CSS.',
     '6. AISLAMIENTO: la página corre en un iframe aislado. localStorage, sessionStorage, cookies e indexedDB fallan (si algo los usa, como una cuenta regresiva, hacelo funcionar sin ellos); los formularios no se envían (sacalos); quitá píxeles y analítica propios (Meta Pixel, Google Analytics, GTM, TikTok, Hotjar), porque la tienda ya los dispara. Si un script falla, el contenido tiene que seguir visible.',
     '7. ENLACES: para ir a otra parte de la página, <a href="#id-del-bloque">. Cualquier otro enlace se abre en una pestaña nueva.',
     '',
     ...(images.length ? ['IMÁGENES DE LA TIENDA', ...images.map(image => `- ${image.label}: ${image.url}`), ''] : []),
+    'CÓMO SUBIR LOS ARCHIVOS',
+    `Desde tu entorno de trabajo, enviá un POST por archivo a ${upload.url}`,
+    `Authorization: Bearer ${upload.token}`,
+    'Elegí el archivo de tu proyecto y su tipo MIME real. Enviá ese tipo en Content-Type y los bytes del archivo como cuerpo binario. Leé el campo url de la respuesta JSON y usalo tal cual en la landing. Si falla una subida, resolvela antes de entregar el HTML.',
+    'Usá el token únicamente en el encabezado de esa petición. En el HTML final incluí solo las URLs públicas de los archivos.',
+    '',
     'ANTES DE RESPONDER, VERIFICÁ',
     '- Se ve idéntica a tu landing en celular (390 px) y en escritorio.',
     '- Todos los botones de compra son <a href="/checkout">; no queda ningún precio del producto a mano ni otras variables que las cuatro.',

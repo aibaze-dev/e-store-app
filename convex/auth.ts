@@ -8,9 +8,25 @@ import { authOrigins } from './lib/auth_origins';
 import { isAdminEmail } from './lib/admin_emails';
 import { adminIpAllowed } from './lib/admin_ip';
 import { clientIp } from './lib/request_ip';
-import { APIError, createAuthMiddleware } from 'better-auth/api';
+import { APIError, createAuthEndpoint, createAuthMiddleware, sessionMiddleware } from 'better-auth/api';
 
 export const authComponent = createClient(components.betterAuth);
+
+const landingUploads = {
+  id: 'landing-uploads',
+  endpoints: {
+    getLandingUploadAccess: createAuthEndpoint('/landings/upload-access', {
+      method: 'GET', use: [sessionMiddleware],
+    }, async ctx => {
+      if (!isAdminEmail(ctx.context.session.user.email)) throw new APIError('FORBIDDEN');
+      const token = process.env.UPLOAD_TOKEN;
+      const site = process.env.CONVEX_SITE_URL;
+      if (!token || !site) throw new APIError('SERVICE_UNAVAILABLE');
+      ctx.setHeader('Cache-Control', 'no-store');
+      return ctx.json({ url: new URL('/api/landings/assets', site).href, token });
+    }),
+  },
+};
 
 export function createAuth(ctx: GenericCtx<GenericDataModel>) {
   return betterAuth({
@@ -28,7 +44,7 @@ export function createAuth(ctx: GenericCtx<GenericDataModel>) {
       requireEmailVerification: false,
       minPasswordLength: 8,
     },
-    plugins: [crossDomain({ siteUrl: process.env.SITE_URL! }), convex({ authConfig })],
+    plugins: [crossDomain({ siteUrl: process.env.SITE_URL! }), convex({ authConfig }), landingUploads],
     // Sign-in and sign-up answer 404 outside ADMIN_ALLOWED_IPS, as if the route did not exist.
     // Sessions already open keep working from anywhere.
     hooks: {
