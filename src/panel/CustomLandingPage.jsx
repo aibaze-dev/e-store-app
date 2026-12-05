@@ -12,6 +12,7 @@ import { ErrorAlert, PageSkeleton } from '@/components/Field.jsx';
 import { CustomFrame } from '@/storefront/CustomLanding.jsx';
 import { cleanCustomHtml, customLandingPrompt, validateCustomHtml } from '../../shared/custom-landing.js';
 import { STORE_LANGUAGES } from '../../shared/languages.js';
+import { replaceLabel } from './landing-replace.js';
 
 const languageName = code => STORE_LANGUAGES.find(item => item.code === code)?.name ?? code;
 
@@ -63,7 +64,9 @@ export function CustomLandingEditor({ data, base, onSave, onPublish }) {
   const language = data.language ?? data.store.language;
   const outdated = Boolean(saved && data.htmlLanguage && data.htmlLanguage !== language);
   const hasDiscount = typeof data.compareAtPrice === 'number' && data.compareAtPrice > data.price;
-  const url = data.subdomain ? `${landingUrls(data.subdomain).path}/custom` : '';
+  // Same address as the classic landing: publishing here replaces it when it is live.
+  const url = data.subdomain ? landingUrls(data.subdomain).path : '';
+  const replacesClassic = !live && Boolean(data.classicLive);
 
   // The preview follows the field once it is valid, so a half-pasted HTML does not flash.
   useEffect(() => {
@@ -108,7 +111,7 @@ export function CustomLandingEditor({ data, base, onSave, onPublish }) {
     finally { setCopying(false); }
   };
   const saveDraft = () => run('save', () => onSave(html), 'Borrador guardado.');
-  const publishDraft = () => run('publish', async () => { if (dirty) await onSave(html); await onPublish(); }, 'Landing custom publicada.');
+  const publishDraft = () => run('publish', async () => { if (dirty) await onSave(html); await onPublish(); }, replacesClassic ? 'Landing custom publicada. Reemplazó a la clásica en el link de la tienda.' : 'Landing custom publicada.');
   const blocked = Boolean(busy) || !html.trim() || errors.length > 0 || !data.subdomain;
 
   return <div className="space-y-6">
@@ -124,7 +127,7 @@ export function CustomLandingEditor({ data, base, onSave, onPublish }) {
       <div className="flex flex-wrap gap-2">
         <Button type="button" variant="outline" onClick={copyPrompt} disabled={copying}>{copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}{copying ? 'Preparando prompt…' : copied ? 'Prompt copiado' : 'Copiar prompt'}</Button>
         <Button type="button" variant="outline" disabled={blocked || !dirty} onClick={saveDraft}>{busy === 'save' ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <Save aria-hidden="true" />}{busy === 'save' ? 'Guardando…' : 'Guardar'}</Button>
-        <Button type="button" disabled={blocked || (live && !pending && !dirty)} onClick={publishDraft}>{busy === 'publish' ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <Rocket aria-hidden="true" />}{busy === 'publish' ? 'Publicando…' : live ? 'Publicar cambios' : 'Publicar'}</Button>
+        <Button type="button" disabled={blocked || (live && !pending && !dirty)} onClick={publishDraft}>{busy === 'publish' ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <Rocket aria-hidden="true" />}{busy === 'publish' ? 'Publicando…' : live ? 'Publicar cambios' : replacesClassic ? replaceLabel('classic') : 'Publicar'}</Button>
         {live && url && <Button asChild variant="outline"><a href={url} target="_blank" rel="noopener noreferrer"><ExternalLink aria-hidden="true" />Ver publicada</a></Button>}
       </div>
       <aside aria-labelledby="custom-variables-title" className="space-y-2 rounded-lg border bg-card p-4 text-sm leading-6">
@@ -141,6 +144,7 @@ export function CustomLandingEditor({ data, base, onSave, onPublish }) {
     </div>
     <ErrorAlert>{error}</ErrorAlert>
     {status && <p role="status" className="text-sm">{status}</p>}
+    {replacesClassic && <p role="note" className="rounded-lg border bg-card p-4 text-sm">La landing clásica está publicada en el link de la tienda{url ? <> (<span className="break-all">{url}</span>)</> : ''}. Al publicar esta, la reemplaza en ese mismo link y la clásica queda como borrador. Guardar no cambia lo que ven tus compradores.</p>}
     {!data.subdomain && <p role="note" className="rounded-lg border bg-card p-4 text-sm">Antes de guardar, definí el subdominio de tu tienda en <Link className="underline" to={`${base}/configuracion`}>Configuración</Link>.</p>}
     {outdated && <p role="note" className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">Este HTML se guardó cuando la tienda estaba en {languageName(data.htmlLanguage)} y ahora está en {languageName(language)}. Traducir la tienda no traduce esta landing: pedile a tu agente la landing en {languageName(language)} y pegá el HTML nuevo.</p>}
 

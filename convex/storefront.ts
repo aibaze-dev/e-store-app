@@ -3,7 +3,7 @@ import { PRESENCE_WINDOW_MS } from '../shared/analytics.js';
 import { pixelIds } from '../shared/pixels.js';
 import { v } from 'convex/values';
 import { presencePage } from './schema';
-import { mutation, query, type QueryCtx } from './lib/functions';
+import { mutation, query, type Doc, type QueryCtx } from './lib/functions';
 import { buildLandingView, buildPostPurchaseView, mainOffer } from './lib/landing_view';
 import { deliveryLink, liveDeliveries } from './lib/deliveries';
 import { requireAdmin } from './lib/permissions';
@@ -20,36 +20,64 @@ export const getLanguage = query({
   },
 });
 
-export const getLanding = query({
-  args: { subdomain: v.string() },
-  handler: async (ctx, { subdomain }) => {
-    const store = await publicStore(ctx, subdomain);
-    if (!store || store.status !== 'active') return null;
-    const landing = await forStore(ctx, store._id);
-    if (!landing?.published) return null;
-    return await buildLandingView(ctx, store, landing, landing.published);
-  },
-});
+async function classicView(ctx: QueryCtx, store: Doc<'stores'>) {
+  const landing = await forStore(ctx, store._id);
+  if (!landing?.published) return null;
+  return await buildLandingView(ctx, store, landing, landing.published);
+}
 
 // The published custom landing: its HTML as pasted, and the prices the page fills it with today.
 // A new price shows on the next visit without publishing again.
+async function customView(ctx: QueryCtx, store: Doc<'stores'>) {
+  const landing = await forStore(ctx, store._id, 'custom');
+  const live = landing?.customPublicationId ? await ctx.db.get(landing.customPublicationId) : null;
+  const offer = live ? await mainOffer(ctx, store) : null;
+  if (!landing || !live || !offer) return null;
+  return {
+    subdomain: landing.subdomain,
+    html: live.html,
+    store: { id: store._id, name: store.name, currency: store.currency, language: store.language ?? 'en', metaPixelIds: pixelIds(store.tracking) },
+    productName: storeProductName(offer.product, store.language) ?? offer.product.name,
+    price: offer.price,
+    compareAtPrice: offer.compareAtPrice ?? null,
+  };
+}
+
+async function activeStore(ctx: QueryCtx, subdomain: string) {
+  const store = await publicStore(ctx, subdomain);
+  return store?.status === 'active' ? store : null;
+}
+
+// What the store's address shows: its one published landing, classic or custom, under the same
+// URL whichever it is. null: no landing is live, and the address opens the quiz, the checkout
+// or nothing (getCheckout's `home`). index.html asks for it before the app loads.
+export const getHome = query({
+  args: { subdomain: v.string() },
+  handler: async (ctx, { subdomain }) => {
+    const store = await activeStore(ctx, subdomain);
+    if (!store) return null;
+    // The classic first, as checkoutRecord, for a store that still has both published from before.
+    const classic = await classicView(ctx, store);
+    if (classic) return { kind: 'classic' as const, view: classic };
+    const custom = await customView(ctx, store);
+    return custom ? { kind: 'custom' as const, view: custom } : null;
+  },
+});
+
+// Each landing on its own. Pages cached before getHome (index.html) still ask for getLanding.
+export const getLanding = query({
+  args: { subdomain: v.string() },
+  handler: async (ctx, { subdomain }) => {
+    const store = await activeStore(ctx, subdomain);
+    return store ? await classicView(ctx, store) : null;
+  },
+});
+
 export const getCustom = query({
   args: { subdomain: v.string() },
   handler: async (ctx, { subdomain }) => {
-    const store = await publicStore(ctx, subdomain);
-    if (!store || store.status !== 'active') return null;
-    const landing = await forStore(ctx, store._id, 'custom');
-    const live = landing?.customPublicationId ? await ctx.db.get(landing.customPublicationId) : null;
-    const offer = live ? await mainOffer(ctx, store) : null;
-    if (!landing || !live || !offer) return null;
-    return {
-      subdomain: landing.subdomain,
-      html: live.html,
-      store: { id: store._id, name: store.name, currency: store.currency, language: store.language ?? 'en', metaPixelIds: pixelIds(store.tracking) },
-      productName: storeProductName(offer.product, store.language) ?? offer.product.name,
-      price: offer.price,
-      compareAtPrice: offer.compareAtPrice ?? null,
-    };
+    const store = await activeStore(ctx, subdomain);
+    return store ? await customView(ctx, store) : null;
   },
 });
 

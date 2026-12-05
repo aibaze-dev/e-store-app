@@ -1,7 +1,7 @@
 import { POST_LABEL_FIELDS, LANDING_EXIT_FIELDS, BACK_POPUP_FIELDS, POST_OPTIONAL_FIELDS, BACK_POPUP_OPTIONAL_FIELDS, LANDING_EXIT_OPTIONAL_FIELDS } from '../shared/purchase-copy.js';
 import { CHECKOUT_BOOST_COLORS, CHECKOUT_BOOST_NUMBERS, CHECKOUT_FIELDS, isBoostColor, CHECKOUT_OPTIONAL_FIELDS } from '../shared/checkout-copy.js';
 import { saveQuizDraft, publishQuiz } from './lib/quiz_records';
-import { draftLanguage, forStore, isClassic, publishedLanguage, purchaseContent, resolveAddress, storedPurchase } from './lib/landing_records';
+import { draftLanguage, forStore, isClassic, publishedLanguage, purchaseContent, replaceOtherSales, resolveAddress, storedPurchase, takeDownSales } from './lib/landing_records';
 import { withPurchase } from '../shared/purchase-content.js';
 import { moveContent } from '../shared/locales/index.js';
 import { PROMOTION_COPY, ACTIVITY_COPY, ACTIVITY_DEFAULTS, LANDING_LABEL_FIELDS, noticeRegion } from '../shared/landing-copy.js';
@@ -403,6 +403,9 @@ export const publish = mutation({
     // The checkout's texts go live from Checkout. The landing takes them along only the first
     // time, and with a translation waiting: the whole store changes language at once.
     const purchase = store.draftLanguage ? store.purchaseDraft : store.purchasePublished ?? store.purchaseDraft;
+    // Same address as the custom landing: publishing here replaces it in this same mutation,
+    // and its draft (HTML included) stays to publish again.
+    await replaceOtherSales(ctx, storeId, 'classic');
     await ctx.db.patch(storeId, { purchasePublished: withPurchase(landing.draft, purchase), ...publishedLanguage(store) });
     await ctx.db.patch(landing._id, { published: landing.draft, publishedAt: Date.now() });
     return landing._id;
@@ -418,9 +421,9 @@ export const unpublish = mutation({
   args: { storeId: v.id('stores'), type: v.union(v.literal('classic'), v.literal('quiz'), v.literal('custom')) }, handler: async (ctx, { storeId, type }) => {
     await requireAdmin(ctx); const row = await forStore(ctx, storeId, type);
     if (!row) return;
-    // A custom landing's live HTML goes with it, unless it is also the draft.
-    if (row.customPublicationId && row.customPublicationId !== row.customDraftId) await ctx.db.delete(row.customPublicationId);
-    await ctx.db.patch(row._id, { published: undefined, publicationId: undefined, customPublicationId: undefined, publishedAt: undefined });
+    // The drafts stay; a custom landing's live HTML goes with it, unless it is also the draft.
+    if (type === 'custom') return await takeDownSales(ctx, row);
+    await ctx.db.patch(row._id, { published: undefined, publicationId: undefined, publishedAt: undefined });
   }
 });
 // Run repeatedly in batches; existing IDs, content and order references remain intact.
@@ -435,3 +438,4 @@ export const migrate = mutation({
     return { cursor: page.continueCursor, done: page.isDone };
   }
 });
+

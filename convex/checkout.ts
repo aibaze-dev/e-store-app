@@ -1,4 +1,4 @@
-import { checkoutRecord, forStore, purchaseContent } from './lib/landing_records';
+import { checkoutRecord, forStore, isLiveSales, purchaseContent } from './lib/landing_records';
 import { authorizedSession } from './quizzes';
 import { ConvexError, v } from 'convex/values';
 import { internal } from './_generated/api';
@@ -138,8 +138,15 @@ export const createOrder = internalMutation({
     const session=args.quizToken ? await authorizedSession(ctx,args.quizToken) : null;
     if(args.origin==='quiz' && (!session || session.storeId!==store._id || !session.completedAt))fail('Completá el quiz antes de iniciar esta compra.');
     if(session && args.origin!=='quiz')fail('Origen de compra inválido.');
-    if(args.origin==='classic') {const classic=await forStore(ctx,store._id);if(!classic?.published)fail('Landing no publicada.');landing=classic;}
-    if(args.origin==='custom') {const custom=await forStore(ctx,store._id,'custom');if(!custom?.customPublicationId)fail('Landing no publicada.');landing=custom;}
+    // The classic and the custom landing share the address and replace each other: a buyer who
+    // opened the checkout from one keeps buying after the seller switches to the other. The order
+    // keeps its origin and the row it came from; with neither live there is no landing to buy from.
+    if(args.origin==='classic' || args.origin==='custom') {
+      const classic=await forStore(ctx,store._id), custom=await forStore(ctx,store._id,'custom');
+      const live=[classic,custom].find(row=>row && isLiveSales(row));
+      if(!live)fail('Landing no publicada.');
+      landing=(args.origin==='classic'?classic:custom) ?? live;
+    }
     if(session) {landing=(await ctx.db.get(session.landingId))!;await ctx.db.patch(session._id,{checkoutAt:session.checkoutAt ?? Date.now()});}
     return await openOrder(ctx, {
       store, landing, attemptId: args.attemptId, deviceType: args.deviceType, ip: args.ip, downsell: args.downsell, finalDownsell: args.finalDownsell, origin:args.origin ?? 'direct', quizSessionId:session?._id, retry: args.retry,

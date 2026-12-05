@@ -1,7 +1,7 @@
 import { v } from 'convex/values';
 import { mutation, query } from './lib/functions';
 import { requireAdmin } from './lib/permissions';
-import { draftLanguage, forStore, publishPurchase, resolveAddress } from './lib/landing_records';
+import { draftLanguage, forStore, isLiveSales, publishPurchase, replaceOtherSales, resolveAddress } from './lib/landing_records';
 import { mainOffer } from './lib/landing_view';
 import { fail } from './lib/validation';
 import { EMPTY_CONTENT } from '../src/templates/content.js';
@@ -42,15 +42,18 @@ export const get = query({
       if (product.coverUrl) images.push({ label: `Portada del bono ${name}`, url: product.coverUrl });
     }
     const draft = landing?.customDraftId ? await ctx.db.get(landing.customDraftId) : null;
+    const classic = await forStore(ctx, storeId);
     return {
       landing,
       html: draft?.html ?? '',
       live: Boolean(landing?.customPublicationId),
+      // Publishing here replaces it: the editor says so on the button.
+      classicLive: Boolean(classic && isLiveSales(classic)),
       pending: Boolean(landing?.customPublicationId && landing.customPublicationId !== landing.customDraftId),
       // The language the prompt asks for today, and the one the saved HTML was asked in.
       language: draftLanguage(store) ?? 'en',
       htmlLanguage: draft?.language ?? null,
-      subdomain: store.subdomain ?? landing?.subdomain ?? (await forStore(ctx, storeId))?.subdomain ?? '',
+      subdomain: store.subdomain ?? landing?.subdomain ?? classic?.subdomain ?? '',
       store: { id: store._id, name: store.name, language: store.language ?? 'en', currency: store.currency },
       productName: offer ? storeProductName(offer.product, store.language) ?? offer.product.name : '',
       bonuses,
@@ -97,14 +100,18 @@ export const publish = mutation({
     const draft = landing?.customDraftId ? await ctx.db.get(landing.customDraftId) : null;
     if (!landing || !draft) fail('Guardá el HTML antes de publicar.');
     checked(draft.html);
+    // Same address as the classic landing: publishing here replaces it in this same mutation,
+    // and its draft stays to publish again.
+    const replacedClassic = await replaceOtherSales(ctx, storeId, 'custom');
     if (landing.customPublicationId && landing.customPublicationId !== draft._id) await ctx.db.delete(landing.customPublicationId);
     await ctx.db.patch(landing._id, { customPublicationId: draft._id, publishedAt: Date.now() });
     const store = (await ctx.db.get(storeId))!;
     // Like the quiz: without a published classic landing this one sells, so the checkout's texts
-    // go live with it. With one, they keep going live when the classic landing is published.
+    // go live with it. Replacing a live classic landing leaves the checkout as buyers see it now:
+    // changes saved in Checkout and not published there stay unpublished.
     // A translation still waiting (draftLanguage) is left for its own landing: publishing the
     // checkout texts would move the whole store to that language under this HTML, which keeps its own.
-    if (!store.draftLanguage && (!store.purchasePublished || !(await forStore(ctx, storeId))?.published)) await publishPurchase(ctx, store);
+    if (!store.draftLanguage && (!store.purchasePublished || !replacedClassic)) await publishPurchase(ctx, store);
     return landing._id;
   },
 });

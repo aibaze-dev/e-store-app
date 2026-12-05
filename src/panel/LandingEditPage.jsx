@@ -37,6 +37,7 @@ import LandingFrame from './LandingFrame.jsx';
 import LandingWizard from './LandingWizard.jsx';
 import TranslateControl from './TranslateControl.jsx';
 import { landingAttention } from './landing-attention.js';
+import { replaceLabel } from './landing-replace.js';
 
 const MARKS = 'Usá *asteriscos* para resaltar una parte y **dobles** para negrita.';
 // Icons a highlight card can show; the keys match FEATURE_ICONS in the landing.
@@ -72,6 +73,7 @@ export default function LandingEditPage() {
   const { storeId } = useParams();
   const { hash } = useLocation();
   const landing = useQuery(api.landings.getForStore, { storeId });
+  const custom = useQuery(api.landings.getForStore, { storeId, type: 'custom' });
   const store = useQuery(api.stores.get, { id: storeId });
   const products = useQuery(api.products.list, {});
   const saveDraft = useMutation(api.landings.saveDraft);
@@ -80,24 +82,26 @@ export default function LandingEditPage() {
   const upload = useMediaUpload();
   // Checkout, popups and post-purchase moved to the checkout's own editor: old links follow.
   if (landingSectionTab(hash.slice(1)) !== 'landing') return <Navigate to={`/panel/tiendas/${storeId}/checkout${hash}`} replace />;
-  if (landing === undefined || !store || !products) return <PageSkeleton label="Cargando landing" />;
+  if (landing === undefined || custom === undefined || !store || !products) return <PageSkeleton label="Cargando landing" />;
   // `withPurchase`: the content was generated, imported or translated whole, the checkout's texts too.
   async function save(form, action, { withPurchase = false } = {}) {
     // The product texts in the form are in productLanguage; the store's language by default.
     await saveDraft({ storeId, template: 'classic', draft: form.content, ...(form.productLanguage && { productLanguage: form.productLanguage }), ...(withPurchase && { withPurchase }) });
     if (action === 'publish') await publish({ storeId });
   }
-  return <UploadContext.Provider value={upload}><LandingConfigurator key={storeId} landing={landing} store={store} products={products} hash={hash} uploading={upload.pending} onSave={save} onTranslate={args => translate({ storeId, ...args })} /></UploadContext.Provider>;
+  return <UploadContext.Provider value={upload}><LandingConfigurator key={storeId} landing={landing} store={store} products={products} hash={hash} replacesCustom={Boolean(custom?.customPublicationId)} uploading={upload.pending} onSave={save} onTranslate={args => translate({ storeId, ...args })} /></UploadContext.Provider>;
 }
 
 // One form for two editors. `scope` 'landing': the landing's sections. `scope` 'purchase':
 // checkout, popups and post-purchase, saved and published from Checkout (`landing` is then the
 // store's classic landing, if it has one, and `autoAccent` the color the checkout takes without
 // one of its own).
-export function LandingConfigurator({ scope = 'landing', landing, store, products, hash = '', uploading = false, autoAccent, onSave, onTranslate }) {
+export function LandingConfigurator({ scope = 'landing', landing, store, products, hash = '', uploading = false, autoAccent, replacesCustom = false, onSave, onTranslate }) {
   const purchase = scope === 'purchase';
   const tabs = purchase ? PURCHASE_TABS : LANDING_TABS;
   const landingLive = Boolean(landing?.published);
+  // The classic and the custom landing share the store's address: publishing this one replaces the custom one.
+  const replacing = !purchase && !landingLive && replacesCustom;
   // The draft is written in its own language until it is published: a translation waiting, or the store's.
   const savedLanguage = store.draftLanguage || store.language;
   // What each editor starts from. A landing that is new takes the guarantee and links already saved in Checkout.
@@ -312,7 +316,7 @@ export function LandingConfigurator({ scope = 'landing', landing, store, product
     try {
       await onSave(form, action);
       setSaved(JSON.stringify(form));
-      setNotice(action !== 'publish' ? 'Borrador guardado.' : purchase ? 'Checkout publicado.' : 'Landing publicada.');
+      setNotice(action !== 'publish' ? 'Borrador guardado.' : purchase ? 'Checkout publicado.' : replacing ? 'Landing publicada. Reemplazó a la custom en el link de la tienda.' : 'Landing publicada.');
     } catch (failure) { setError(errorText(failure, purchase ? 'No se pudo guardar el checkout. Volvé a intentar.' : 'No se pudo guardar la landing. Volvé a intentar.')); }
     finally { setBusy(''); }
   }
@@ -665,6 +669,7 @@ export function LandingConfigurator({ scope = 'landing', landing, store, product
       <Button asChild variant="ghost" className="-ml-3"><Link to={`/panel/tiendas/${storeId}`}><ArrowLeft aria-hidden="true" />Inicio de la tienda</Link></Button>
       <div className="flex flex-wrap items-start justify-between gap-4"><div><span className="text-xs font-semibold uppercase tracking-widest text-primary">Landing clásica</span><h1 className="mt-2 text-3xl font-semibold tracking-tight">Configurá tu landing</h1><p className="mt-2 max-w-xl text-sm leading-6 text-muted-foreground">Las secciones de tu landing, en el orden en que las ve el visitante. El checkout, sus popups y la post-compra se configuran en <Link to={`/panel/tiendas/${storeId}/checkout`} className="underline">Checkout</Link>.</p></div><Button type="button" variant="outline" onClick={() => setShowPreview(value => !value)}><Eye aria-hidden="true" />{showPreview ? 'Volver al formulario' : 'Ampliar vista previa'}</Button></div>
       <p className="text-xs leading-6 text-muted-foreground">{landing?.publishedAt ? `Publicada el ${formatDate(landing.publishedAt)}.` : 'Todavía sin publicar.'} {dirty ? 'Tenés cambios sin guardar.' : pending ? 'Hay un borrador pendiente de publicar.' : ''}</p>
+      {replacing && <p className="text-xs leading-6 text-muted-foreground" role="note">La landing custom está publicada en el link de la tienda. Al publicar esta, la reemplaza en ese mismo link y la custom queda como borrador. Guardar el borrador no cambia lo que ven tus compradores.</p>}
       {landingLive && checkoutPending && !store.draftLanguage && <p className="text-xs leading-6 text-muted-foreground" role="status">El checkout tiene cambios guardados sin publicar. <Link to={`/panel/tiendas/${storeId}/checkout`} className="underline">Publicalos desde Checkout</Link>: publicar la landing no los lleva.</p>}
     </div>}
     {tabs.length > 1 && <Tabs.List className="landing-settings-tabs" aria-label={purchase ? 'Configuración del checkout' : 'Configuración de la landing'}>
@@ -684,7 +689,7 @@ export function LandingConfigurator({ scope = 'landing', landing, store, product
         <form onSubmit={submit} onInvalidCapture={event => { for (let section = event.target.closest('details'); section; section = section.parentElement?.closest('details')) section.open = true; }} className="landing-config-form" aria-busy={Boolean(busy)}>
           {sectionForms[tab.id]}
         <div ref={activeTab === tab.id ? errorRef : undefined} tabIndex={-1}><ErrorAlert>{error}</ErrorAlert></div>
-        <div className="landing-save-bar"><div className="flex flex-wrap gap-3"><Button type="submit" name="action" value="save" variant="outline" disabled={Boolean(busy)}>{busy === 'save' && <LoaderCircle className="animate-spin" aria-hidden="true" />}Guardar borrador</Button><Button type="submit" name="action" value="publish" disabled={Boolean(busy)}>{busy === 'publish' && <LoaderCircle className="animate-spin" aria-hidden="true" />}Guardar y publicar</Button></div><p className="text-xs leading-5 text-muted-foreground" role="status">{uploading ? 'Subiendo archivo… Esperá para guardar.' : notice || (dirty ? 'Cambios sin guardar' : 'Tu borrador está al día')}</p></div>
+        <div className="landing-save-bar"><div className="flex flex-wrap gap-3"><Button type="submit" name="action" value="save" variant="outline" disabled={Boolean(busy)}>{busy === 'save' && <LoaderCircle className="animate-spin" aria-hidden="true" />}Guardar borrador</Button><Button type="submit" name="action" value="publish" disabled={Boolean(busy)}>{busy === 'publish' && <LoaderCircle className="animate-spin" aria-hidden="true" />}{replacing ? replaceLabel('custom') : 'Guardar y publicar'}</Button></div><p className="text-xs leading-5 text-muted-foreground" role="status">{uploading ? 'Subiendo archivo… Esperá para guardar.' : notice || (dirty ? 'Cambios sin guardar' : 'Tu borrador está al día')}</p></div>
         </form>
         {tab.id === activeTab && (
       <aside className="landing-preview-panel"><div className="landing-preview-toolbar"><div><strong>Vista previa</strong><span>{activeTab === 'checkout' || activeTab === 'popups' ? 'Probá los extras y revisá los textos sin realizar pagos' : 'Hacé clic en una sección para editarla'}</span></div><div className="flex gap-1"><Button type="button" variant={mode === 'desktop' ? 'secondary' : 'ghost'} size="icon" aria-label="Vista de escritorio" aria-pressed={mode === 'desktop'} onClick={() => setMode('desktop')}><Monitor aria-hidden="true" /></Button><Button type="button" variant={mode === 'mobile' ? 'secondary' : 'ghost'} size="icon" aria-label="Vista de celular" aria-pressed={mode === 'mobile'} onClick={() => setMode('mobile')}><Smartphone aria-hidden="true" /></Button></div></div>{(activeTab === 'popups' || activeTab === 'post') && <div className="landing-preview-actions">{activeTab === 'popups' && <Button type="button" variant="outline" onClick={() => document.querySelector('.popup-journey')?.scrollIntoView({ block: 'start' })}><MapIcon aria-hidden="true" />Mapa de modales</Button>}<Button type="button" variant="outline" onClick={() => setPreviewRevision(value => value + 1)}><RotateCcw aria-hidden="true" />Reiniciar recorrido</Button></div>}<div className="border-b p-3"><Field label="Página de la vista previa">{ids => <NativeSelect {...ids} value={previewTarget} onChange={event => { const target = event.target.value; setPreviewTarget(target); setPostState('offer'); if (purchase) setActiveTab(target.startsWith('popup') ? 'popups' : target === 'checkout' ? 'checkout' : activeTab === 'popups' ? 'popups' : 'post'); }}>{purchase

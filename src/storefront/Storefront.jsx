@@ -16,6 +16,7 @@ import { useStorePresence } from './useStorePresence.js';
 import { useViewTracking } from './useViewTracking.js';
 import { useEarlyLanding } from './early-landing.js';
 import { attributionArgs, captureAttribution } from './attribution.js';
+import { CHECKOUT_PATH, oldCustomRedirect } from './store-paths.js';
 
 const quizModule = () => import('./Quiz.jsx');
 const Quiz = lazy(quizModule);
@@ -27,7 +28,8 @@ const Checkout = lazy(() => checkoutPages().then(module => ({ default: module.Ch
 const DownsellOffer = lazy(() => checkoutPages().then(module => ({ default: module.DownsellOffer })));
 const ThankYou = lazy(() => checkoutPages().then(module => ({ default: module.ThankYou })));
 const SupportPage = lazy(() => import('./SupportPage.jsx'));
-const CustomLanding = lazy(() => import('./CustomLanding.jsx'));
+const customModule = () => import('./CustomLanding.jsx');
+const CustomLanding = lazy(customModule);
 
 function StorefrontStatus({ subdomain, store, unavailable = false }) {
   const publicLanguage = useQuery(api.storefront.getLanguage, store ? 'skip' : { subdomain });
@@ -57,35 +59,46 @@ function Landing({ view, subdomain }) {
   const Template = templateFor(view.template);
   // The popup's button does what the landing's own button does, and the checkout takes the focus.
   return <>
-    <Template view={view} onCta={selected => navigate('checkout', { state: { origin: 'classic', selected } })} />
-    <ExitIntentModal view={view} step="landing" onCta={() => navigate('checkout', { state: { focusHeading: true, origin:'classic' } })} />
+    <Template view={view} onCta={selected => navigate(CHECKOUT_PATH, { state: { origin: 'classic', selected } })} />
+    <ExitIntentModal view={view} step="landing" onCta={() => navigate(CHECKOUT_PATH, { state: { focusHeading: true, origin:'classic' } })} />
     <LandingNotices view={view} subdomain={subdomain} />
   </>;
 }
 
+// The store's root shows its one published landing, classic or custom, at the same address
+// whichever it is: on the subdomain and under /l/<subdomain>.
+function HomeLanding({ home, subdomain }) {
+  if (home.kind === 'custom') return <CustomLanding view={home.view} />;
+  return <Landing view={home.view} subdomain={subdomain} />;
+}
+
 function LandingRoutes({ subdomain, via }) {
-  const live = useQuery(api.storefront.getLanding, { subdomain });
+  const live = useQuery(api.storefront.getHome, { subdomain });
   const early = useEarlyLanding(subdomain);
   // The request index.html started usually answers first; the live query then takes over.
-  const classic = live === undefined ? early : live;
+  const landing = live === undefined ? early : live;
+  // A custom landing fetches its code as soon as it is known to be the one to show.
+  useEffect(() => { if (landing?.kind === 'custom') customModule(); }, [landing?.kind]);
   // Asked for up front so the checkout opens at once; the landing does not wait for it.
   const view = useQuery(api.storefront.getCheckout, { subdomain });
-  const store = view?.store ?? classic?.store;
+  const store = view?.store ?? landing?.view.store;
   const loading = <StorefrontStatus subdomain={subdomain} store={store} />;
   const unavailable = <StorefrontStatus subdomain={subdomain} store={store} unavailable />;
   const ready = element => view === undefined ? loading : element;
-  // Without a published landing the store's address opens what it does have: the custom landing,
-  // the quiz or the checkout. The campaign parameters travel along.
-  const { search, hash } = useLocation();
-  const home = view?.home === 'custom' || view?.home === 'quiz' || view?.home === 'checkout' ? <Navigate to={{ pathname: view.home, search, hash }} replace /> : unavailable;
+  // Without a published landing the store's address opens what it does have: the quiz or the
+  // checkout. The campaign parameters travel along.
+  const location = useLocation();
+  const { search, hash } = location;
+  const fallback = view?.home === 'quiz' || view?.home === 'checkout' ? <Navigate to={{ pathname: view.home, search, hash }} replace /> : unavailable;
   // Recordings of the funnel of a store that exists: landing, quiz, checkout and offer.
-  const exists = Boolean(classic || view);
+  const exists = Boolean(landing || view);
   useEffect(() => { if (exists) startClarity(clarityTags(subdomain, attributionArgs(subdomain).attribution)); }, [exists, subdomain]);
   return <Suspense fallback={loading}><Routes>
-    <Route index element={classic === undefined ? loading : classic ? <Landing view={classic} subdomain={subdomain} /> : ready(home)} />
+    <Route index element={landing === undefined ? loading : landing ? <HomeLanding home={landing} subdomain={subdomain} /> : ready(fallback)} />
     {/* The quiz starts on its own data; offer blocks appear once the store's view arrives. */}
     <Route path="quiz/*" element={<Suspense fallback={loading}><Quiz subdomain={subdomain} view={view}/></Suspense>} />
-    <Route path="custom" element={<CustomLanding subdomain={subdomain} loading={loading} unavailable={unavailable} />} />
+    {/* The custom landing's old address: links already shared keep working and land on the root. */}
+    <Route path="custom" element={<Navigate to={oldCustomRedirect(location)} replace />} />
     <Route path="checkout" element={ready(view ? <Checkout view={view} via={via} /> : unavailable)} />
     <Route path="oferta" element={ready(view?.downsell ? <DownsellOffer view={view} via={via} /> : unavailable)} />
     <Route path="*" element={ready(unavailable)} />

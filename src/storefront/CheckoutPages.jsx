@@ -33,6 +33,7 @@ import { useViewTracking } from './useViewTracking.js';
 import { useQuizContact } from './useQuizContact.js';
 import { attributionArgs } from './attribution.js';
 import { detectDeviceType } from './deviceType.js';
+import { backPath } from './store-paths.js';
 
 // Everything after the landing: checkout, downsell offer and thank-you page. Storefront.jsx
 // loads this file on demand, so a landing visit does not download the payment screens.
@@ -78,9 +79,6 @@ export function Checkout({ view, via }) {
   return <CheckoutView view={view} via={via} initialBuyer={location.state?.buyer ?? quizContact ?? undefined} />;
 }
 
-// Where «back» leads: the quiz result for a quiz buyer, otherwise what the store's address
-// shows. A store that only has its checkout has nowhere to go back to.
-const backPath = (view, origin) => origin === 'quiz' ? '../quiz/resultado' : origin === 'custom' || view.home === 'custom' ? '../custom' : view.home === 'checkout' ? null : view.home === 'quiz' ? '../quiz' : '..';
 
 export function CheckoutView({ view, via, initialBuyer, preview = false, previewState = 'ready' }) {
   const location = useLocation();

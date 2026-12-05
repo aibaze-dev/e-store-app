@@ -32,7 +32,7 @@
         early.promise = fetch(convex + '/api/query', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ path: 'storefront:getLanding', args: { subdomain: subdomain }, format: 'json' }),
+          body: JSON.stringify({ path: 'storefront:getHome', args: { subdomain: subdomain }, format: 'json' }),
         }).then(function (response) { return response.json(); })
           .then(function (result) { return early.value = result && result.status === 'success' && result.value ? result.value : undefined; })
           .catch(function () { return undefined; });

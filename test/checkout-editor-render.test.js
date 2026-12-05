@@ -58,4 +58,15 @@ describe('the two editors', () => {
     expect(view({ hasLanding: true })).toContain('traduce la landing y el checkout juntos');
     expect(view({})).not.toContain('traduce la landing y el checkout juntos');
   });
+
+  it('names the custom landing the classic one replaces when it is live', () => {
+    const classic = { _id: 'k', template: 'classic', subdomain: 'guide', draft };
+    expect(render({ landing: classic, replacesCustom: true })).toContain('Publicar y reemplazar la custom');
+    expect(render({ landing: classic, replacesCustom: true })).toContain('Guardar el borrador no cambia lo que ven tus compradores.');
+    expect(render({ landing: classic })).toContain('Guardar y publicar');
+    expect(render({ landing: classic })).not.toContain('reemplazar la custom');
+    // A live classic landing only publishes its changes; the checkout's editor never replaces anything.
+    expect(render({ landing: { ...classic, published: draft }, replacesCustom: true })).not.toContain('reemplazar');
+    expect(render({ scope: 'purchase', landing: classic, replacesCustom: true })).not.toContain('reemplazar');
+  });
 });

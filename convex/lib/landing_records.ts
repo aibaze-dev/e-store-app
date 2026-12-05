@@ -10,6 +10,25 @@ export const isClassic = (row: Pick<Doc<'landings'>, 'template'>) => landingType
 export async function forStore(ctx: QueryCtx, storeId: Id<'stores'>, type: LandingType = 'classic') {
   return (await ctx.db.query('landings').withIndex('by_store', q => q.eq('storeId', storeId)).collect()).find(row => landingType(row) === type) ?? null;
 }
+// The classic and the custom landing share the store's address: at most one of them is live.
+export type SalesType = 'classic' | 'custom';
+export const isLiveSales = (row: Doc<'landings'>) => landingType(row) === 'custom' ? Boolean(row.customPublicationId) : isClassic(row) && Boolean(row.published);
+// Takes a classic or custom landing off the address and keeps its draft. A custom landing's
+// live HTML goes with it unless it is also the draft; the quiz's publication is never touched.
+export async function takeDownSales(ctx: MutationCtx, row: Doc<'landings'>) {
+  if (landingType(row) === 'custom') {
+    if (row.customPublicationId && row.customPublicationId !== row.customDraftId) await ctx.db.delete(row.customPublicationId);
+    await ctx.db.patch(row._id, { customPublicationId: undefined, publishedAt: undefined });
+  } else await ctx.db.patch(row._id, { published: undefined, publishedAt: undefined });
+}
+// Publishing one sales landing takes the other down in the same mutation: if the publication
+// fails, nothing is written and the landing already live stays. Says whether there was one to replace.
+export async function replaceOtherSales(ctx: MutationCtx, storeId: Id<'stores'>, publishing: SalesType) {
+  const other = await forStore(ctx, storeId, publishing === 'classic' ? 'custom' : 'classic');
+  if (!other || !isLiveSales(other)) return false;
+  await takeDownSales(ctx, other);
+  return true;
+}
 export async function publicStore(ctx: QueryCtx, subdomain: string) {
   const address = subdomain.toLowerCase();
   const store = await ctx.db.query('stores').withIndex('by_subdomain', q => q.eq('subdomain', address)).first();
@@ -18,9 +37,10 @@ export async function publicStore(ctx: QueryCtx, subdomain: string) {
   const fallback = legacy && await ctx.db.get(legacy.storeId);
   return fallback && (!fallback.subdomain || fallback.subdomain === address) ? fallback : null;
 }
-// An active store sells through its published landing, its published custom landing, its
-// published quiz or, with none, a checkout the seller opened on its own. `home` is what the
-// store's address shows, in that order.
+// An active store sells through its published landing (classic or custom: only one is live),
+// its published quiz or, with none, a checkout the seller opened on its own. `home` is what the
+// store's address shows, in that order. The classic goes first only for a store that still has
+// both published from before they shared the address: publishing either one again resolves it.
 export async function checkoutRecord(ctx: QueryCtx, subdomain: string) {
   const store = await publicStore(ctx, subdomain);
   if (!store || store.status !== 'active') return null;

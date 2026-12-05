@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useQuery } from 'convex/react';
-import { api } from '@/lib/api.js';
 import { trackPageView } from '@/lib/pixel.js';
 import { CUSTOM_CHECKOUT_MESSAGE, CUSTOM_SANDBOX, customDocument, customPriceValues } from '../../shared/custom-landing.js';
 import { useStorePresence } from './useStorePresence.js';
 import { useViewTracking } from './useViewTracking.js';
+import { CHECKOUT_PATH } from './store-paths.js';
 
 // The pasted HTML runs in a sandboxed frame: its scripts work, but without Ateneo's origin they
 // reach no session, cookie or checkout, and no CSS crosses in either direction. Its links to
@@ -24,7 +23,8 @@ export function CustomFrame({ html, language, price, compareAtPrice, currency, t
   return <iframe ref={frame} title={title} srcDoc={page} sandbox={CUSTOM_SANDBOX} className={className} style={{ display: 'block', width: '100%', border: 0, ...style }} />;
 }
 
-function CustomPage({ view }) {
+// Rendered at the store's root, like the classic landing: it receives the view getHome sent.
+export default function CustomPage({ view }) {
   const navigate = useNavigate();
   useStorePresence(view.subdomain, 'landing');
   useViewTracking(view.subdomain, 'landing', view.store.id, 'custom');
@@ -33,12 +33,6 @@ function CustomPage({ view }) {
   return <div style={{ position: 'fixed', inset: 0 }}>
     <CustomFrame html={view.html} language={view.store.language} price={view.price} compareAtPrice={view.compareAtPrice} currency={view.store.currency}
       title={view.productName || view.store.name} style={{ height: '100dvh' }}
-      onCheckout={() => navigate('../checkout', { state: { origin: 'custom' } })} />
+      onCheckout={() => navigate(CHECKOUT_PATH, { state: { origin: 'custom' } })} />
   </div>;
-}
-
-export default function CustomLanding({ subdomain, loading, unavailable }) {
-  const view = useQuery(api.storefront.getCustom, { subdomain });
-  if (view === undefined) return loading;
-  return view ? <CustomPage view={view} /> : unavailable;
 }

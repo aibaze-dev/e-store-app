@@ -14,7 +14,7 @@ function renderStore({ path = '/', language, landing, checkout }) {
   vi.stubGlobal('navigator', { language: 'es-MX' });
   const results = new Map([
     [api.storefront.getLanguage, language],
-    [api.storefront.getLanding, landing],
+    [api.storefront.getHome, landing],
     [api.storefront.getCheckout, checkout],
   ]);
   useQuery.mockImplementation((query, args) => args === 'skip' ? undefined : results.get(query));
