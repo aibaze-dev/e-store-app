@@ -498,6 +498,17 @@ Verificación local: `pnpm test` (533 pruebas; nuevas en `test/store-without-lan
 
 Tercer tipo de landing (`template: 'custom'`), junto a la clásica y el quiz. Panel → Landings → Landing custom (`/panel/tiendas/:id/custom`): **Copiar prompt** (datos de la tienda + contrato fijo), pegar el HTML que devuelve el agente, **Guardar**, vista previa celular/escritorio y **Publicar**. Se publica y despublica por separado; los otros dos tipos no cambian.
 
+El agente puede subir un archivo por petición a `POST /api/landings/assets`. Configurá `UPLOAD_TOKEN` en Convex y en el entorno del agente. Enviá el archivo como cuerpo binario con su tipo MIME. Por ejemplo, para un video:
+
+```sh
+curl --fail-with-body "$VITE_CONVEX_SITE_URL/api/landings/assets" \
+  -H "Authorization: Bearer $UPLOAD_TOKEN" \
+  -H "Content-Type: video/mp4" \
+  --data-binary @demo.mp4
+```
+
+La respuesta JSON contiene `storageId` y `url`. Usá `url` directamente en el atributo `src` del HTML. La lectura es pública. La subida devuelve 401 si falta el token o no coincide, y 400 si el archivo está vacío.
+
 - **Contrato del HTML** (`shared/custom-landing.js`), el mismo que ya producen las landings de Impultienda, sin pedir nada más:
   - Un fragmento con bloques independientes; cada uno trae su `<style>` y, si quiere, su `<script>` (acotado con `document.currentScript.closest(...)`) y su `<link>` de Google Fonts.
   - Botones de compra: `<a href="/checkout">`.

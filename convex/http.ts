@@ -9,6 +9,24 @@ import { timingSafeEqual } from './lib/stripe';
 const http = httpRouter();
 authComponent.registerRoutes(http, createAuth, { cors: true });
 
+http.route({
+  path: '/api/landings/assets',
+  method: 'POST',
+  handler: httpAction(async (ctx, request) => {
+    const expected = process.env.UPLOAD_TOKEN;
+    const token = /^Bearer (.+)$/i.exec(request.headers.get('authorization') ?? '')?.[1];
+    if (!expected || !token || !timingSafeEqual(token, expected)) {
+      return json({ error: 'unauthorized' }, 401);
+    }
+    const file = await request.blob();
+    if (!file.size) return json({ error: 'empty_file' }, 400);
+    const storageId = await ctx.storage.store(file);
+    const url = await ctx.storage.getUrl(storageId);
+    if (!url) return json({ error: 'url_unavailable' }, 500);
+    return json({ storageId, url });
+  }),
+});
+
 // Verify the original body before processing payments or accepting a dispute.
 http.route({
   path: '/api/stripe/webhook',

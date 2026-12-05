@@ -9,6 +9,7 @@ import ConversionSummary from './ConversionSummary.jsx';
 
 const number = new Intl.NumberFormat(business.locale);
 const percent = new Intl.NumberFormat('es-AR', { style: 'percent', maximumFractionDigits: 1 });
+const conversionPercent = new Intl.NumberFormat('es-AR', { style: 'percent', maximumFractionDigits: 2 });
 const clock = new Intl.DateTimeFormat('es-AR', { timeZone: business.timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 const axis = { axisLine: false, tickLine: false, tick: { fill: 'var(--muted-foreground)', fontSize: 11 } };
 const visits = { key: 'views', label: 'Visitas', color: 'var(--chart-2)' };
@@ -94,6 +95,7 @@ function Funnel({ total }) {
     { label: 'Compras pagas', value: total.checkoutPurchases, color: 'var(--order-paid)' },
   ];
   const max = Math.max(1, ...stages.map(stage => stage.value));
+  const conversion = total.landingViews > 0 ? total.checkoutPurchases / total.landingViews : null;
   return <section className="dashboard-card p-5 sm:p-6" aria-labelledby="funnel-heading">
     <h2 id="funnel-heading" className="flex items-center gap-2 text-lg font-semibold tracking-tight"><ListFilter size={19} aria-hidden="true" />Embudo de compra</h2>
     <ol className="my-5 grid gap-4">{stages.map((stage, i) => <li key={stage.label} className="grid items-center gap-x-4 gap-y-1.5 sm:grid-cols-[10rem_1fr_5rem]">
@@ -102,6 +104,11 @@ function Funnel({ total }) {
       <strong className="text-right text-lg tabular-nums">{number.format(stage.value)}</strong>
       {i > 0 && stages[i - 1].value > 0 && <small className="order-last col-span-2 text-xs text-muted-foreground sm:col-span-2 sm:col-start-2">{percent.format(stage.value / stages[i - 1].value)} del volumen de la etapa anterior</small>}
     </li>)}</ol>
+    <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 rounded-xl bg-muted/50 px-4 py-3">
+      <span className="text-sm font-medium">Conversión de visita a compra</span>
+      <strong className="text-2xl tabular-nums">{conversion == null ? '—' : conversionPercent.format(conversion)}</strong>
+      <small className="w-full text-xs text-muted-foreground">Compras pagas ({number.format(total.checkoutPurchases)}) ÷ visitas a la landing ({number.format(total.landingViews)})</small>
+    </div>
     <p className="border-t pt-3 text-xs leading-5 text-muted-foreground">La landing incluye el quiz. El embudo compara volúmenes del período e incluye accesos directos al checkout. La última etapa cuenta pedidos principales pagados.</p>
   </section>;
 }
