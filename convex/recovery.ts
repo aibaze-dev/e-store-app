@@ -1,9 +1,8 @@
 import { v } from 'convex/values';
 import { internal } from './_generated/api';
-import { internalAction, internalMutation, internalQuery, mutation, query } from './lib/functions';
-import type { Doc, Id, QueryCtx } from './lib/functions';
+import { internalAction, internalMutation, internalQuery, query } from './lib/functions';
+import type { Doc, Id, MutationCtx, QueryCtx } from './lib/functions';
 import { requireAdmin } from './lib/permissions';
-import { fail } from './lib/validation';
 import { emailKey } from './lib/buyer_email';
 import { purchaseContent } from './lib/landing_records';
 import { resendSettings, sendEmail } from './lib/resend';
@@ -11,18 +10,24 @@ import { checkoutUrl, recoveryEmail, type Recovery } from './emails';
 import { emailStatus, recoveryCopy } from './schema';
 import { landingProfile, plain, quizProfile, type RecoveryProfile } from './lib/recovery_profile';
 import { personalizeRecovery, type RecoveryInput } from './lib/recovery_ai';
+import { isRecoveryError, RECOVERY_DELAYS_MS } from '../shared/recovery.js';
 
 // "Checkouts fallidos" in the panel: people who typed their email in the checkout and never
-// bought, and the recovery email an admin can send them. One person per email (ignoring case
-// and spaces) with an expired or rejected order and no paid, held or refunded one in the same
-// store. Post-purchase offers are left out: whoever saw one had already paid.
+// bought, and the two recovery emails they get on their own. The panel only watches. One person
+// per email (ignoring case and spaces) with an expired or rejected order and no paid, held or
+// refunded one in the same store. Post-purchase offers are left out: whoever saw one had paid.
 const FAILED_STATUSES = ['expired', 'failed'] as const;
 const BOUGHT_STATUSES = ['paid', 'needs_review', 'refunded'] as const;
-const LIST_LIMIT = 200;
-// The panel's notifications show "100+" past this many people waiting in one store.
+const LIST_LIMIT = 300;
+// The panel shows "100+" past this many.
 const COUNT_LIMIT = 100;
 const MAX_ATTEMPTS = 5;
 const RETRY_BASE_MS = 60_000;
+// An automatic email is left out when another one went out this recently.
+const AUTOMATIC_GAP_MS = 12 * 3_600_000;
+// A person starts the automatic emails at most once in this time, however many checkouts they
+// leave: the email itself brings people back to a checkout they may leave again.
+const AUTOMATIC_PAUSE_MS = 7 * 24 * 3_600_000;
 
 async function hasBought(ctx: QueryCtx, storeId: Id<'stores'>, key: string) {
   const found = await Promise.all(BOUGHT_STATUSES.map(status => ctx.db.query('orders')
@@ -38,8 +43,12 @@ async function failedOrders(ctx: QueryCtx, storeId: Id<'stores'>, key?: string) 
   return orders.flat().filter(order => !order.parentOrderId && order.buyer?.email).sort((a, b) => b._creationTime - a._creationTime);
 }
 
-const latestRecovery = (ctx: QueryCtx, storeId: Id<'stores'>, key: string) => ctx.db.query('recoveryEmails')
-  .withIndex('by_store_email', q => q.eq('storeId', storeId).eq('emailKey', key)).order('desc').first();
+// When the last email that went out (or is going out) to this person was, 0 if none. `emails`: newest first.
+const lastEmailAt = (emails: Doc<'recoveryEmails'>[]) =>
+  emails.find(email => email.delivery.status === 'sent' || email.delivery.status === 'pending')?._creationTime ?? 0;
+
+const recoveriesOf = (ctx: QueryCtx, storeId: Id<'stores'>, key: string) => ctx.db.query('recoveryEmails')
+  .withIndex('by_store_email', q => q.eq('storeId', storeId).eq('emailKey', key)).order('desc').take(50);
 
 // Failed orders grouped by email. Map keeps insertion order, so the people with the most
 // recent attempt come first.
@@ -52,89 +61,110 @@ async function failedByEmail(ctx: QueryCtx, storeId: Id<'stores'>) {
   return byEmail;
 }
 
-// Where a send in flight is, for the panel's progress: Claude writing the texts (only when it is
-// configured and they are not saved yet), sending, or retrying after a temporary Resend failure.
-// `withAi`: the email has (or is getting) texts written by Claude, so the panel shows that step.
-function progress(row: Doc<'recoveryEmails'>) {
-  const withAi = row.copy === undefined ? Boolean(process.env.ANTHROPIC_API_KEY) : row.copy !== 'fixed';
-  if (row.delivery.status !== 'pending') return { withAi };
-  const phase = row.delivery.attempts > 0 ? 'retrying' : row.copy === undefined && withAi ? 'writing' : 'sending';
-  return { withAi, phase };
-}
-
-export const failedCheckouts = query({
+// "Checkouts fallidos": every person whose automatic emails started, newest first, with what
+// happened to the first and the second one. An email without a row yet has `status: null`; the
+// panel tells from `dueAt` whether it is still to come or should have gone out.
+export const automation = query({
   args: { storeId: v.id('stores') },
   handler: async (ctx, { storeId }) => {
     await requireAdmin(ctx);
-    const byEmail = await failedByEmail(ctx, storeId);
-    const rows = [];
-    for (const [key, orders] of byEmail) {
-      if (rows.length >= LIST_LIMIT) break;
-      if (await hasBought(ctx, storeId, key)) continue;
-      const last = orders[0];
-      // Every recovery email of this person, newest first: the latest one's state and when the
-      // last one actually went out ("Enviados" shows how long ago).
-      const emails = await ctx.db.query('recoveryEmails').withIndex('by_store_email', q => q.eq('storeId', storeId).eq('emailKey', key)).order('desc').take(50);
-      const recovery = emails[0];
-      const delivered = emails.filter(email => email.delivery.status === 'sent');
-      rows.push({
-        email: last.buyer!.email,
-        name: orders.find(order => order.buyer?.name)?.buyer?.name ?? '',
-        lastAttemptAt: last._creationTime,
-        firstAttemptAt: orders[orders.length - 1]._creationTime,
-        attempts: orders.length,
-        status: last.status,
-        currency: last.currency,
-        total: last.total,
-        items: last.items.map(item => ({ name: item.name, role: item.role })),
-        attribution: last.attribution ?? null,
-        recovery: recovery ? { sentAt: recovery._creationTime, status: recovery.delivery.status, error: recovery.delivery.error ?? '', personalized: Boolean(recovery.copy && recovery.copy !== 'fixed'), ...progress(recovery), sentCount: delivered.length, lastSentAt: delivered[0]?.delivery.updatedAt ?? null } : null,
-      });
+    const orders = await ctx.db.query('orders').withIndex('by_store_recovery', q => q.eq('storeId', storeId).gt('recoveryStartedAt', 0)).order('desc').take(LIST_LIMIT);
+    const rows = await Promise.all(orders.map(async order => {
+      const startedAt = order.recoveryStartedAt!;
+      const key = order.buyerEmailKey!;
+      const recoveries = await recoveriesOf(ctx, storeId, key);
+      return {
+        _id: order._id,
+        email: order.buyer?.email ?? '',
+        name: order.buyer?.name ?? '',
+        startedAt,
+        status: order.status,
+        bought: await hasBought(ctx, storeId, key),
+        currency: order.currency,
+        total: order.total,
+        items: order.items.map(item => ({ name: item.name, role: item.role })),
+        attribution: order.attribution ?? null,
+        emails: RECOVERY_DELAYS_MS.map((delay, index) => {
+          const sent = recoveries.find(row => row.sequence?.orderId === order._id && row.sequence.step === index + 1);
+          return {
+            dueAt: startedAt + delay,
+            status: sent?.delivery.status ?? null,
+            error: sent?.delivery.error ?? '',
+            updatedAt: sent?.delivery.updatedAt ?? null,
+            personalized: Boolean(sent?.copy && sent.copy !== 'fixed'),
+          };
+        }),
+      };
+    }));
+    // Failed before the emails were automatic: they get none, and the panel says how many.
+    let untracked = 0;
+    for (const [key, failed] of await failedByEmail(ctx, storeId)) {
+      if (untracked > COUNT_LIMIT) break;
+      if (failed.some(order => order.recoveryStartedAt !== undefined) || await hasBought(ctx, storeId, key)) continue;
+      untracked += 1;
     }
-    return rows;
+    return { rows, limit: LIST_LIMIT, untracked, untrackedLimit: COUNT_LIMIT, configured: Boolean(resendSettings()) };
   },
 });
 
-// People of the "Sin enviar" tab in every store, for the panel's global notifications: a
-// failed checkout, no purchase and no recovery email yet. Only stores with someone waiting.
-export const unsentByStore = query({
+// Stores where a recovery email of the last days had to go out and failed, for the flag in the
+// panel's bell. Nothing to do by hand about one, so the flag goes away on its own.
+const ERROR_WINDOW_MS = 7 * 24 * 3_600_000;
+export const errorsByStore = query({
   args: {},
   handler: async ctx => {
     await requireAdmin(ctx);
+    const since = Date.now() - ERROR_WINDOW_MS;
     const stores = await ctx.db.query('stores').order('desc').collect();
     const rows = await Promise.all(stores.map(async store => {
-      let unsent = 0;
-      for (const key of (await failedByEmail(ctx, store._id)).keys()) {
-        if (unsent > COUNT_LIMIT) break;
-        if (await hasBought(ctx, store._id, key) || await latestRecovery(ctx, store._id, key)) continue;
-        unsent += 1;
-      }
-      return { storeId: store._id, name: store.name, unsent };
+      const found = await Promise.all((['failed', 'skipped'] as const).map(status => ctx.db.query('recoveryEmails')
+        .withIndex('by_store_delivery', q => q.eq('storeId', store._id).eq('delivery.status', status).gt('_creationTime', since)).order('desc').take(500)));
+      const failed = found.flat().some(row => row.sequence && isRecoveryError(row.delivery.status, row.delivery.error));
+      return failed ? { storeId: store._id, name: store.name } : null;
     }));
-    // A count of COUNT_LIMIT + 1 means "more than COUNT_LIMIT"; the panel shows it as such.
-    return { stores: rows.filter(row => row.unsent > 0), limit: COUNT_LIMIT };
+    return { stores: rows.filter(row => row !== null) };
   },
 });
 
-// Queues the recovery email for one person of the list. Checked again on the server: the
-// person must still have a failed checkout and no purchase, and a send must not be in flight.
-export const send = mutation({
-  args: { storeId: v.id('stores'), email: v.string() },
-  handler: async (ctx, { storeId, email }) => {
-    const user = await requireAdmin(ctx);
-    const key = emailKey(email);
-    if (!key) fail('Falta el email.');
-    if (!resendSettings()) fail('El envío de emails no está configurado (RESEND_API_KEY y EMAIL_FROM en Convex).');
+// Called by the Stripe webhook, in the same mutation that marks the order as expired or rejected:
+// plans the automatic emails for whoever left their email. Each one checks again before going out.
+export async function scheduleRecovery(ctx: MutationCtx, orderId: Id<'orders'>) {
+  const order = await ctx.db.get(orderId);
+  const key = order?.buyerEmailKey;
+  if (!order || !key || order.parentOrderId) return;
+  const now = Date.now();
+  const started = (await failedOrders(ctx, order.storeId, key)).some(other => other.recoveryStartedAt !== undefined && now - other.recoveryStartedAt < AUTOMATIC_PAUSE_MS);
+  if (started || await hasBought(ctx, order.storeId, key)) return;
+  await ctx.db.patch(orderId, { recoveryStartedAt: now });
+  for (const [index, delay] of RECOVERY_DELAYS_MS.entries()) await ctx.scheduler.runAfter(delay, internal.recovery.sendAutomatic, { orderId, step: index === 0 ? 1 : 2 });
+}
+
+// One automatic email. Left out when the person bought meanwhile, just got another email, or the
+// store cannot send it; the reason is saved so the panel accounts for every email.
+export const sendAutomatic = internalMutation({
+  args: { orderId: v.id('orders'), step: v.optional(v.union(v.literal(1), v.literal(2))) },
+  handler: async (ctx, { orderId, ...args }) => {
+    const order = await ctx.db.get(orderId);
+    const key = order?.buyerEmailKey;
+    if (!order || !key) return null;
+    const { storeId } = order;
+    // Sends scheduled before `step` existed only carry the order.
+    const step = args.step ?? (Date.now() - (order.recoveryStartedAt ?? 0) < AUTOMATIC_GAP_MS ? 1 : 2);
+    const previous = await recoveriesOf(ctx, storeId, key);
+    if (previous.some(row => row.sequence?.orderId === orderId && row.sequence.step === step)) return null;
     const [last] = await failedOrders(ctx, storeId, key);
-    if (!last) fail('Esta persona ya no tiene un checkout fallido en esta tienda.');
-    if (await hasBought(ctx, storeId, key)) fail('Esta persona ya compró en esta tienda.');
-    const previous = await latestRecovery(ctx, storeId, key);
-    if (previous?.delivery.status === 'pending') fail('El email anterior todavía se está enviando. Esperá unos segundos.');
+    const store = await ctx.db.get(storeId);
+    const reason = !last || await hasBought(ctx, storeId, key) ? 'status_changed'
+      : store?.status !== 'active' ? 'store_inactive'
+      : !resendSettings() ? 'not_configured'
+      : Date.now() - lastEmailAt(previous) < AUTOMATIC_GAP_MS ? 'recent_email' : undefined;
+    // The email is about the person's latest attempt, which may not be the one that started these.
+    const about = last ?? order;
     const recoveryId = await ctx.db.insert('recoveryEmails', {
-      storeId, emailKey: key, to: last.buyer!.email, orderId: last._id, authorEmail: user.email.trim().toLowerCase(),
-      delivery: { status: 'pending', attempts: 0, updatedAt: Date.now() },
+      storeId, emailKey: key, to: about.buyer!.email, orderId: about._id, sequence: { orderId, step },
+      delivery: { status: reason ? 'skipped' : 'pending', attempts: 0, updatedAt: Date.now(), ...(reason ? { error: reason } : {}) },
     });
-    await ctx.scheduler.runAfter(0, internal.recovery.deliver, { recoveryId });
+    if (!reason) await ctx.scheduler.runAfter(0, internal.recovery.deliver, { recoveryId });
     return recoveryId;
   },
 });

@@ -387,9 +387,9 @@ ${legal ? `<p style="margin:6px 0 0">${legal}</p>` : ''}
 }
 
 // ---------------------------------------------------------------------------------------
-// Recovery email: sent by an admin from "Checkouts fallidos" to someone who typed their email
-// in the checkout and did not buy. What they were getting (no prices: the checkout shows the
-// current ones) and a button back to the store's checkout. Texts follow the store's language.
+// Recovery email: sent on its own (recovery.ts) to someone who typed their email in the checkout
+// and did not buy. What they were getting (no prices: the checkout shows the current ones) and a
+// button back to the store's checkout. Texts follow the store's language.
 
 export type Recovery = { to: string; name: string; storeName: string; language?: string; presentation?: Presentation; checkoutUrl: string; items: { name: string; role?: string; coverUrl?: string }[]; copy?: RecoveryCopy };
 

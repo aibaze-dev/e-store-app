@@ -276,12 +276,14 @@ export default defineSchema({
     // Address of the browser that opened the checkout, kept to look up city/region later.
     // A post-purchase order repeats its parent's.
     ip: v.optional(v.string()),
+    // When this failed checkout started the person's automatic recovery emails (recovery.ts).
+    recoveryStartedAt: v.optional(v.number()),
     status: paymentStatus,
     currency: v.string(),
     total: v.number(),
     items: v.array(v.object({ productId: v.id('products'), name: v.string(), role: itemRole, price: v.number() })),
   }).index('by_attempt', ['attemptId']).index('by_parent', ['parentOrderId']).index('by_store', ['storeId']).index('by_quiz', ['quizSessionId'])
-    .index('by_store_status_email', ['storeId', 'status', 'buyerEmailKey']),
+    .index('by_store_status_email', ['storeId', 'status', 'buyerEmailKey']).index('by_store_recovery', ['storeId', 'recoveryStartedAt']),
 
   // Shown in the panel as "Cobros y entregas". Deliveries are only exposed once paid.
   transactions: defineTable({
@@ -366,13 +368,17 @@ export default defineSchema({
     emailKey: v.string(),
     to: v.string(),
     orderId: v.id('orders'),
-    authorEmail: v.string(),
+    // Admin who sent it by hand, when the panel allowed it; absent on automatic emails.
+    authorEmail: v.optional(v.string()),
+    // Automatic emails: the order that started them (`orders.recoveryStartedAt`) and whether this
+    // is the first or the second. Also saved when it was left out, with the reason in `delivery`.
+    sequence: v.optional(v.object({ orderId: v.id('orders'), step: v.union(v.literal(1), v.literal(2)) })),
     delivery: v.object({ status: emailStatus, attempts: v.number(), updatedAt: v.number(), error: v.optional(v.string()) }),
     // Personal texts Claude wrote for this email (lib/recovery_ai.ts), saved before the first
     // attempt so retries send the same email. `fixed`: Claude was not available or its text did
     // not pass validation, and the store's fixed texts went out. Absent on emails sent before.
     copy: v.optional(v.union(v.literal('fixed'), recoveryCopy)),
-  }).index('by_store_email', ['storeId', 'emailKey']),
+  }).index('by_store_email', ['storeId', 'emailKey']).index('by_store_delivery', ['storeId', 'delivery.status']),
   webhookEvents: defineTable({
     stripeEventId: v.string(),
     type: v.string(),

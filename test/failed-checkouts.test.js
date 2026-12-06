@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { api } from './api';
-import { backend, signedIn, content, product, mockResend, claudeReply } from './helpers';
+import { api, internal } from './api';
+import { backend, signedIn, content, product, mockResend, claudeReply, sendWebhook, stripeEvent, WEBHOOK_SECRET } from './helpers';
 import { quizProfile } from '../convex/lib/recovery_profile';
 import { checkRecoveryCopy } from '../convex/lib/recovery_ai';
 
@@ -26,65 +26,21 @@ const order = (t, { storeId, productId }, status, buyer, extra = {}) => t.run(as
   });
 });
 
+// The first (or second) automatic email of an order, as the scheduler runs it.
+const send = (t, orderId, step = 1) => t.mutation(internal.recovery.sendAutomatic, { orderId, step });
+const recoveryRow = (t, id) => t.run(ctx => ctx.db.get(id));
+const started = { recoveryStartedAt: 1 };
+
 describe('failed checkouts', () => {
-  it('lists one row per email with a failed checkout and no purchase in the same store', async () => {
-    const t = backend();
-    const admin = await signedIn(t, ADMIN);
-    const mine = await store(admin, 'fallidos');
-    const other = await store(admin, 'otra');
-    await order(t, mine, 'expired', { email: 'ana@example.com', name: 'Ana' });
-    await order(t, mine, 'failed', { email: ' ANA@example.com', name: '' });
-    await order(t, mine, 'expired', { email: 'luis@example.com', name: 'Luis' });
-    await order(t, mine, 'paid', { email: 'luis@example.com', name: 'Luis' });
-    await order(t, mine, 'expired', { email: 'eva@example.com', name: 'Eva' });
-    await order(t, other, 'paid', { email: 'eva@example.com', name: 'Eva' });
-    await order(t, mine, 'expired', null);
-    await order(t, mine, 'pending', { email: 'pendiente@example.com', name: '' });
-    const parentId = await order(t, mine, 'paid', { email: 'post@example.com', name: '' });
-    await order(t, mine, 'expired', { email: 'post2@example.com', name: '' }, { parentOrderId: parentId });
-
-    const rows = await admin.query(api.recovery.failedCheckouts, { storeId: mine.storeId });
-    expect(rows.map(row => row.email).sort()).toEqual([' ANA@example.com', 'eva@example.com']);
-    const ana = rows.find(row => row.email.includes('ANA'));
-    expect(ana).toMatchObject({ attempts: 2, name: 'Ana', status: 'failed', recovery: null });
-  });
-
-  it('counts the people not emailed yet in every store for the global notifications', async () => {
-    vi.stubEnv('RESEND_API_KEY', 're_test_only'); vi.stubEnv('EMAIL_FROM', 'Tienda <ventas@example.com>'); vi.stubEnv('SITE_URL', 'https://shop.example.com');
-    const t = backend();
-    const admin = await signedIn(t, ADMIN);
-    const mine = await store(admin, 'avisos');
-    const other = await store(admin, 'avisos2');
-    const empty = await store(admin, 'avisos3');
-    await order(t, mine, 'expired', { email: 'ana@example.com', name: 'Ana' });
-    await order(t, mine, 'failed', { email: 'ANA@example.com', name: '' });
-    await order(t, mine, 'expired', { email: 'luis@example.com', name: 'Luis' });
-    await order(t, mine, 'expired', { email: 'eva@example.com', name: 'Eva' });
-    await order(t, mine, 'paid', { email: 'eva@example.com', name: 'Eva' });
-    await order(t, other, 'failed', { email: 'sol@example.com', name: 'Sol' });
-    await order(t, empty, 'paid', { email: 'sol@example.com', name: 'Sol' });
-
-    const counts = async () => Object.fromEntries((await admin.query(api.recovery.unsentByStore, {})).stores.map(row => [row.name, row.unsent]));
-    expect(await counts()).toEqual({ avisos: 2, avisos2: 1 });
-    expect((await admin.query(api.recovery.unsentByStore, {})).limit).toBe(100);
-
-    vi.useFakeTimers();
-    mockResend();
-    await admin.mutation(api.recovery.send, { storeId: mine.storeId, email: 'luis@example.com' });
-    await t.finishAllScheduledFunctions(vi.runAllTimers);
-    expect(await counts()).toEqual({ avisos: 1, avisos2: 1 });
-    await order(t, other, 'paid', { email: 'sol@example.com', name: 'Sol' });
-    expect(await counts()).toEqual({ avisos: 1 });
-  });
-
   it('is admin-only', async () => {
     const t = backend();
     const admin = await signedIn(t, ADMIN);
     const mine = await store(admin, 'privada');
     const stranger = await signedIn(t, 'stranger@example.com');
-    await expect(stranger.query(api.recovery.failedCheckouts, { storeId: mine.storeId })).rejects.toThrow();
-    await expect(stranger.query(api.recovery.unsentByStore, {})).rejects.toThrow();
-    await expect(stranger.mutation(api.recovery.send, { storeId: mine.storeId, email: 'ana@example.com' })).rejects.toThrow();
+    await expect(stranger.query(api.recovery.automation, { storeId: mine.storeId })).rejects.toThrow();
+    await expect(stranger.query(api.recovery.errorsByStore, {})).rejects.toThrow();
+    // Nothing is sent by hand.
+    await expect(admin.mutation(api.recovery.send, { storeId: mine.storeId, email: 'ana@example.com' })).rejects.toThrow();
   });
 
   it('emails a recovery link to the checkout in the store language', async () => {
@@ -93,12 +49,10 @@ describe('failed checkouts', () => {
     const admin = await signedIn(t, ADMIN);
     const mine = await store(admin, 'recupero');
     await t.run(ctx => ctx.db.patch(mine.storeId, { language: 'pt' }));
-    await order(t, mine, 'expired', { email: 'ana@example.com', name: 'Ana' });
+    const orderId = await order(t, mine, 'expired', { email: 'ana@example.com', name: 'Ana' });
     vi.useFakeTimers();
     const resend = mockResend();
-    await admin.mutation(api.recovery.send, { storeId: mine.storeId, email: 'ana@example.com' });
-    // Without Claude there is no writing step: the panel goes straight to sending.
-    expect((await admin.query(api.recovery.failedCheckouts, { storeId: mine.storeId }))[0].recovery).toMatchObject({ status: 'pending', phase: 'sending', withAi: false });
+    const recoveryId = await send(t, orderId);
     await t.finishAllScheduledFunctions(vi.runAllTimers);
 
     expect(resend.emails).toHaveLength(1);
@@ -109,29 +63,24 @@ describe('failed checkouts', () => {
     expect(body.html).toContain('https://shop.example.com/l/recupero/checkout?utm_source=email&amp;utm_medium=recovery');
     expect(body.html).toContain('Libro principal');
     expect(body.text).toContain('Olá Ana,');
-    const [row] = await admin.query(api.recovery.failedCheckouts, { storeId: mine.storeId });
-    expect(row.recovery).toMatchObject({ status: 'sent' });
+    expect(await recoveryRow(t, recoveryId)).toMatchObject({ delivery: { status: 'sent' }, sequence: { orderId, step: 1 } });
   });
 
-  it('refuses people who already bought and skips the email if they bought meanwhile', async () => {
+  it('skips the email if the person buys while it is on its way', async () => {
     vi.stubEnv('RESEND_API_KEY', 're_test_only'); vi.stubEnv('EMAIL_FROM', 'Tienda <ventas@example.com>'); vi.stubEnv('SITE_URL', 'https://shop.example.com');
     const t = backend();
     const admin = await signedIn(t, ADMIN);
     const mine = await store(admin, 'compro');
-    await order(t, mine, 'expired', { email: 'luis@example.com', name: 'Luis' });
-    await order(t, mine, 'paid', { email: 'luis@example.com', name: 'Luis' });
-    await expect(admin.mutation(api.recovery.send, { storeId: mine.storeId, email: 'luis@example.com' })).rejects.toThrow('ya compró');
-    await expect(admin.mutation(api.recovery.send, { storeId: mine.storeId, email: 'nadie@example.com' })).rejects.toThrow('checkout fallido');
-
-    await order(t, mine, 'expired', { email: 'eva@example.com', name: 'Eva' });
+    const orderId = await order(t, mine, 'expired', { email: 'eva@example.com', name: 'Eva' });
     vi.useFakeTimers();
     const resend = mockResend();
-    const recoveryId = await admin.mutation(api.recovery.send, { storeId: mine.storeId, email: 'eva@example.com' });
-    await expect(admin.mutation(api.recovery.send, { storeId: mine.storeId, email: 'eva@example.com' })).rejects.toThrow('todavía se está enviando');
+    const recoveryId = await send(t, orderId);
+    // The same email never runs twice.
+    expect(await send(t, orderId)).toBeNull();
     await order(t, mine, 'paid', { email: 'eva@example.com', name: 'Eva' });
     await t.finishAllScheduledFunctions(vi.runAllTimers);
     expect(resend.emails).toHaveLength(0);
-    expect((await t.run(ctx => ctx.db.get(recoveryId))).delivery).toMatchObject({ status: 'skipped', error: 'status_changed' });
+    expect((await recoveryRow(t, recoveryId)).delivery).toMatchObject({ status: 'skipped', error: 'status_changed' });
   });
 
   describe('personal texts written by Claude', () => {
@@ -166,7 +115,7 @@ describe('failed checkouts', () => {
           calculations: {}, resultId: 'general', completedAt: Date.now(), updatedAt: Date.now(),
         });
         return ctx.db.insert('orders', {
-          storeId: mine.storeId, landingId: landing._id, attemptId: crypto.randomUUID(), status: 'expired', currency: 'USD', total: 1000, origin: 'quiz', quizSessionId: sessionId,
+          storeId: mine.storeId, landingId: landing._id, attemptId: crypto.randomUUID(), status: 'expired', recoveryStartedAt: 1, currency: 'USD', total: 1000, origin: 'quiz', quizSessionId: sessionId,
           items: [{ productId: mine.productId, name: 'Libro principal', role: 'main', price: 1000 }], buyer, buyerEmailKey: buyer.email,
         });
       });
@@ -181,11 +130,11 @@ describe('failed checkouts', () => {
       const admin = await signedIn(t, ADMIN);
       const mine = await store(admin, 'quizrecupero');
       await t.run(ctx => ctx.db.patch(mine.storeId, { language: 'es' }));
-      await quizOrder(t, mine, { email: 'ana@example.com', name: 'Ana' });
+      const orderId = await quizOrder(t, mine, { email: 'ana@example.com', name: 'Ana' });
       vi.useFakeTimers();
       const requests = mockClaude();
       const resend = mockResend();
-      await admin.mutation(api.recovery.send, { storeId: mine.storeId, email: 'ana@example.com' });
+      await send(t, orderId);
       await t.finishAllScheduledFunctions(vi.runAllTimers);
 
       expect(requests).toHaveLength(1);
@@ -205,24 +154,23 @@ describe('failed checkouts', () => {
       expect(body.html).toContain('P.D.: volvé cuando quieras.');
       expect(body.html).toContain('https://shop.example.com/l/quizrecupero/checkout?utm_source=email&amp;utm_medium=recovery');
       expect(body.text).toContain('LO QUE QUERÉS LOGRAR');
-      const [row] = await admin.query(api.recovery.failedCheckouts, { storeId: mine.storeId });
-      expect(row.recovery).toMatchObject({ status: 'sent', personalized: true, sentCount: 1 });
-      expect(row.recovery.lastSentAt).toEqual(expect.any(Number));
+      const { rows: [row] } = await admin.query(api.recovery.automation, { storeId: mine.storeId });
+      expect(row.emails[0]).toMatchObject({ status: 'sent', personalized: true, updatedAt: expect.any(Number) });
     });
 
     it('sends the fixed texts when Claude fails or writes something the template must not show', async () => {
       const t = backend();
       const admin = await signedIn(t, ADMIN);
       const mine = await store(admin, 'fijo');
-      await order(t, mine, 'expired', { email: 'ana@example.com', name: 'Ana' });
-      await order(t, mine, 'failed', { email: 'leo@example.com', name: 'Leo' });
+      const anaOrder = await order(t, mine, 'expired', { email: 'ana@example.com', name: 'Ana' }, started);
+      const leoOrder = await order(t, mine, 'failed', { email: 'leo@example.com', name: 'Leo' }, started);
       vi.useFakeTimers();
       const replies = [() => claudeReply(JSON.stringify({ ...copy, intro: 'Mirá https://otra.example y volvé.' })), () => { throw new Error('offline'); }];
       const requests = mockClaude(() => replies.shift()());
       const resend = mockResend();
-      await admin.mutation(api.recovery.send, { storeId: mine.storeId, email: 'ana@example.com' });
+      await send(t, anaOrder);
       await t.finishAllScheduledFunctions(vi.runAllTimers);
-      await admin.mutation(api.recovery.send, { storeId: mine.storeId, email: 'leo@example.com' });
+      await send(t, leoOrder);
       await t.finishAllScheduledFunctions(vi.runAllTimers);
 
       // The SDK retries a network error itself, so the second email may ask more than once.
@@ -232,8 +180,8 @@ describe('failed checkouts', () => {
         expect(body.html).not.toContain('otra.example');
         expect(body.text).toContain('Finish my purchase');
       }
-      const rows = await admin.query(api.recovery.failedCheckouts, { storeId: mine.storeId });
-      expect(rows.map(row => row.recovery.personalized)).toEqual([false, false]);
+      const { rows } = await admin.query(api.recovery.automation, { storeId: mine.storeId });
+      expect(rows.map(row => row.emails[0].personalized)).toEqual([false, false]);
       const saved = await t.run(ctx => ctx.db.query('recoveryEmails').collect());
       expect(saved.map(row => row.copy)).toEqual(['fixed', 'fixed']);
     });
@@ -242,15 +190,13 @@ describe('failed checkouts', () => {
       const t = backend();
       const admin = await signedIn(t, ADMIN);
       const mine = await store(admin, 'reintento');
-      await order(t, mine, 'expired', { email: 'ana@example.com', name: 'Ana' }, { origin: 'classic' });
+      const orderId = await order(t, mine, 'expired', { email: 'ana@example.com', name: 'Ana' }, { origin: 'classic' });
       vi.useFakeTimers();
       const requests = mockClaude();
       const resend = mockResend([500, 200]);
-      await admin.mutation(api.recovery.send, { storeId: mine.storeId, email: 'ana@example.com' });
-      // The panel shows Claude writing until the texts are saved.
-      expect((await admin.query(api.recovery.failedCheckouts, { storeId: mine.storeId }))[0].recovery).toMatchObject({ status: 'pending', phase: 'writing', withAi: true });
+      const recoveryId = await send(t, orderId);
       await t.finishAllScheduledFunctions(vi.runAllTimers);
-      expect((await admin.query(api.recovery.failedCheckouts, { storeId: mine.storeId }))[0].recovery).toMatchObject({ status: 'sent', withAi: true, personalized: true });
+      expect((await recoveryRow(t, recoveryId)).delivery).toMatchObject({ status: 'sent', attempts: 2 });
       expect(requests).toHaveLength(1);
       expect(resend.emails).toHaveLength(2);
       expect(resend.emails.map(email => email.body.subject)).toEqual([copy.subject, copy.subject]);
@@ -269,30 +215,149 @@ describe('failed checkouts', () => {
   });
 });
 
-describe('last send, as the panel shows it', () => {
-  it('reads how long ago in Spanish', async () => {
-    const { formatRelative } = await import('../src/lib/format.js');
-    const now = Date.UTC(2026, 11, 6, 12);
-    expect(formatRelative(now - 20_000, now)).toBe('hace un momento');
-    expect(formatRelative(now - 5 * 60_000, now)).toBe('hace 5 minutos');
-    expect(formatRelative(now - 3 * 86_400_000, now)).toBe('hace 3 días');
+describe('automatic recovery emails', () => {
+  const MINUTE = 60_000;
+  const HOUR = 60 * MINUTE;
+  const ana = { email: 'ana@example.com', name: 'Ana' };
+  let t, admin, mine, resend, sessions;
+  beforeEach(async () => {
+    vi.stubEnv('RESEND_API_KEY', 're_test_only'); vi.stubEnv('EMAIL_FROM', 'Tienda <ventas@example.com>'); vi.stubEnv('SITE_URL', 'https://shop.example.com');
+    vi.stubEnv('STRIPE_WEBHOOK_SECRET', WEBHOOK_SECRET);
+    t = backend();
+    admin = await signedIn(t, ADMIN);
+    mine = await store(admin, 'automatica');
+    vi.useFakeTimers();
+    resend = mockResend();
+    sessions = 0;
+  });
+  // An open checkout that Stripe then reports as ended.
+  async function abandon(buyer = ana, { type = 'checkout.session.expired', extra } = {}) {
+    const orderId = await order(t, mine, 'pending', buyer, extra);
+    const id = `cs_test_auto${++sessions}`;
+    await t.run(ctx => ctx.db.insert('transactions', { orderId, status: 'pending', amount: 1000, currency: 'USD', stripeCheckoutSessionId: id, deliveries: [] }));
+    const event = stripeEvent(type, { id, payment_status: 'unpaid' });
+    expect((await sendWebhook(t, event)).status).toBe(200);
+    return { orderId, event };
+  }
+  // Lets time pass, then runs whatever became due (the email itself is queued by the automatic send).
+  async function pass(ms) {
+    vi.advanceTimersByTime(ms);
+    for (let i = 0; i < 4; i++) { await t.finishInProgressScheduledFunctions(); vi.advanceTimersByTime(1); }
+  }
+  const planned = () => t.run(async ctx => (await ctx.db.system.query('_scheduled_functions').collect()).filter(job => job.name.includes('sendAutomatic')));
+  const list = async () => (await admin.query(api.recovery.automation, { storeId: mine.storeId })).rows;
+
+  it('emails 40 minutes after the checkout expires and again at 24 hours', async () => {
+    const { event } = await abandon();
+    // Stripe may deliver the same event twice.
+    await sendWebhook(t, event);
+    expect(await planned()).toHaveLength(2);
+    const [waiting] = await list();
+    expect(waiting).toMatchObject({ email: 'ana@example.com', bought: false, emails: [{ status: null }, { status: null }] });
+    expect(waiting.emails.map(email => email.dueAt - waiting.startedAt)).toEqual([40 * MINUTE, 24 * HOUR]);
+
+    await pass(39 * MINUTE);
+    expect(resend.emails).toHaveLength(0);
+    await pass(2 * MINUTE);
+    expect(resend.emails.map(email => email.body.to)).toEqual([['ana@example.com']]);
+    expect((await list())[0].emails).toMatchObject([{ status: 'sent' }, { status: null }]);
+
+    await pass(23 * HOUR);
+    expect(resend.emails).toHaveLength(1);
+    await pass(HOUR);
+    expect(resend.emails).toHaveLength(2);
+    expect((await list())[0].emails).toMatchObject([{ status: 'sent' }, { status: 'sent' }]);
   });
 
-  it('counts every email sent to the person and keeps the last delivered one', async () => {
-    vi.stubEnv('RESEND_API_KEY', 're_test_only'); vi.stubEnv('EMAIL_FROM', 'Tienda <ventas@example.com>'); vi.stubEnv('SITE_URL', 'https://shop.example.com');
-    const t = backend();
-    const admin = await signedIn(t, ADMIN);
-    const mine = await store(admin, 'doble');
-    await order(t, mine, 'expired', { email: 'ana@example.com', name: 'Ana' });
-    vi.useFakeTimers();
-    mockResend([200, 422]);
-    await admin.mutation(api.recovery.send, { storeId: mine.storeId, email: 'ana@example.com' });
-    await t.finishAllScheduledFunctions(vi.runAllTimers);
-    const [first] = await admin.query(api.recovery.failedCheckouts, { storeId: mine.storeId });
-    // A resend from «Enviados» that fails permanently keeps the earlier delivery as the last one.
-    await admin.mutation(api.recovery.send, { storeId: mine.storeId, email: 'ana@example.com' });
-    await t.finishAllScheduledFunctions(vi.runAllTimers);
-    const [row] = await admin.query(api.recovery.failedCheckouts, { storeId: mine.storeId });
-    expect(row.recovery).toMatchObject({ status: 'failed', sentCount: 1, lastSentAt: first.recovery.lastSentAt });
+  it('stops as soon as the person buys', async () => {
+    await abandon();
+    await pass(41 * MINUTE);
+    expect(resend.emails).toHaveLength(1);
+    await order(t, mine, 'paid', { email: ' ANA@example.com', name: 'Ana' });
+    await pass(25 * HOUR);
+    expect(resend.emails).toHaveLength(1);
+    expect((await list())[0]).toMatchObject({ bought: true, emails: [{ status: 'sent' }, { status: 'skipped', error: 'status_changed' }] });
+
+    await abandon({ email: 'eva@example.com', name: 'Eva' });
+    await order(t, mine, 'paid', { email: 'eva@example.com', name: 'Eva' });
+    await pass(25 * HOUR);
+    expect(resend.emails).toHaveLength(1);
+  });
+
+  it('also starts on a rejected payment, but not without an email or on a post-purchase offer', async () => {
+    await abandon(null);
+    const parentOrderId = await order(t, mine, 'paid', { email: 'otra@example.com', name: '' });
+    await abandon({ email: 'post@example.com', name: '' }, { extra: { parentOrderId } });
+    expect(await planned()).toHaveLength(0);
+    await abandon(ana, { type: 'checkout.session.async_payment_failed' });
+    expect(await planned()).toHaveLength(2);
+  });
+
+  it('starts once per person in 7 days, however many checkouts they leave', async () => {
+    await abandon();
+    await pass(31 * MINUTE);
+    await abandon();
+    expect(await planned()).toHaveLength(2);
+    await pass(10 * MINUTE);
+    await pass(25 * HOUR);
+    await abandon();
+    await pass(25 * HOUR);
+    expect(resend.emails).toHaveLength(2);
+    await pass(7 * 24 * HOUR);
+    await abandon();
+    expect(await planned()).toHaveLength(4);
+  });
+
+  it('does not repeat an email when both run late together', async () => {
+    const { orderId } = await abandon();
+    await send(t, orderId, 1);
+    await send(t, orderId, 2);
+    await pass(0);
+    expect(resend.emails).toHaveLength(1);
+    expect((await list())[0].emails).toMatchObject([{ status: 'sent' }, { status: 'skipped', error: 'recent_email' }]);
+  });
+
+  it('works out which email a send scheduled without a step is', async () => {
+    const { orderId } = await abandon();
+    const id = await t.mutation(internal.recovery.sendAutomatic, { orderId });
+    expect((await recoveryRow(t, id)).sequence.step).toBe(1);
+  });
+
+  it('saves why an email did not go out, and alerts only about the failed ones', async () => {
+    const errors = async () => (await admin.query(api.recovery.errorsByStore, {})).stores.map(row => row.name);
+    const { orderId } = await abandon();
+    await t.run(ctx => ctx.db.patch(mine.storeId, { status: 'draft' }));
+    await send(t, orderId, 1);
+    expect((await list())[0].emails[0]).toMatchObject({ status: 'skipped', error: 'store_inactive' });
+    expect(await errors()).toEqual([]);
+
+    await t.run(ctx => ctx.db.patch(mine.storeId, { status: 'active' }));
+    vi.stubEnv('RESEND_API_KEY', '');
+    await send(t, orderId, 2);
+    expect(await admin.query(api.recovery.automation, { storeId: mine.storeId })).toMatchObject({ configured: false, rows: [{ emails: [{}, { status: 'skipped', error: 'not_configured' }] }] });
+    expect(await errors()).toEqual(['automatica']);
+
+    vi.stubEnv('RESEND_API_KEY', 're_test_only');
+    mockResend([422]);
+    const eva = await abandon({ email: 'eva@example.com', name: 'Eva' });
+    await send(t, eva.orderId, 1);
+    await pass(0);
+    expect((await list())[0].emails[0]).toMatchObject({ status: 'failed', error: 'application_error' });
+    expect(await errors()).toEqual(['automatica']);
+    // Nothing to do by hand about them: they leave the notifications on their own.
+    vi.advanceTimersByTime(8 * 24 * HOUR);
+    admin = await signedIn(t, ADMIN); // The session expires in that time.
+    expect(await errors()).toEqual([]);
+  });
+
+  it('counts apart the people who failed before the emails were automatic', async () => {
+    await order(t, mine, 'expired', { email: 'vieja@example.com', name: '' });
+    await order(t, mine, 'failed', { email: 'VIEJA@example.com', name: '' });
+    await order(t, mine, 'expired', { email: 'compro@example.com', name: '' });
+    await order(t, mine, 'paid', { email: 'compro@example.com', name: '' });
+    await abandon();
+    const data = await admin.query(api.recovery.automation, { storeId: mine.storeId });
+    expect(data).toMatchObject({ untracked: 1, configured: true });
+    expect(data.rows.map(row => row.email)).toEqual(['ana@example.com']);
   });
 });

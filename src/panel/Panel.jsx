@@ -6,7 +6,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Link, Navigate, NavLink, Route, Routes, matchPath, useLocation, useNavigate } from 'react-router-dom';
 import { useConvexAuth, useQuery } from 'convex/react';
 import { DropdownMenu } from 'radix-ui';
-import { ArrowUpRight, BadgePercent, Bell, LifeBuoy, BarChart3, BookOpen, Check, ChevronDown, CreditCard, LayoutDashboard, Globe, LayoutGrid, LoaderCircle, LogOut, Menu, MailX, PanelTop, Plus, Settings2, ShoppingBag, ShoppingCart, Sparkles, X } from 'lucide-react';
+import { ArrowUpRight, BadgePercent, Bell, CircleAlert, LifeBuoy, BarChart3, BookOpen, Check, ChevronDown, CreditCard, LayoutDashboard, Globe, LayoutGrid, LoaderCircle, LogOut, Menu, MailX, PanelTop, Plus, Settings2, ShoppingBag, ShoppingCart, Sparkles, X } from 'lucide-react';
 import brand from '@/config/brandData.json';
 import { api } from '@/lib/api.js';
 import { authClient } from '@/lib/auth-client.js';
@@ -53,13 +53,13 @@ const NAV_GROUPS = [
   { id: 'management', label: 'Gestión', items: [
     { path: 'contactos', label: 'Contactos y respuestas', icon: BookOpen },
     { path: 'cobros', label: 'Cobros y entregas', icon: ShoppingCart },
-    { path: 'fallidos', label: 'Checkouts fallidos', icon: MailX, badge: 'failed' },
+    { path: 'fallidos', label: 'Checkouts fallidos', icon: MailX },
     { path: 'soporte', label: 'Soporte', icon: LifeBuoy, badge: 'support' },
     { path: 'configuracion', label: 'Configuración', icon: Settings2 },
   ] },
 ];
 const SECTIONS = NAV_GROUPS.flatMap(group => group.items);
-const BADGE_LABELS = { support: 'abiertas', failed: 'sin enviar' };
+const BADGE_LABELS = { support: 'abiertas' };
 
 function SignOutButton() {
   const [busy, setBusy] = useState(false);
@@ -80,48 +80,45 @@ function SignOutButton() {
   </>;
 }
 
-// Pending work across every store, so nothing waiting in another store is missed: open
-// support requests and people of "Checkouts fallidos" who were not emailed yet.
-const NOTIFICATION_KINDS = [
-  { id: 'support', field: 'open', path: 'soporte', title: 'Soporte abierto', icon: LifeBuoy, one: 'mensaje', many: 'mensajes' },
-  { id: 'failed', field: 'unsent', path: 'fallidos', title: 'Checkouts fallidos sin enviar', icon: MailX, one: 'persona', many: 'personas' },
-];
+// Pending work across every store, so nothing waiting in another store is missed: open support
+// requests. Recovery emails go out on their own, so they are never counted here; the bell only
+// flags, without a number, the stores where some failed to go out.
 function NotificationsBell() {
   const navigate = useNavigate();
   const support = useQuery(api.contactRequests.openByStore, {});
-  const failed = useQuery(api.recovery.unsentByStore, {});
-  const sources = { support, failed };
-  const loading = support === undefined || failed === undefined;
+  const failures = useQuery(api.recovery.errorsByStore, {})?.stores || [];
+  const rows = support?.stores || [];
   // A store's count stops past the limit, so a total that includes one is only a minimum.
-  const kinds = NOTIFICATION_KINDS.map(kind => {
-    const data = sources[kind.id];
-    const rows = (data?.stores || []).map(row => ({ ...row, count: row[kind.field] }));
-    const over = rows.some(row => row.count > data.limit);
-    const total = rows.reduce((sum, row) => sum + Math.min(row.count, data.limit), 0);
-    return { ...kind, rows, total, limit: data?.limit, over };
-  });
-  const total = kinds.reduce((sum, kind) => sum + kind.total, 0);
-  const capped = (count, limit) => count > limit ? `${limit}+` : String(count);
-  const summary = kinds.filter(kind => kind.total).map(kind => `${kind.title.toLowerCase()}: ${kind.total}${kind.over ? '+' : ''} ${kind.total === 1 ? kind.one : kind.many}`).join(', ');
-  const label = loading && !total ? 'Notificaciones: cargando' : total ? `Notificaciones: ${summary}` : 'Notificaciones: nada pendiente';
+  const capped = count => count > support.limit ? `${support.limit}+` : String(count);
+  const total = rows.reduce((sum, row) => sum + Math.min(row.open, support.limit), 0);
+  const messages = total ? `soporte abierto: ${total}${rows.some(row => row.open > support.limit) ? '+' : ''} ${total === 1 ? 'mensaje' : 'mensajes'}` : '';
+  const summary = [messages, failures.length ? 'hay emails de recuperación que no salieron' : ''].filter(Boolean).join(', ');
+  const label = summary ? `Notificaciones: ${summary}` : support === undefined ? 'Notificaciones: cargando' : 'Notificaciones: nada pendiente';
   return <DropdownMenu.Root>
     <DropdownMenu.Trigger asChild>
       <Button type="button" variant="outline" size="icon" className="relative" aria-label={label} title={label}>
         <Bell aria-hidden="true" />
         {total > 0 && <span className="absolute -top-1.5 -right-1.5 min-w-5 rounded-full bg-primary px-1 text-center text-[11px] leading-5 font-semibold text-primary-foreground" aria-hidden="true">{total > 99 ? '99+' : total}</span>}
+        {failures.length > 0 && <span className="absolute -right-1 -bottom-1 size-3 rounded-full border-2 border-background bg-destructive" aria-hidden="true" />}
       </Button>
     </DropdownMenu.Trigger>
     <DropdownMenu.Content className="workspace-store-menu workspace-support-menu" sideOffset={8} align="end" collisionPadding={12}>
-      {loading && !total && <p className="flex items-center gap-2 px-3 py-3 text-sm text-muted-foreground"><LoaderCircle className="size-4 animate-spin" aria-hidden="true" />Cargando…</p>}
-      {!loading && !total && <p className="px-3 py-3 text-sm text-muted-foreground">No hay mensajes de soporte abiertos ni checkouts fallidos sin enviar en ninguna tienda.</p>}
-      {kinds.filter(kind => kind.rows.length).map((kind, index) => <DropdownMenu.Group key={kind.id}>
-        {index > 0 && <DropdownMenu.Separator className="my-2 h-px bg-border" />}
-        <DropdownMenu.Label className="px-3 py-2 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">{kind.title}</DropdownMenu.Label>
-        {kind.rows.map(row => <DropdownMenu.Item key={row.storeId} className="workspace-store-item" onSelect={() => navigate(`${storePath(row.storeId)}/${kind.path}`)}>
-          <kind.icon className="size-4 shrink-0 text-primary" aria-hidden="true" /><span className="min-w-0 flex-1 truncate">{row.name}</span>
-          <span className="rounded-full bg-primary px-2 py-0.5 text-xs font-semibold text-primary-foreground" aria-label={`${capped(row.count, kind.limit)} ${row.count === 1 ? kind.one : kind.many}`}>{capped(row.count, kind.limit)}</span>
+      {support === undefined && <p className="flex items-center gap-2 px-3 py-3 text-sm text-muted-foreground"><LoaderCircle className="size-4 animate-spin" aria-hidden="true" />Cargando…</p>}
+      {support && !rows.length && !failures.length && <p className="px-3 py-3 text-sm text-muted-foreground">No hay mensajes de soporte abiertos en ninguna tienda.</p>}
+      {rows.length > 0 && <DropdownMenu.Group>
+        <DropdownMenu.Label className="px-3 py-2 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">Soporte abierto</DropdownMenu.Label>
+        {rows.map(row => <DropdownMenu.Item key={row.storeId} className="workspace-store-item" onSelect={() => navigate(`${storePath(row.storeId)}/soporte`)}>
+          <LifeBuoy className="size-4 shrink-0 text-primary" aria-hidden="true" /><span className="min-w-0 flex-1 truncate">{row.name}</span>
+          <span className="rounded-full bg-primary px-2 py-0.5 text-xs font-semibold text-primary-foreground" aria-label={`${capped(row.open)} ${row.open === 1 ? 'mensaje' : 'mensajes'}`}>{capped(row.open)}</span>
         </DropdownMenu.Item>)}
-      </DropdownMenu.Group>)}
+      </DropdownMenu.Group>}
+      {failures.length > 0 && <DropdownMenu.Group>
+        {rows.length > 0 && <DropdownMenu.Separator className="my-2 h-px bg-border" />}
+        <DropdownMenu.Label className="px-3 py-2 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">Emails que no salieron</DropdownMenu.Label>
+        {failures.map(row => <DropdownMenu.Item key={row.storeId} className="workspace-store-item" onSelect={() => navigate(`${storePath(row.storeId)}/fallidos`)}>
+          <CircleAlert className="size-4 shrink-0 text-destructive" aria-hidden="true" /><span className="min-w-0 flex-1 truncate">{row.name}</span>
+        </DropdownMenu.Item>)}
+      </DropdownMenu.Group>}
     </DropdownMenu.Content>
   </DropdownMenu.Root>;
 }
@@ -181,12 +178,8 @@ export function WorkspaceLayout({ user, stores, selected, children }) {
   const basePath = selected ? storePath(selected._id) : '/panel';
   // Open support messages, shown next to "Soporte" so a new one is not missed.
   const support = useQuery(api.contactRequests.counts, selected ? { storeId: selected._id } : 'skip');
-  // People of "Checkouts fallidos" not emailed yet: the same subscription as the header bell.
-  const failed = useQuery(api.recovery.unsentByStore, selected ? {} : 'skip');
-  const unsent = failed?.stores.find(row => row.storeId === selected?._id)?.unsent || 0;
   const badges = {
     support: support?.open ? (support.open > support.limit ? `${support.limit}+` : String(support.open)) : '',
-    failed: unsent ? (unsent > failed.limit ? `${failed.limit}+` : String(unsent)) : '',
   };
   const section = SECTIONS.find(item => location.pathname === `${basePath}${item.path ? `/${item.path}` : ''}`);
   const globalSection = globalResources.find(({ path }) => matchPath(`${path}/*`, location.pathname));

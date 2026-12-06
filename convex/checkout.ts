@@ -6,6 +6,7 @@ import { action, internalMutation, mutation, query, type Doc, type Id, type Muta
 import { buildDownsellOrder, buildInitialOrder, buildPostPurchaseOrder } from './lib/pricing';
 import { createEmbeddedCheckoutSession, type LineItem } from './lib/stripe';
 import { queueEmail } from './emails';
+import { scheduleRecovery } from './recovery';
 import { queueSaleAlert } from './discord';
 import { queuePushoverAlert } from './pushover';
 import { fail } from './lib/validation';
@@ -403,9 +404,11 @@ export const handleStripeEvent = internalMutation({
       } else if (transaction && event.type === 'checkout.session.async_payment_failed' && transaction.status === 'pending') {
         // A delayed method (ACH, SEPA…) was declined. The session never expires after this.
         await setStatus(ctx, transaction, 'failed', { stripeCheckoutSessionId: event.sessionId, stripePaymentIntentId: event.paymentIntentId });
+        await scheduleRecovery(ctx, transaction.orderId);
         outcome = 'processed';
       } else if (transaction && event.type === 'checkout.session.expired' && transaction.status === 'pending') {
         await setStatus(ctx, transaction, 'expired');
+        await scheduleRecovery(ctx, transaction.orderId);
         outcome = 'processed';
       }
     } else if (event.type === 'charge.refunded' && event.refunded && event.paymentIntentId) {
