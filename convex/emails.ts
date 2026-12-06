@@ -5,6 +5,7 @@ import { adminEmails } from './lib/admin_emails';
 import { liveDeliveries } from './lib/deliveries';
 import { escapeHtml, resendSettings, safeUrl, sendEmail, type EmailMessage } from './lib/resend';
 import { emailStatus } from './schema';
+import type { RecoveryCopy } from './lib/recovery_ai';
 import { purchaseContent } from './lib/landing_records';
 import brand from '../src/config/brandData.json';
 import { classicTheme } from '../shared/classic-design.js';
@@ -290,7 +291,7 @@ ${store ? `<tr><td align="center" style="padding:0 0 16px;font-family:${FONT};fo
 <table role="presentation" cellpadding="0" cellspacing="0"><tr><td width="24" height="24" align="center" bgcolor="#ffffff" style="width:24px;height:24px;border-radius:12px;font-size:13px;line-height:24px;font-weight:900;color:${c.action}">&#10003;</td>
 <td style="padding-left:9px;font-family:${FONT};font-size:11px;line-height:1;font-weight:800;letter-spacing:1.4px;text-transform:uppercase;color:${c.heroText}">${escapeHtml(labels.paidEyebrow)}</td></tr></table></td></tr></table>
 <h1 class="email-title" style="margin:20px 0 14px;font-family:${FONT};font-size:38px;line-height:1.05;font-weight:900;letter-spacing:-1px;color:${c.heroText}">${escapeHtml(labels.paidTitle)}</h1>
-<p style="margin:0 auto;max-width:440px;font-family:${FONT};font-size:16px;line-height:1.6;color:${c.heroSoftText}">${greeting ? `<strong style="color:${c.heroText}">${escapeHtml(greeting)}</strong><br>` : ''}${escapeHtml(intro)}</p>
+${intro ? `<p style="margin:0 auto;max-width:440px;font-family:${FONT};font-size:16px;line-height:1.6;color:${c.heroSoftText}">${greeting ? `<strong style="color:${c.heroText}">${escapeHtml(greeting)}</strong><br>` : ''}${escapeHtml(intro)}</p>` : ''}
 ${mainAction ? `<table role="presentation" cellpadding="0" cellspacing="0" align="center" style="margin:28px auto 0"><tr><td>${mainAction}</td></tr></table>` : ''}
 </td></tr>
 <tr><td class="email-pad" bgcolor="${c.paper}" style="padding:34px 32px 32px;border:1px solid ${c.line};border-top:0;border-radius:0 0 24px 24px;overflow-wrap:anywhere;word-wrap:break-word">
@@ -390,7 +391,7 @@ ${legal ? `<p style="margin:6px 0 0">${legal}</p>` : ''}
 // in the checkout and did not buy. What they were getting (no prices: the checkout shows the
 // current ones) and a button back to the store's checkout. Texts follow the store's language.
 
-export type Recovery = { to: string; name: string; storeName: string; language?: string; presentation?: Presentation; checkoutUrl: string; items: { name: string; role?: string; coverUrl?: string }[] };
+export type Recovery = { to: string; name: string; storeName: string; language?: string; presentation?: Presentation; checkoutUrl: string; items: { name: string; role?: string; coverUrl?: string }[]; copy?: RecoveryCopy };
 
 // The store's public checkout, tagged so the visit shows up as coming from this email.
 export function checkoutUrl(subdomain: string, siteUrl = process.env.SITE_URL) {
@@ -406,22 +407,46 @@ export function recoveryEmail(data: Recovery): Omit<EmailMessage, 'from'> {
   const lang = data.language && Object.hasOwn(RECOVERY_COPY, data.language) ? data.language : 'en';
   const copy = recoveryCopy(lang) as Record<string, string>;
   const name = data.name.trim();
-  const greeting = name ? purchaseText(copy, 'greeting', { nombre: name }).trim() : '';
-  const intro = purchaseText(copy, 'intro', { tienda: store });
-  const subject = purchaseText(copy, 'subject', { tienda: store }).trim();
+  // Personal texts from Claude (lib/recovery_ai.ts) replace the fixed ones. They read as a letter
+  // in the white body (greeting first, then one or two paragraphs); the hero keeps only the title.
+  const personal = data.copy;
+  const greeting = name && !personal ? purchaseText(copy, 'greeting', { nombre: name }).trim() : '';
+  const intro = personal ? '' : purchaseText(copy, 'intro', { tienda: store });
+  const letter = personal ? personal.intro.split('\n').map(line => line.trim()).filter(Boolean) : [];
+  // A short first line that names the person is the greeting ("Cześć Eżbieta,"): shown in bold.
+  const greets = letter.length > 1 && letter[0].length <= 60 && Boolean(name) && letter[0].includes(name);
+  const subject = personal?.subject || purchaseText(copy, 'subject', { tienda: store }).trim();
+  const title = personal?.title || copy.title;
+  const flat = letter.join(' ');
+  const preheader = personal ? (flat.length > 140 ? `${flat.slice(0, 139).trimEnd()}…` : flat) : copy.preheader;
+  const focus = personal?.focusTitle && personal.focus.length ? { title: personal.focusTitle, items: personal.focus } : null;
+  const ps = personal?.ps || '';
   const url = safeUrl(data.checkoutUrl);
   const items = [...data.items].sort((a, b) => (ROLE_ORDER[a.role ?? ''] ?? 9) - (ROLE_ORDER[b.role ?? ''] ?? 9));
   const main = items[0];
   const year = new Date().getFullYear();
   const legal = [presentation.termsUrl && safeUrl(presentation.termsUrl) ? `<a href="${escapeHtml(presentation.termsUrl)}" style="color:${c.muted};text-decoration:underline">${escapeHtml(labels.terms)}</a>` : '', presentation.privacyUrl && safeUrl(presentation.privacyUrl) ? `<a href="${escapeHtml(presentation.privacyUrl)}" style="color:${c.muted};text-decoration:underline">${escapeHtml(labels.privacy)}</a>` : ''].filter(Boolean).join(' &nbsp;·&nbsp; ');
-  const rows = items.map((item, index) => `<tr><td style="padding:9px 12px 9px 0;${index ? `border-top:1px solid ${c.line};` : ''}font-family:${FONT};font-size:15px;line-height:1.4;font-weight:${item.role === 'main' ? 800 : 600};color:${c.ink};overflow-wrap:anywhere;word-wrap:break-word">${escapeHtml(item.name)}</td>
-<td align="right" style="padding:9px 0;${index ? `border-top:1px solid ${c.line};` : ''}font-family:${FONT};white-space:nowrap;font-size:11px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:${c.action}">${item.role === 'bonus' ? escapeHtml(copy.free) : ''}</td></tr>`).join('');
+  const kicker = (text: string, margin = '0 0 12px') => `<div style="margin:${margin};font-family:${FONT};font-size:12px;line-height:1.3;font-weight:800;letter-spacing:1.2px;text-transform:uppercase;color:${c.muted}">${escapeHtml(text)}</div>`;
+  // Each item with its cover as a small book, or a tinted tile with the role's glyph.
+  const thumb = (item: (typeof items)[number]) => item.coverUrl && safeUrl(item.coverUrl)
+    ? `<img src="${escapeHtml(item.coverUrl)}" width="40" alt="" style="display:block;width:40px;max-width:40px;height:auto;border:0;border-radius:2px 5px 5px 2px;box-shadow:3px 4px 10px rgba(42,18,5,.22)">`
+    : `<table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:separate"><tr><td width="40" height="54" align="center" valign="middle" bgcolor="${c.peach}" style="width:40px;height:54px;border:1px solid ${c.peachLine};border-radius:6px;font-size:18px;line-height:1">${THUMB_GLYPH[item.role === 'main' ? 'main' : item.role === 'bonus' ? 'bonus' : 'extras']}</td></tr></table>`;
+  // «Gratis» sits under the bonus name, so long names keep the row's width on a phone.
+  const rows = items.map((item, index) => `<tr><td width="56" valign="middle" style="width:56px;padding:12px 0;${index ? `border-top:1px solid ${c.line};` : ''}">${thumb(item)}</td>
+<td valign="middle" style="padding:12px 0;${index ? `border-top:1px solid ${c.line};` : ''}font-family:${FONT};font-size:15px;line-height:1.4;font-weight:${item.role === 'main' ? 800 : 600};color:${c.ink};overflow-wrap:anywhere;word-wrap:break-word">${escapeHtml(item.name)}${item.role === 'bonus' ? `<div style="margin-top:3px;font-size:11px;line-height:1.3;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:${c.action}">${escapeHtml(copy.free)}</div>` : ''}</td></tr>`).join('');
+  const letterHtml = letter.map((line, index) => index === 0 && greets
+    ? `<p style="margin:0 0 12px;font-family:${FONT};font-size:18px;line-height:1.4;font-weight:800;color:${c.ink}">${escapeHtml(line)}</p>`
+    : `<p style="margin:0 0 14px;font-family:${FONT};font-size:16px;line-height:1.7;color:${c.ink}">${escapeHtml(line)}</p>`).join('');
+  const focusHtml = focus ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;margin:${letter.length ? '14px' : '0'} 0 30px;border-collapse:separate"><tr><td bgcolor="${c.peach}" style="padding:20px 22px 14px;border:1px solid ${c.peachLine};border-radius:18px">
+${kicker(focus.title, '0 0 8px').replace(`color:${c.muted}`, `color:${c.action}`)}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;table-layout:fixed">${focus.items.map(item => `<tr><td width="32" valign="top" style="width:32px;padding:6px 0"><table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:separate"><tr><td width="22" height="22" align="center" valign="middle" bgcolor="${c.action}" style="width:22px;height:22px;border-radius:99px;font-family:${FONT};font-size:12px;line-height:22px;font-weight:900;color:${c.onAction}">&#10003;</td></tr></table></td><td valign="top" style="padding:6px 0;font-family:${FONT};font-size:15px;line-height:22px;font-weight:700;color:${c.ink};overflow-wrap:anywhere;word-wrap:break-word">${escapeHtml(item)}</td></tr>`).join('')}</table>
+</td></tr></table>` : '';
 
   const html = `<!doctype html>
 <html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light"><title>${escapeHtml(subject)}</title>
 <style>@media only screen and (max-width:600px){.email-shell{padding:16px 10px!important}.email-pad{padding:26px 20px!important}.email-hero{padding:34px 20px 36px!important}.email-title{font-size:30px!important;line-height:1.08!important}}</style></head>
 <body style="margin:0;padding:0;background-color:${c.cream};font-family:${FONT};color:${c.ink};-webkit-text-size-adjust:100%">
-<div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all">${escapeHtml(copy.preheader)}</div>
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all">${escapeHtml(preheader)}</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="${c.cream}" style="width:100%;border-collapse:collapse"><tr><td class="email-shell" align="center" style="padding:32px 16px 40px">
 <!--[if mso]><table role="presentation" width="600" cellpadding="0" cellspacing="0"><tr><td><![endif]-->
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;max-width:600px;border-collapse:separate;table-layout:fixed">
@@ -429,14 +454,15 @@ ${store ? `<tr><td align="center" style="padding:0 0 16px;font-family:${FONT};fo
 <tr><td class="email-hero" align="center" bgcolor="${c.heroMid}" style="padding:44px 36px 46px;border-radius:24px 24px 0 0;background-image:linear-gradient(125deg,${c.heroStart},${c.heroMid} 52%,${c.heroEnd});text-align:center;color:${c.heroText}">
 ${main ? `<table role="presentation" cellpadding="0" cellspacing="0" align="center" style="margin:0 auto 28px"><tr><td>${cover(main.coverUrl ? { productName: main.name, title: '', url: '', coverUrl: main.coverUrl } : undefined, main.name, c, 150)}</td></tr></table>` : ''}
 <table role="presentation" cellpadding="0" cellspacing="0" align="center" style="margin:0 auto;border-collapse:separate"><tr><td bgcolor="${c.pill}" style="padding:6px 14px;border:1px solid ${c.pillLine};border-radius:99px;font-family:${FONT};font-size:11px;line-height:1;font-weight:800;letter-spacing:1.4px;text-transform:uppercase;color:${c.heroText}">${escapeHtml(copy.eyebrow)}</td></tr></table>
-<h1 class="email-title" style="margin:20px 0 14px;font-family:${FONT};font-size:38px;line-height:1.05;font-weight:900;letter-spacing:-1px;color:${c.heroText}">${escapeHtml(copy.title)}</h1>
-<p style="margin:0 auto;max-width:440px;font-family:${FONT};font-size:16px;line-height:1.6;color:${c.heroSoftText}">${greeting ? `<strong style="color:${c.heroText}">${escapeHtml(greeting)}</strong><br>` : ''}${escapeHtml(intro)}</p>
+<h1 class="email-title" style="margin:20px 0 14px;font-family:${FONT};font-size:38px;line-height:1.05;font-weight:900;letter-spacing:-1px;color:${c.heroText}">${escapeHtml(title)}</h1>
+${intro ? `<p style="margin:0 auto;max-width:440px;font-family:${FONT};font-size:16px;line-height:1.6;color:${c.heroSoftText}">${greeting ? `<strong style="color:${c.heroText}">${escapeHtml(greeting)}</strong><br>` : ''}${escapeHtml(intro)}</p>` : ''}
 ${url ? `<table role="presentation" cellpadding="0" cellspacing="0" align="center" style="margin:28px auto 0"><tr><td>${button(url, `${escapeHtml(copy.button)} &nbsp;&#8594;`, c, 'white', 'lg')}</td></tr></table>` : ''}
 </td></tr>
-<tr><td class="email-pad" bgcolor="${c.paper}" style="padding:30px 32px 32px;border:1px solid ${c.line};border-top:0;border-radius:0 0 24px 24px;overflow-wrap:anywhere;word-wrap:break-word">
-${rows ? `<div style="margin:0 0 10px;font-family:${FONT};font-size:18px;line-height:1.3;font-weight:800;color:${c.ink}">${escapeHtml(copy.summaryTitle)}</div>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;table-layout:fixed"><col><col width="110">${rows}</table>` : ''}
-${url ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:24px"><tr><td>${button(url, `${escapeHtml(copy.button)} &nbsp;&#8594;`, c, 'solid')}</td></tr></table>` : ''}
+<tr><td class="email-pad" bgcolor="${c.paper}" style="padding:34px 36px 34px;border:1px solid ${c.line};border-top:0;border-radius:0 0 24px 24px;overflow-wrap:anywhere;word-wrap:break-word">
+${letterHtml}${focusHtml}${rows ? `${kicker(copy.summaryTitle, letter.length && !focus ? '16px 0 4px' : '0 0 4px')}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;table-layout:fixed"><col width="56"><col>${rows}</table>` : ''}
+${url ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:26px"><tr><td>${button(url, `${escapeHtml(copy.button)} &nbsp;&#8594;`, c, 'solid', 'lg')}</td></tr></table>` : ''}
+${ps ? `<p style="margin:30px 0 0;padding-top:20px;border-top:1px solid ${c.line};font-family:${FONT};font-size:14px;line-height:1.65;font-style:italic;color:${c.muted}">${escapeHtml(ps)}</p>` : ''}
 </td></tr>
 <tr><td align="center" style="padding:28px 24px 0;font-family:${FONT};font-size:13px;line-height:1.7;color:${c.muted}">
 <p style="margin:0 0 14px">${escapeHtml(copy.note)}</p>
@@ -447,10 +473,13 @@ ${legal ? `<p style="margin:6px 0 0">${legal}</p>` : ''}
 </td></tr></table></body></html>`;
 
   const text = [
-    copy.title, '',
-    ...(greeting ? [greeting] : []), intro, '',
+    title, '',
+    ...(greeting ? [greeting] : []), ...(intro ? [intro, ''] : []),
+    ...letter.flatMap(line => [line, '']),
+    ...(focus ? [focus.title.toUpperCase(), ...focus.items.map(item => `- ${item}`), ''] : []),
     ...(items.length ? [copy.summaryTitle.toUpperCase(), ...items.map(item => `- ${item.name}${item.role === 'bonus' ? ` (${copy.free})` : ''}`), ''] : []),
     ...(url ? [`${copy.button}: ${url}`, ''] : []),
+    ...(ps ? [ps, ''] : []),
     copy.note,
   ].join('\n');
   return { to: data.to ? [data.to] : [], subject, html, text };

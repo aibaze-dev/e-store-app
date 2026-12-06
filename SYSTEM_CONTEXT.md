@@ -109,7 +109,7 @@ Productos, bonos, extras, descuentos y post-compra conservan las operaciones exi
 
 El embudo distingue inicios, avances por pantalla, finalizaciones, contactos, llegada al checkout y compras principales pagadas. Los hitos históricos sobreviven a Atrás; un reintento no suma otro evento. Las métricas administrativas se agregan en páginas y se actualizan al entrar o pulsar **Actualizar medición**; el historial antiguo usa la atribución disponible, sin inventar sesiones retrospectivas.
 
-Respuestas, contactos del quiz y valores calculados no viajan en URLs, eventos de Meta Pixel ni metadatos de Stripe. El checkout mantiene su tratamiento previo del email de compra. Los eventos de visita derivados del token usan un hash independiente, no el token de recuperación.
+Respuestas, contactos del quiz y valores calculados no viajan en URLs, eventos de Meta Pixel ni metadatos de Stripe. La excepción es el email de recuperación de «Checkouts fallidos»: al enviarlo, las respuestas del quiz en texto (sin el email de la persona) van a la API de Claude para escribir el mensaje (`convex/lib/recovery_profile.ts`, `convex/lib/recovery_ai.ts`). El checkout mantiene su tratamiento previo del email de compra. Los eventos de visita derivados del token usan un hash independiente, no el token de recuperación.
 
 ## Compatibilidad y migración
 

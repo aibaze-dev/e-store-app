@@ -34,6 +34,17 @@ export function formatDate(timestamp) {
   return new Intl.DateTimeFormat(business.locale, { dateStyle: 'medium', timeStyle: 'short', timeZone: business.timeZone }).format(timestamp);
 }
 
+// "hace 5 minutos", "hace 3 días": how long ago something happened. In Spanish like the rest
+// of the panel's texts (businessData.locale only sets the date and number format).
+// Under a minute reads "hace un momento"; past a month it switches to months and years.
+const RELATIVE_STEPS = [['year', 365 * 86_400_000], ['month', 30 * 86_400_000], ['week', 7 * 86_400_000], ['day', 86_400_000], ['hour', 3_600_000], ['minute', 60_000]];
+export function formatRelative(timestamp, now = Date.now()) {
+  const elapsed = Math.max(0, now - timestamp);
+  if (elapsed < 60_000) return 'hace un momento';
+  const [unit, size] = RELATIVE_STEPS.find(([, ms]) => elapsed >= ms);
+  return new Intl.RelativeTimeFormat('es', { numeric: 'auto' }).format(-Math.floor(elapsed / size), unit);
+}
+
 // Server validation messages are written for people; anything else gets the fallback.
 export function errorText(error, fallback = 'No se pudo completar la acción. Volvé a intentar.') {
   return error instanceof ConvexError && typeof error.data === 'string' ? error.data : fallback;

@@ -8,7 +8,9 @@ import { emailKey } from './lib/buyer_email';
 import { purchaseContent } from './lib/landing_records';
 import { resendSettings, sendEmail } from './lib/resend';
 import { checkoutUrl, recoveryEmail, type Recovery } from './emails';
-import { emailStatus } from './schema';
+import { emailStatus, recoveryCopy } from './schema';
+import { landingProfile, plain, quizProfile, type RecoveryProfile } from './lib/recovery_profile';
+import { personalizeRecovery, type RecoveryInput } from './lib/recovery_ai';
 
 // "Checkouts fallidos" in the panel: people who typed their email in the checkout and never
 // bought, and the recovery email an admin can send them. One person per email (ignoring case
@@ -50,6 +52,16 @@ async function failedByEmail(ctx: QueryCtx, storeId: Id<'stores'>) {
   return byEmail;
 }
 
+// Where a send in flight is, for the panel's progress: Claude writing the texts (only when it is
+// configured and they are not saved yet), sending, or retrying after a temporary Resend failure.
+// `withAi`: the email has (or is getting) texts written by Claude, so the panel shows that step.
+function progress(row: Doc<'recoveryEmails'>) {
+  const withAi = row.copy === undefined ? Boolean(process.env.ANTHROPIC_API_KEY) : row.copy !== 'fixed';
+  if (row.delivery.status !== 'pending') return { withAi };
+  const phase = row.delivery.attempts > 0 ? 'retrying' : row.copy === undefined && withAi ? 'writing' : 'sending';
+  return { withAi, phase };
+}
+
 export const failedCheckouts = query({
   args: { storeId: v.id('stores') },
   handler: async (ctx, { storeId }) => {
@@ -60,7 +72,11 @@ export const failedCheckouts = query({
       if (rows.length >= LIST_LIMIT) break;
       if (await hasBought(ctx, storeId, key)) continue;
       const last = orders[0];
-      const recovery = await latestRecovery(ctx, storeId, key);
+      // Every recovery email of this person, newest first: the latest one's state and when the
+      // last one actually went out ("Enviados" shows how long ago).
+      const emails = await ctx.db.query('recoveryEmails').withIndex('by_store_email', q => q.eq('storeId', storeId).eq('emailKey', key)).order('desc').take(50);
+      const recovery = emails[0];
+      const delivered = emails.filter(email => email.delivery.status === 'sent');
       rows.push({
         email: last.buyer!.email,
         name: orders.find(order => order.buyer?.name)?.buyer?.name ?? '',
@@ -72,7 +88,7 @@ export const failedCheckouts = query({
         total: last.total,
         items: last.items.map(item => ({ name: item.name, role: item.role })),
         attribution: last.attribution ?? null,
-        recovery: recovery ? { sentAt: recovery._creationTime, status: recovery.delivery.status, error: recovery.delivery.error ?? '' } : null,
+        recovery: recovery ? { sentAt: recovery._creationTime, status: recovery.delivery.status, error: recovery.delivery.error ?? '', personalized: Boolean(recovery.copy && recovery.copy !== 'fixed'), ...progress(recovery), sentCount: delivered.length, lastSentAt: delivered[0]?.delivery.updatedAt ?? null } : null,
       });
     }
     return rows;
@@ -123,40 +139,85 @@ export const send = mutation({
   },
 });
 
-type RecoveryContext = Recovery & { delivery: { status: string; attempts: number }; bought: boolean };
+type RecoveryContext = Recovery & { delivery: { status: string; attempts: number }; bought: boolean; personal: RecoveryInput; copySaved?: boolean };
+
+// What the email needs about one failed order: the template's data and, for Claude, what the
+// person told us (their quiz answers) or the pitch they saw (the classic landing).
+async function buildContext(ctx: QueryCtx, storeId: Id<'stores'>, key: string, order: Doc<'orders'>): Promise<Omit<RecoveryContext, 'delivery'> | null> {
+  const store = await ctx.db.get(storeId);
+  if (!store) return null;
+  const landing = await ctx.db.get(order.landingId);
+  // The same color, brand and legal links as the purchase email.
+  const content = await purchaseContent(ctx, store);
+  const language = store.language ?? '';
+  const products = await Promise.all(order.items.map(item => ctx.db.get(item.productId)));
+  const items = order.items.map((item, index) => ({ name: item.name, role: item.role, ...(products[index]?.coverUrl ? { coverUrl: products[index]!.coverUrl } : {}) }));
+  const mainIndex = Math.max(0, order.items.findIndex(item => item.role === 'main'));
+  const main = products[mainIndex];
+  const description = plain((language && main?.texts?.[language as keyof NonNullable<typeof main.texts>]?.description) || main?.shortDescription || main?.description, 600);
+  return {
+    // Bought in the meantime: the email is not sent.
+    bought: await hasBought(ctx, storeId, key),
+    to: order.buyer?.email ?? '', name: order.buyer?.name ?? '',
+    storeName: store.name, language,
+    checkoutUrl: checkoutUrl(landing?.subdomain || store.subdomain || ''),
+    items,
+    presentation: {
+      postLabels: content?.postLabels ?? {}, language,
+      accentColor: content?.style?.accentColor ?? '',
+      brandName: content?.footer?.brandName ?? '',
+      termsUrl: content?.footer?.termsUrl ?? '',
+      privacyUrl: content?.footer?.privacyUrl ?? '',
+    },
+    personal: {
+      language, name: (order.buyer?.name ?? '').trim().slice(0, 100),
+      status: order.status === 'failed' ? 'failed' : 'expired',
+      attempts: (await failedOrders(ctx, storeId, key)).length,
+      product: { name: order.items[mainIndex]?.name ?? '', description },
+      extras: order.items.filter((_, index) => index !== mainIndex).map(item => item.name),
+      profile: await personalProfile(ctx, order, landing),
+    },
+  };
+}
+
+async function personalProfile(ctx: QueryCtx, order: Doc<'orders'>, landing: Doc<'landings'> | null): Promise<RecoveryProfile> {
+  if (order.origin === 'quiz' && order.quizSessionId) {
+    // The session may have been deleted from the panel; then only the product is known.
+    const session = await ctx.db.get(order.quizSessionId);
+    const publication = session && await ctx.db.get(session.publicationId);
+    const profile = session && publication ? quizProfile(publication.content, session) : null;
+    if (profile) return profile;
+  }
+  if (order.origin === 'classic' && landing) return landingProfile(landing.published) ?? { kind: 'product' };
+  return { kind: 'product' };
+}
 
 export const context = internalQuery({
   args: { recoveryId: v.id('recoveryEmails') },
   handler: async (ctx, { recoveryId }): Promise<RecoveryContext | null> => {
     const row = await ctx.db.get(recoveryId);
     const order = row && await ctx.db.get(row.orderId);
-    const store = row && await ctx.db.get(row.storeId);
-    if (!row || !order || !store) return null;
-    const landing = await ctx.db.get(order.landingId);
-    // The same color, brand and legal links as the purchase email.
-    const content = await purchaseContent(ctx, store);
-    const items = await Promise.all(order.items.map(async item => {
-      const product = await ctx.db.get(item.productId);
-      return { name: item.name, role: item.role, ...(product?.coverUrl ? { coverUrl: product.coverUrl } : {}) };
-    }));
-    return {
-      delivery: row.delivery,
-      // Bought in the meantime: the email is not sent.
-      bought: await hasBought(ctx, row.storeId, row.emailKey),
-      to: row.to, name: order.buyer?.name ?? '',
-      storeName: store.name, language: store.language ?? '',
-      checkoutUrl: checkoutUrl(landing?.subdomain || store.subdomain || ''),
-      items,
-      presentation: {
-        postLabels: content?.postLabels ?? {}, language: store.language ?? '',
-        accentColor: content?.style?.accentColor ?? '',
-        brandName: content?.footer?.brandName ?? '',
-        termsUrl: content?.footer?.termsUrl ?? '',
-        privacyUrl: content?.footer?.privacyUrl ?? '',
-      },
-    };
+    if (!row || !order) return null;
+    const data = await buildContext(ctx, row.storeId, row.emailKey, order);
+    if (!data) return null;
+    return { ...data, to: row.to, delivery: row.delivery, ...(row.copy && row.copy !== 'fixed' ? { copy: row.copy } : {}), ...(row.copy ? { copySaved: true } : {}) };
   },
 });
+
+// Saves the personal texts once, before the first attempt; a retry finds them and reuses them.
+export const saveCopy = internalMutation({
+  args: { recoveryId: v.id('recoveryEmails'), copy: v.union(v.literal('fixed'), recoveryCopy) },
+  handler: async (ctx, { recoveryId, copy }) => {
+    const row = await ctx.db.get(recoveryId);
+    if (row && row.copy === undefined) await ctx.db.patch(recoveryId, { copy });
+  },
+});
+
+// Claude's texts for this email, or null for the fixed ones (no key, provider error, invalid text).
+async function writeCopy(personal: RecoveryInput) {
+  const apiKey = process.env.ANTHROPIC_API_KEY;
+  return apiKey ? await personalizeRecovery(apiKey, personal) : null;
+}
 
 export const record = internalMutation({
   args: { recoveryId: v.id('recoveryEmails'), status: emailStatus, attempts: v.number(), error: v.optional(v.string()), retryInMs: v.optional(v.number()) },
@@ -179,8 +240,13 @@ export const deliver = internalAction({
     const settings = resendSettings();
     if (!settings) return await done('skipped', 'not_configured');
     if (data.bought) return await done('skipped', 'status_changed');
-    const message = recoveryEmail(data);
-    if (message.to.length === 0) return await done('skipped', 'no_recipient');
+    if (!data.to) return await done('skipped', 'no_recipient');
+    let copy = data.copy;
+    if (!data.copySaved) {
+      copy = await writeCopy(data.personal) ?? undefined;
+      await ctx.runMutation(internal.recovery.saveCopy, { recoveryId, copy: copy ?? 'fixed' });
+    }
+    const message = recoveryEmail({ ...data, copy });
     const result = await sendEmail(settings.apiKey, { ...message, from: settings.from, replyTo: settings.replyTo }, `recovery-${recoveryId}`);
     if (result.ok) return await done('sent');
     console.error('Resend recovery email failed', result.error, attempts);
@@ -188,5 +254,28 @@ export const deliver = internalAction({
       return await ctx.runMutation(internal.recovery.record, { recoveryId, status: 'pending', attempts, error: result.error, retryInMs: RETRY_BASE_MS * 2 ** (attempts - 1) });
     }
     return await done('failed', result.error);
+  },
+});
+
+// The email one person of the list would get, without sending it or saving anything: for trying
+// the personal texts on real data (`npx convex run recovery:preview '{"storeId":…,"email":…}'`).
+// Each run asks Claude again, so the texts can change between runs.
+export const previewContext = internalQuery({
+  args: { storeId: v.id('stores'), email: v.string() },
+  handler: async (ctx, { storeId, email }) => {
+    const key = emailKey(email);
+    const [last] = key ? await failedOrders(ctx, storeId, key) : [];
+    return last ? await buildContext(ctx, storeId, key!, last) : null;
+  },
+});
+
+export const preview = internalAction({
+  args: { storeId: v.id('stores'), email: v.string() },
+  handler: async (ctx, args) => {
+    const data: Omit<RecoveryContext, 'delivery'> | null = await ctx.runQuery(internal.recovery.previewContext, args);
+    if (!data) return { error: 'Esta persona no tiene un checkout fallido en esta tienda.' };
+    const copy = await writeCopy(data.personal);
+    const message = recoveryEmail({ ...data, ...(copy ? { copy } : {}) });
+    return { personalized: Boolean(copy), sentToClaude: data.personal, subject: message.subject, text: message.text, html: message.html };
   },
 });

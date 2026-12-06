@@ -1,17 +1,18 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation, useQuery } from 'convex/react';
-import { LoaderCircle, Send } from 'lucide-react';
+import { Check, LoaderCircle, Send } from 'lucide-react';
 import { api } from '@/lib/api.js';
-import { EMAIL_ERRORS, errorText, formatDate, formatMoney } from '@/lib/format.js';
+import { EMAIL_ERRORS, errorText, formatDate, formatMoney, formatRelative } from '@/lib/format.js';
 import { findLanguage } from '../../shared/languages.js';
 import OrderStatusBadge from '@/components/OrderStatusBadge.jsx';
 import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { EmptyState, PageSkeleton } from '@/components/Field.jsx';
 import { useStoreWorkspace } from './StoreWorkspace.jsx';
+import { cn } from '@/lib/utils.js';
 
 const ROLE_LABELS = { main: 'Principal', bonus: 'Bono', upsell: 'Extra', post_purchase: 'Post-compra' };
-const RECOVERY_LABELS = { pending: 'Enviando email…', sent: 'Email enviado', failed: 'El email falló', skipped: 'Email no enviado' };
+const RECOVERY_LABELS = { sent: 'Email enviado', failed: 'El email falló', skipped: 'Email no enviado' };
 const RECOVERY_ERRORS = { ...EMAIL_ERRORS, status_changed: 'ya compró' };
 // Who still has to be contacted, and who already got (or is getting) the recovery email.
 const TABS = { unsent: 'Sin enviar', sent: 'Enviados' };
@@ -23,9 +24,42 @@ const EMPTY_TABS = {
 // Campaign and ad of the link that brought the person, when the order has them.
 const campaignLabel = attribution => attribution ? [attribution.campaign || attribution.campaignId, attribution.content || attribution.adId].filter(Boolean).join(' › ') || attribution.source || '' : '';
 
+function useNow(every) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), every); return () => window.clearInterval(timer); }, [every]);
+  return now;
+}
+
+// Progress of a send in flight, following convex/recovery.ts's `phase`: Claude writing the
+// texts, then sending. Before the server has the row (`phase` absent) it is being queued.
+const PHASE_LABELS = { queued: 'Preparando el email…', writing: 'Claude está escribiendo el email…', sending: 'Enviando el email…', retrying: 'Reintentando el envío…' };
+export function RecoveryProgress({ phase = 'queued', withAi }) {
+  const steps = [...(withAi ? [['writing', 'Redactar']] : []), ['sending', 'Enviar']];
+  const current = steps.findIndex(([id]) => id === (phase === 'retrying' ? 'sending' : phase));
+  return <div role="status" aria-live="polite" className="space-y-1.5 rounded-lg border bg-muted/40 px-3 py-2">
+    <p className="flex items-center gap-1.5 text-xs leading-5 font-medium text-foreground">
+      <LoaderCircle className="size-3.5 shrink-0 animate-spin text-primary" aria-hidden="true" />{PHASE_LABELS[phase]}
+    </p>
+    {steps.length > 1 && <ol className="flex items-center gap-1.5 text-xs text-muted-foreground" aria-label="Pasos del envío">
+      {steps.map(([id, label], index) => {
+        const state = current < 0 || index > current ? 'todo' : index < current ? 'done' : 'active';
+        return <li key={id} className="flex items-center gap-1.5" aria-current={state === 'active' ? 'step' : undefined}>
+          {index > 0 && <span className={cn('h-px w-3', state === 'todo' ? 'bg-border' : 'bg-primary')} aria-hidden="true" />}
+          {state === 'done'
+            ? <Check className="size-3 text-primary" aria-hidden="true" />
+            : <span className={cn('size-1.5 rounded-full', state === 'active' ? 'bg-primary' : 'bg-border')} aria-hidden="true" />}
+          <span className={cn(state === 'active' && 'font-medium text-foreground')}>{label}{state === 'done' && <span className="sr-only"> (listo)</span>}</span>
+        </li>;
+      })}
+    </ol>}
+    {phase === 'writing' && <p className="text-xs leading-5 text-muted-foreground">Suele tardar unos segundos. Podés seguir con otras personas.</p>}
+  </div>;
+}
+
 // Recovery email of one person: "we saw you couldn't finish your purchase" with a link back
-// to the checkout, in the store's language (convex/recovery.ts). One click sends it.
-function RecoveryCell({ storeId, row, canSend }) {
+// to the checkout, in the store's language (convex/recovery.ts), its texts written by Claude
+// from what we know of the person when it is configured. One click sends it.
+export function RecoveryCell({ storeId, row, canSend, onSend: onSent, now }) {
   const send = useMutation(api.recovery.send);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -33,14 +67,28 @@ function RecoveryCell({ storeId, row, canSend }) {
   const pending = recovery?.status === 'pending';
   async function onSend() {
     setBusy(true); setError('');
-    try { await send({ storeId, email: row.email }); }
+    try { onSent?.(row.email); await send({ storeId, email: row.email }); }
     catch (cause) { setError(errorText(cause, 'No se pudo enviar el email. Volvé a intentar.')); }
     finally { setBusy(false); }
   }
+  // While the click is in flight the list may still show the previous email: its row is not the new one yet.
+  if (pending || busy) return <div className="space-y-2">
+    <RecoveryProgress phase={pending ? recovery.phase : undefined} withAi={pending ? recovery.withAi : false} />
+    {error && <p role="alert" className="text-xs leading-5 text-destructive">{error}</p>}
+  </div>;
   return <div className="space-y-2">
-    {recovery && <p className="text-xs leading-5 text-muted-foreground">{RECOVERY_LABELS[recovery.status]}{recovery.status !== 'sent' && recovery.status !== 'pending' && RECOVERY_ERRORS[recovery.error] ? `: ${RECOVERY_ERRORS[recovery.error]}` : ''}<span className="block">{formatDate(recovery.sentAt)}</span></p>}
-    {canSend && <Button size="sm" variant={recovery ? 'outline' : 'default'} onClick={onSend} disabled={busy || pending}>
-      {busy || pending ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <Send aria-hidden="true" />}
+    {recovery && <div className="space-y-0.5 text-xs leading-5">
+      <p className={cn('font-medium', recovery.status === 'sent' ? 'text-foreground' : recovery.status === 'failed' ? 'text-destructive' : 'text-muted-foreground')}>
+        {RECOVERY_LABELS[recovery.status]}{recovery.status !== 'sent' && RECOVERY_ERRORS[recovery.error] ? `: ${RECOVERY_ERRORS[recovery.error]}` : ''}
+      </p>
+      {/* When the last email actually reached Resend; a later failed attempt does not reset it. */}
+      {recovery.lastSentAt
+        ? <p className="text-muted-foreground">Último envío <time dateTime={new Date(recovery.lastSentAt).toISOString()} title={formatDate(recovery.lastSentAt)}>{formatRelative(recovery.lastSentAt, now)}</time></p>
+        : <p className="text-muted-foreground">{formatDate(recovery.sentAt)}</p>}
+      {(recovery.personalized || recovery.sentCount > 1) && <p className="text-muted-foreground">{[recovery.personalized && 'Escrito con IA', recovery.sentCount > 1 && `${recovery.sentCount} emails enviados`].filter(Boolean).join(' · ')}</p>}
+    </div>}
+    {canSend && <Button size="sm" variant={recovery ? 'outline' : 'default'} onClick={onSend}>
+      <Send aria-hidden="true" />
       {recovery ? 'Reenviar email' : 'Enviar email'}
     </Button>}
     {error && <p role="alert" className="text-xs leading-5 text-destructive">{error}</p>}
@@ -52,7 +100,20 @@ export default function FailedCheckoutsPage() {
   const { store } = useStoreWorkspace();
   const [tab, setTab] = useState('unsent');
   const rows = useQuery(api.recovery.failedCheckouts, store ? { storeId: store._id } : 'skip');
-  const byTab = rows && { unsent: rows.filter(row => !row.recovery), sent: rows.filter(row => row.recovery) };
+  // Someone sent from «Sin enviar» stays there while the email is on its way, so the progress
+  // is visible where the click was; once it settles the row moves to «Enviados».
+  const [inFlight, setInFlight] = useState(() => new Set());
+  const staying = row => row.recovery?.status === 'pending' && inFlight.has(row.email.toLowerCase());
+  const byTab = rows && { unsent: rows.filter(row => !row.recovery || staying(row)), sent: rows.filter(row => row.recovery && !staying(row)) };
+  // "Último envío hace 3 minutos" keeps itself current while the page is open.
+  const now = useNow(60_000);
+  const markSending = email => setInFlight(current => new Set(current).add(email.toLowerCase()));
+  // A finished send lets go of its row, so a later resend from «Enviados» stays there.
+  useEffect(() => {
+    if (!rows || inFlight.size === 0) return;
+    const settled = rows.filter(row => row.recovery && row.recovery.status !== 'pending' && inFlight.has(row.email.toLowerCase()));
+    if (settled.length) setInFlight(current => { const next = new Set(current); settled.forEach(row => next.delete(row.email.toLowerCase())); return next; });
+  }, [rows, inFlight]);
   const visible = byTab?.[tab];
   const canSend = useQuery(api.contactRequests.canReply, {});
   const language = findLanguage(store?.language)?.name || 'Inglés';
@@ -61,6 +122,7 @@ export default function FailedCheckoutsPage() {
       <h1 className="text-3xl font-semibold tracking-tight">Checkouts fallidos</h1>
       <p className="text-sm leading-6 text-muted-foreground">Personas que completaron su email en el checkout de {store?.name || 'esta tienda'} y no compraron: su pago venció o fue rechazado y no tienen otra compra pagada con ese email. Una fila por email, con su último intento.</p>
       <p className="text-sm leading-6 text-muted-foreground">«Enviar email» les manda un recordatorio en {language.toLowerCase()} (el idioma de la tienda) con lo que iban a llevarse y un botón de vuelta al checkout. Quien compra después sale de la lista sola.</p>
+      <p className="text-sm leading-6 text-muted-foreground">Con <code>ANTHROPIC_API_KEY</code> configurada, Claude escribe el asunto y el texto de cada email con lo que sabemos de la persona: sus respuestas si vino del quiz, o la propuesta de la landing clásica. Sin precios, descuentos ni promesas inventadas. Si la IA falla, sale el texto fijo de siempre.</p>
       {canSend === false && <p className="text-sm leading-6 text-muted-foreground">El envío de emails no está configurado (<code>RESEND_API_KEY</code> y <code>EMAIL_FROM</code> en Convex): por ahora solo se puede ver la lista.</p>}
     </div>
 
@@ -92,7 +154,7 @@ export default function FailedCheckoutsPage() {
             </TableCell>
             <TableCell className="font-medium whitespace-nowrap">{formatMoney(row.total, row.currency)}</TableCell>
             <TableCell className="min-w-32"><OrderStatusBadge status={row.status} /></TableCell>
-            <TableCell className="min-w-40"><RecoveryCell storeId={store._id} row={row} canSend={canSend} /></TableCell>
+            <TableCell className="min-w-40"><RecoveryCell storeId={store._id} row={row} canSend={canSend} onSend={tab === 'unsent' ? markSending : undefined} now={now} /></TableCell>
           </TableRow>)}</TableBody>
         </Table>
       </div>

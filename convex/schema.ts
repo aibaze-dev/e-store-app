@@ -150,6 +150,8 @@ export const paymentStatus = v.union(
   v.literal('failed'), v.literal('needs_review'),
 );
 
+export const recoveryCopy = v.object({ subject: v.string(), title: v.string(), intro: v.string(), focusTitle: v.string(), focus: v.array(v.string()), ps: v.string() });
+
 export const emailStatus = v.union(v.literal('pending'), v.literal('sent'), v.literal('failed'), v.literal('skipped'));
 
 export const itemRole = v.union(
@@ -366,6 +368,10 @@ export default defineSchema({
     orderId: v.id('orders'),
     authorEmail: v.string(),
     delivery: v.object({ status: emailStatus, attempts: v.number(), updatedAt: v.number(), error: v.optional(v.string()) }),
+    // Personal texts Claude wrote for this email (lib/recovery_ai.ts), saved before the first
+    // attempt so retries send the same email. `fixed`: Claude was not available or its text did
+    // not pass validation, and the store's fixed texts went out. Absent on emails sent before.
+    copy: v.optional(v.union(v.literal('fixed'), recoveryCopy)),
   }).index('by_store_email', ['storeId', 'emailKey']),
   webhookEvents: defineTable({
     stripeEventId: v.string(),
