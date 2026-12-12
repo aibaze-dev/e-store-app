@@ -1,8 +1,16 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { api } from './api';
 import { createAdvancedQuizTemplate, newStep } from '../shared/quiz.js';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import QuizResult from '../src/storefront/QuizResult.jsx';
+import { quizCopy } from '../shared/quiz-copy.js';
+import { storefrontMoney } from '../src/lib/storefront-money.js';
+import { contextFor, quizReferencePrice } from '../shared/quiz.js';
+import { collectTexts } from '../shared/translate.js';
 import { backend, signedIn, product } from './helpers';
 
+vi.mock('../convex/lib/analytics_ip', async original => ({ ...await original(), requestIp: vi.fn(async () => '192.0.2.1') }));
 const ADMIN = 'owner@example.com';
 beforeEach(() => { vi.stubEnv('ADMIN_EMAILS', ADMIN); });
 afterEach(() => { vi.unstubAllEnvs(); });
@@ -29,6 +37,69 @@ async function fixture() {
 }
 
 describe('starting a quiz from another store', () => {
+  it.each(['result', 'offer'])('only displays a matching currency in the %s price and savings', location => {
+    const q = quiz('Origen');
+    const result = q.results[0];
+    if (location === 'result') result.blocks = [];
+    const config = location === 'result' ? result : result.blocks[0];
+    config.compareAtPrice = 8000;
+    config.compareAtCurrency = 'USD';
+    const main = { name: 'Ebook', price: 3000 };
+    const render = () => renderToStaticMarkup(createElement(QuizResult, {
+      result, context: contextFor(q), copy: quizCopy(q, 'en'), preview: true,
+      view: { offer: { main }, store: { currency: 'JPY' } },
+    }));
+    expect(render()).not.toContain('quiz-offer-was');
+    expect(render()).not.toContain('quiz-offer-save');
+    main.compareAtPrice = 5000;
+    expect(render()).toContain(storefrontMoney(5000, 'JPY'));
+    expect(render()).toContain('−40%');
+    config.compareAtCurrency = 'JPY';
+    expect(render()).toContain(storefrontMoney(8000, 'JPY'));
+    expect(render()).toContain('−63%');
+  });
+
+  it('ties quiz overrides to their currency in drafts, published versions, resumed sessions and copies', async () => {
+    const { t, admin, source, target } = await fixture();
+    const original = quiz('Origen');
+    original.results[0].compareAtPrice = 7000;
+    original.results[0].blocks[0].compareAtPrice = 8000;
+    original.steps[0].blocks = [{ id: 'card', type: 'offer', compareAtPrice: 9000 }];
+    // Simulate a publication and draft saved before prices had a currency.
+    const { landing } = await admin.query(api.quizzes.get, { storeId: source });
+    await t.run(async ctx => {
+      await ctx.db.patch(landing._id, { quizDraft: original });
+      await ctx.db.patch(landing.publicationId, { content: original });
+      await ctx.db.insert('stripeCurrencies', { country: 'US', codes: ['JPY'], checkedAt: Date.now() });
+    });
+    const token = crypto.randomUUID() + crypto.randomUUID();
+    const session = await t.mutation(api.quizzes.start, { subdomain: 'origen', token });
+    const prices = (q, currency) => [q.results[0], q.results[0].blocks[0], q.steps[0].blocks[0]]
+      .map(config => quizReferencePrice(config, currency));
+    const change = async (id, currency) => {
+      const { name, offer, status, language, postPurchase } = await admin.query(api.stores.get, { id });
+      await admin.mutation(api.stores.update, { id, name, offer, status, language, currency, postPurchase, tracking: { metaPixelIds: [] } });
+    };
+    expect(prices(session.quiz, 'USD')).toEqual([7000, 8000, 9000]);
+    await change(source, 'JPY');
+    const draft = (await admin.query(api.quizzes.get, { storeId: source })).quiz;
+    const live = await t.query(api.quizzes.publicConfig, { subdomain: 'origen' });
+    const resumed = await t.query(api.quizzes.recover, { token });
+    for (const version of [session.quiz, draft, live, resumed.quiz]) {
+      expect(prices(version, 'JPY')).toEqual([undefined, undefined, undefined]);
+      expect(prices(version, 'usd')).toEqual([7000, 8000, 9000]);
+    }
+    expect(collectTexts(draft).some(item => item.text === 'USD')).toBe(false);
+    draft.results[0].blocks[0] = { ...draft.results[0].blocks[0], compareAtCurrency: 'JPY', compareAtPrice: 4990 };
+    await admin.mutation(api.quizzes.save, { storeId: source, quiz: draft });
+    await admin.mutation(api.quizzes.publish, { storeId: source });
+    const copy = await admin.query(api.quizzes.cloneProposal, { sourceStoreId: source, storeId: target });
+    expect(prices(copy, 'JPY')).toEqual([undefined, 4990, undefined]);
+    expect(prices(copy, 'USD')).toEqual([7000, undefined, 9000]);
+    await change(source, 'EUR');
+    expect(prices((await t.query(api.quizzes.recover, { token })).quiz, 'EUR')).toEqual([undefined, undefined, undefined]);
+  });
+
   it('lists only other stores with a published quiz', async () => {
     const { admin, source, target } = await fixture();
     const list = await admin.query(api.quizzes.cloneSources, { storeId: target });

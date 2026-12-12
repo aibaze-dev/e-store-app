@@ -159,6 +159,8 @@ export const itemRole = v.union(
 );
 
 export default defineSchema({
+  // One Stripe account for this installation, never a key or raw account response.
+  stripeCurrencies: defineTable({ country: v.string(), codes: v.array(v.string()), checkedAt: v.number() }),
   // Minimal view history. _creationTime is the server timestamp; no UA.
   // `attribution` is the campaign of the ad link, when the visit came from one.
   // `ip` is the visitor's address as Convex saw it, kept to look up city/region later.
@@ -225,6 +227,8 @@ export default defineSchema({
     name: v.string(),
     status: v.union(v.literal('draft'), v.literal('active')),
     currency: v.string(),
+    // Original units of untagged prices in old quiz drafts and immutable publications.
+    legacyQuizCurrency: v.optional(v.string()),
     offer: storeOffer,
     postPurchase: storePostPurchase,
     downsell: v.optional(storeDownsell),

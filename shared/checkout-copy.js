@@ -1,5 +1,5 @@
 import { formatLandingText, viewLanguage } from './landing-copy.js';
-import { isStoreLanguage } from './languages.js';
+import { isStoreLanguage, stripeLanguage } from './languages.js';
 import { defaultTexts, isDefaultText, section, tieTexts, withValues } from './locales/index.js';
 
 // One catalog drives defaults, form controls and server validation.
@@ -117,15 +117,15 @@ export const PAYMENT_PREVIEW_LABELS = section('paymentPreview');
 // What a checkout starts with in a language: its texts, every option on, and Stripe's form
 // in the language of the store.
 const FLAGS = Object.fromEntries(Object.keys(CHECKOUT_FLAGS).map(key => [key, true]));
-export const checkoutDefaults = language => ({ ...defaultTexts('checkout', language), ...FLAGS, ...BOOST_DEFAULTS, paymentLocale: isStoreLanguage(language) ? language : 'en' });
+export const checkoutDefaults = language => ({ ...defaultTexts('checkout', language), ...FLAGS, ...BOOST_DEFAULTS, paymentLocale: stripeLanguage(language) });
 // The language of Stripe's payment form: the store's, unless the seller left it to the browser.
 // A draft saves no language of its own for the form (convex/landings.ts), so `chosen` is a
 // language only in content saved before a store had one language: there, one that is neither
 // English (what every checkout started with) nor the store's was picked on purpose, and stays.
 export function paymentLocale(chosen, storeLanguage) {
   if (chosen === 'auto') return 'auto';
-  if (!isStoreLanguage(storeLanguage)) return isStoreLanguage(chosen) ? chosen : 'en';
-  return isStoreLanguage(chosen) && chosen !== 'en' ? chosen : storeLanguage;
+  if (!isStoreLanguage(storeLanguage)) return stripeLanguage(chosen);
+  return stripeLanguage(isStoreLanguage(chosen) && chosen !== 'en' ? chosen : storeLanguage);
 }
 // Texts follow the store's language until the seller rewrites them (tieTexts). Legacy store
 // settings remain the fallback until a checkout draft is published.

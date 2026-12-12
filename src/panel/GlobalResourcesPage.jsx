@@ -3,7 +3,7 @@ import { ArrowRight, BarChart3, Languages, LayoutGrid, Library, Sparkles } from 
 import { productsPath } from '@/lib/panel-routes.js';
 
 export const globalResources = [
-  { path: '/panel/global/analiticas', label: 'Analíticas generales', icon: BarChart3, description: 'Compará las visitas, las ventas y la facturación por moneda de todas tus tiendas.' },
+  { path: '/panel/global/analiticas', label: 'Analíticas generales', icon: BarChart3, description: 'Compará las personas que llegaron, las ventas y la facturación por moneda de todas tus tiendas.' },
   { path: productsPath, label: 'Catálogo de ebooks', icon: Library, description: 'Administrá los ebooks y sus entregables para usarlos en tus tiendas.' },
   { path: '/panel/artefactos', label: 'Artefactos', icon: Sparkles, description: 'Configurá las herramientas interactivas que podés ofrecer en cada tienda.' },
   { path: '/panel/idiomas', label: 'Idiomas', icon: Languages, description: 'Mirá en qué idiomas pueden vender tus tiendas y qué hace falta para agregar otro.' },

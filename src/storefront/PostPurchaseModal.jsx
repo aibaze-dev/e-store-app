@@ -16,7 +16,9 @@ import { afterDecline, claimReopen, funnelStore, nextStage, postOfferDeadline } 
 
 // The post-purchase offer of the thank-you page, in a modal that opens on load.
 // Payment happens inside the same modal; the amounts are charged by the server.
-export default function PostPurchaseModal({ offer, currency, sessionId, via, accentColor }) {
+export default function PostPurchaseModal({ offer, sessionId, via, accentColor }) {
+  // The receipt can predate a change of currency. The new offer carries its own.
+  const { currency } = offer;
   const labels = postLabels(offer.content);
   const start = useAction(api.checkout.startPostPurchase);
   const [funnel, setFunnelState] = useState(() => funnelStore.read(sessionId));

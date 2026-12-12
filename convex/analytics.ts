@@ -129,7 +129,7 @@ export const readActivityTimes = internalQuery({
         : views.withIndex('by_creation_time', q => q.gte('_creationTime', start).lt('_creationTime', end));
       const result = await inRange.paginate(paginationOpts);
       if (storeId) return result;
-      return { ...result, page: result.page.map(({ storeId, page, day, deviceType }) => ({ storeId, page, day, deviceType })) };
+      return { ...result, page: result.page.map(({ storeId, page, day, deviceType, ipHash }) => ({ storeId, page, day, deviceType, ipHash })) };
     }
     const result = await ctx.db.query('transactions')
       .withIndex('by_status_paid_at', q => q.eq('status', 'paid').gte('paidAt', start).lt('paidAt', end))
@@ -177,7 +177,9 @@ export const rollingActivity = action({
 });
 
 // Totals are bounded by days, stores and currencies, independently of traffic volume.
-// Each store also gets its visits and purchases per day, in the order of `days`.
+// Each store also gets its visits, people and purchases per day, in the order of `days`.
+// People are counted per store (the IP hash is store-scoped): someone who visits two stores
+// counts in both, and the total adds them up.
 export const globalReport = action({
   args: { from: v.string(), to: v.string() },
   handler: async (ctx, { from, to }) => {
@@ -189,14 +191,17 @@ export const globalReport = action({
     const counts = () => ({
       views: 0, landingViews: 0, checkoutViews: 0, purchases: 0, checkoutPurchases: 0,
       revenue: {} as Record<string, number>,
+      ips: new Set<string>(), landingIps: new Set<string>(), checkoutIps: new Set<string>(),
     });
+    const serialize = ({ ips, landingIps, checkoutIps, ...rest }: ReturnType<typeof counts>) =>
+      ({ ...rest, uniques: ips.size, landingUniques: landingIps.size, checkoutUniques: checkoutIps.size });
     const total = counts();
     const devices = createDeviceCounts();
     const days = new Map<string, ReturnType<typeof counts>>();
     const stores = new Map<string, ReturnType<typeof counts>>();
     for (let day = from; day <= to; day = shiftDate(day, 1)) days.set(day, counts());
     const dayIndex = new Map(Array.from(days.keys(), (day, index) => [day, index]));
-    const daily = new Map<string, { views: number[]; purchases: number[] }>();
+    const daily = new Map<string, { views: number[]; people: Set<string>[]; purchases: number[] }>();
     const read = makeFunctionReference<'query'>('analytics:readActivityTimes');
     for (const series of ['visits', 'purchases'] as const) {
       if (start >= end) break;
@@ -211,14 +216,22 @@ export const globalReport = action({
           devices[device as keyof typeof devices][series === 'visits' ? 'views' : 'purchases']++;
           if (!stores.has(row.storeId)) {
             stores.set(row.storeId, counts());
-            daily.set(row.storeId, { views: Array(days.size).fill(0), purchases: Array(days.size).fill(0) });
+            daily.set(row.storeId, { views: Array(days.size).fill(0), people: Array.from({ length: days.size }, () => new Set<string>()), purchases: Array(days.size).fill(0) });
           }
           daily.get(row.storeId)![series === 'visits' ? 'views' : 'purchases'][dayIndex.get(dayKey)!]++;
+          // The hash is already scoped to its store; the prefix keeps that true for any hash.
+          const person = series === 'visits' && row.ipHash ? `${row.storeId}:${row.ipHash}` : null;
+          if (person) {
+            // Like each store's own report: a person counts in the device of their first visit.
+            if (!total.ips.has(person)) devices[device as keyof typeof devices].people++;
+            daily.get(row.storeId)!.people[dayIndex.get(dayKey)!].add(person);
+          }
           for (const target of [total, day, stores.get(row.storeId)!]) {
             if (series === 'visits') {
               target.views++;
               if (row.page === 'landing') target.landingViews++;
               else target.checkoutViews++;
+              if (person) { target.ips.add(person); target[row.page === 'landing' ? 'landingIps' : 'checkoutIps'].add(person); }
             } else {
               target.purchases++;
               if (!row.postPurchase) target.checkoutPurchases++;
@@ -231,9 +244,12 @@ export const globalReport = action({
       }
     }
     return {
-      asOf, total, devices,
-      days: Array.from(days, ([day, metrics]) => ({ day, ...metrics })),
-      stores: Array.from(stores, ([storeId, metrics]) => ({ storeId, ...metrics, daily: daily.get(storeId)! })),
+      asOf, total: serialize(total), devices,
+      days: Array.from(days, ([day, metrics]) => ({ day, ...serialize(metrics) })),
+      stores: Array.from(stores, ([storeId, metrics]) => {
+        const { views, people, purchases } = daily.get(storeId)!;
+        return { storeId, ...serialize(metrics), daily: { views, people: people.map(ips => ips.size), purchases } };
+      }),
     };
   },
 });

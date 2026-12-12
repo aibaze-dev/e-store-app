@@ -1,9 +1,10 @@
+import { stripeAmount } from '../../shared/currencies.js';
 import { CHECKOUT_DEFAULTS } from '../../shared/checkout-copy.js';
 
 // Payment data stays inside Stripe Elements; only contact details reach this helper.
 // Without `buyer` (post-purchase) the session already knows who pays; only a missing email is sent.
 export async function confirmCheckout(checkout, buyer, expected, onInitiate, email = '', copy = CHECKOUT_DEFAULTS) {
-  if (checkout.total.total.minorUnitsAmount !== expected.total || checkout.currency.toUpperCase() !== expected.currency.toUpperCase()) {
+  if (checkout.total.total.minorUnitsAmount !== stripeAmount(expected.total, expected.currency) || checkout.currency.toUpperCase() !== expected.currency.toUpperCase()) {
     return { type: 'error', error: { message: copy.changedError } };
   }
   if (!buyer) {

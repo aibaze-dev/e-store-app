@@ -164,6 +164,7 @@ export default function Quiz({ subdomain, view }) {
   // Before the session arrives, the published quiz or the store already tell the language.
   const language = data?.language ?? view?.store?.language;
   const copy = quizCopy(data?.quiz ?? config, language);
+  useEffect(() => { document.documentElement.lang = copy.locale; }, [copy.locale]);
   if (config === null) return <p className="p-8">{copy.unavailable}</p>;
   if (!data) return <QuizLoader identity={config?.identity} copy={copy} error={error} onRetry={() => setRetry(n => n + 1)} />;
   return <QuizPlayer quiz={data.quiz} session={data.session} view={view} language={language} onCommand={command} onCheckout={checkout} busy={busy} error={error} />;

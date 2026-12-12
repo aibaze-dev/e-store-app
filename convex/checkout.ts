@@ -1,3 +1,4 @@
+import { hasPreviousCurrencySession } from './lib/post_purchase';
 import { checkoutRecord, forStore, isLiveSales, purchaseContent } from './lib/landing_records';
 import { authorizedSession } from './quizzes';
 import { ConvexError, v } from 'convex/values';
@@ -12,6 +13,7 @@ import { queuePushoverAlert } from './pushover';
 import { fail } from './lib/validation';
 import { buyerFields } from './lib/buyer_email';
 import { clientIp } from './lib/request_ip';
+import { fromStripeAmount, stripeAmount } from '../shared/currencies.js';
 import { paymentLocale as stripeLocale } from '../shared/checkout-copy.js';
 import { normalizeIp } from './lib/analytics_ip';
 import { attributionMetadata, cleanAttribution } from '../shared/attribution.js';
@@ -85,6 +87,9 @@ async function openOrder(ctx: MutationCtx, input: {
   if (existing) {
     if (Boolean(existing.finalDownsell) !== Boolean(input.finalDownsell) || Boolean(existing.downsell) !== Boolean(input.downsell) || existing.storeId !== input.store._id || existing.parentOrderId !== input.parentOrderId || existing.quizSessionId !== input.quizSessionId || (existing.origin ?? 'direct') !== (input.origin ?? 'direct')) {
       fail('Esta compra ya fue procesada. Recargá la página para empezar otra.');
+    }
+    if (input.parentOrderId && existing.currency.toUpperCase() !== input.store.currency.toUpperCase()) {
+      fail('La moneda de la oferta cambió. Iniciá un nuevo intento.');
     }
     return await reopen(ctx, existing, input.landing.subdomain, input.retry);
   }
@@ -178,6 +183,7 @@ export const createPostPurchaseOrder = internalMutation({
     if (!store || !landing || store.status !== 'active') fail('Esta oferta ya no está disponible.');
     const children = await ctx.db.query('orders').withIndex('by_parent', q => q.eq('parentOrderId', parent._id)).collect();
     if (children.some(child => child.status === 'paid' || child.status === 'refunded' || child.status === 'needs_review')) fail('Ya compraste esta oferta.');
+    if (await hasPreviousCurrencySession(ctx, children, store.currency)) fail('Hay una sesión de pago abierta en otra moneda.');
     // Another tab (or a reload) that already opened this offer shares its order, and with it
     // the same Stripe session, so the buyer can only pay it once.
     const stage = args.finalDownsell ? 'final' : args.downsell ? 'downsell' : 'offer';
@@ -321,7 +327,7 @@ async function offerAlreadyBought(ctx: MutationCtx, order: Doc<'orders'> | null)
 
 async function applyPayment(ctx: MutationCtx, transaction: Doc<'transactions'>, event: PaidEvent): Promise<Outcome> {
   const stripeIds = { stripeCheckoutSessionId: event.sessionId, stripePaymentIntentId: event.paymentIntentId };
-  const charged = { amount: event.amountTotal ?? 0, currency: (event.currency ?? '').toUpperCase() };
+  const charged = { amount: fromStripeAmount(event.amountTotal ?? 0, event.currency), currency: (event.currency ?? '').toUpperCase() };
   const order = await ctx.db.get(transaction.orderId);
   let status: 'paid' | 'needs_review' | 'refunded';
   let reviewReason: Doc<'transactions'>['reviewReason'];
@@ -335,7 +341,7 @@ async function applyPayment(ctx: MutationCtx, transaction: Doc<'transactions'>, 
       return 'rejected';
     }
     status = 'needs_review'; reviewReason = 'late';
-  } else if (event.amountTotal !== transaction.amount || event.currency?.toUpperCase() !== transaction.currency.toUpperCase()) {
+  } else if (event.amountTotal !== stripeAmount(transaction.amount, transaction.currency) || event.currency?.toUpperCase() !== transaction.currency.toUpperCase()) {
     status = 'needs_review'; reviewReason = 'amount';
   } else if (await offerAlreadyBought(ctx, order)) {
     status = 'needs_review'; reviewReason = 'duplicate';

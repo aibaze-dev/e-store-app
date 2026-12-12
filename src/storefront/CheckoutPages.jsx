@@ -1,5 +1,6 @@
 import { postLabels, backPopupConfig, offerProductText, purchaseText } from '../../shared/purchase-copy.js';
 import { checkoutConfig, checkoutText } from '../../shared/checkout-copy.js';
+import { storeLocale } from '../../shared/languages.js';
 import { viewLanguage } from '../../shared/landing-copy.js';
 import { readQuizToken } from './quiz-session.js';
 import { PurchaseResult, Video } from '@/templates/PostPurchaseContent.jsx';
@@ -419,6 +420,7 @@ function PurchaseThankYou({ sessionId, via, subdomain }) {
     setPhase('done');
   }
   const presentation = delivery?.presentation ?? { accentColor: context?.content?.style?.accentColor, ...context?.content?.footer, postLabels: context?.content?.postLabels, language: context?.store?.language ?? '' };
+  useEffect(() => { document.documentElement.lang = storeLocale(presentation.language); }, [presentation.language]);
   const paid = delivery?.status === 'paid';
   const deliveries = delivery?.deliveries ?? [];
   const product = delivery?.items?.find(item => item.role === 'main') ?? delivery?.items?.[0];
@@ -427,6 +429,6 @@ function PurchaseThankYou({ sessionId, via, subdomain }) {
   const entrance = !paid || celebrating ? '' : `is-entering${handoff ? ' is-handoff' : ''}`;
   return <PurchaseResult status={sessionId && delivery === undefined ? 'loading' : delivery?.status ?? 'missing'} presentation={presentation} storeName={delivery?.storeName ?? context?.store?.name} emailed={delivery?.emailed} deliveries={deliveries} order={paid ? { items: delivery.items, total: delivery.total, currency: delivery.currency } : null} entrance={entrance} supportChat={supportChat}>
     {paid && phase !== 'done' && <PurchaseCelebration productName={product?.name ?? ''} coverUrl={cover} presentation={presentation} onExitStart={() => { setHandoff(true); setPhase('leaving'); }} onDone={finishCelebration} />}
-    {paid && phase === 'done' && delivery.postPurchaseOffer && <PostPurchaseModal offer={delivery.postPurchaseOffer} currency={delivery.currency} sessionId={sessionId} via={via} accentColor={presentation.accentColor} />}
+    {paid && phase === 'done' && delivery.postPurchaseOffer && <PostPurchaseModal key={delivery.postPurchaseOffer.currency} offer={delivery.postPurchaseOffer} sessionId={sessionId} via={via} accentColor={presentation.accentColor} />}
   </PurchaseResult>;
 }

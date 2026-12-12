@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from './api';
 import { backend, signedIn, product, claudeReply } from './helpers';
 import { createQuizTemplate, newStep, validateQuiz } from '../shared/quiz.js';
+import { quizCopy } from '../shared/quiz-copy.js';
 import { withImagePlan } from '../convex/lib/quiz_images';
 import { generateQuizImages, quizImages } from '../src/panel/quiz-images.js';
 
@@ -152,15 +153,21 @@ describe('AI quiz images', () => {
       summary: [{ questionIndex: 0, label: 'Experiencia', icon: '🌱' }, { questionIndex: 7, label: 'Fuera', icon: 'x' }], goalsQuestion: 1, goals: ['Cosechar en 6 semanas'],
       features: [{ icon: '📗', title: 'Guía paso a paso' }], mockups: [{ imagePrompt: 'Ebook en una tablet sobre la mesa', imageAlt: 'Ebook en tablet' }],
     };
-    vi.stubGlobal('fetch', vi.fn(async () => claudeReply(JSON.stringify({ ...copy, finalPage, steps }))));
+    const labels = { consent: 'Send me updates by email.', loading: 'Reviewing your answers', loadingItems: ['Almost ready'] };
+    vi.stubGlobal('fetch', vi.fn(async () => claudeReply(JSON.stringify({ ...copy, finalPage, steps, labels }))));
     const quiz = await f.admin.action(api.quiz_wizard.generate, { storeId: f.storeId, quiz: proposal(), audience: 'Principiantes', goal: 'Conocer su experiencia', tone: 'Cercano', length: 3, mode: 'replace' });
     expect(validateQuiz(quiz, true)).toEqual([]);
+    const fixed = quizCopy(quiz, 'en');
+    expect(quiz.identity).toMatchObject({ name: 'Guía de huerto', backText: fixed.back, skipText: fixed.skip });
+    expect(quiz.results[0].buttonText).toBe(fixed.cta);
+    expect(quiz.steps.find(s => s.type === 'contact').consentText).toBe(labels.consent);
+    expect(quiz.steps.find(s => s.type === 'loading').items).toEqual(labels.loadingItems);
     const blocks = quiz.results[0].blocks, of = type => blocks.find(b => b.type === type);
     expect(blocks.map(b => b.type)).toEqual(['nowAfter', 'gauge', 'stats', 'planSummary', 'goals', 'features', 'guarantee', 'offer']);
     expect(of('nowAfter').metrics).toEqual([{ label: 'Confianza', now: 1, after: 5 }]);
     expect(of('gauge').ranges.map(r => [r.min, r.tone])).toEqual([[1, 'info'], [2, 'good'], [3, 'good']]);
     expect(of('stats').items[0]).toMatchObject({ total: 12, filled: 12, display: 'icons' });
-    expect(of('planSummary')).toMatchObject({ title: '{{contact:name}}, tu plan de huerta está *listo*', items: [{ label: 'Experiencia' }] });
+    expect(of('planSummary')).toMatchObject({ title: '{{contact:name}}, your plan is ready', items: [{ label: 'Experiencia' }] });
     expect(of('goals').stepId).toBe(quiz.steps.find(s => s.type === 'multiple').id);
     // 3 questions + cover + now + after + 1 mockup; no generic result image when the page has its own.
     const images = quizImages(quiz);

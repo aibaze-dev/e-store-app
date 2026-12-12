@@ -8,7 +8,7 @@ import LiveAnalytics from './LiveAnalytics.jsx';
 import PeriodAnalytics from './PeriodAnalytics.jsx';
 import AnalyticsCharts from './AnalyticsCharts.jsx';
 import CampaignAnalytics from './CampaignAnalytics.jsx';
-import MetaAdsSection from './MetaAdsSection.jsx';
+import MetaAdsSection, { MarketAdSummary, useMetaAds } from './MetaAdsSection.jsx';
 import { api } from '@/lib/api.js';
 import { errorText, formatDate } from '@/lib/format.js';
 import business from '@/config/businessData.json';
@@ -34,7 +34,7 @@ const rollingHours = { '3h': 3, '12h': 12 };
 
 // One line under the buttons so each period says exactly which dates it covers.
 function periodNote(preset, custom, valid) {
-  if (rollingHours[preset]) return 'Visitas y compras por hora. Se actualiza cada minuto.';
+  if (rollingHours[preset]) return 'Personas y compras por hora. Se actualiza cada minuto.';
   if (preset === '1') return `${dayLabel(presetRange(1).to)}, desde las 00:00. Se actualiza cada minuto.`;
   if (preset === 'all') return 'Desde el día en que se creó la tienda hasta hoy.';
   if (preset === 'custom') return valid ? `Del ${dayLabel(custom.from)} al ${dayLabel(custom.to)}, ambos incluidos.` : '';
@@ -177,6 +177,8 @@ function AnalyticsPage({ store, globalView }) {
   const [custom, setCustom] = useState(() => presetRange(7));
   const [refresh, setRefresh] = useState(0);
   const history = useReport({ storeId: store?._id, preset: 'all', enabled: isAuthenticated && !globalView && Boolean(store), refresh });
+  const showAds = isAuthenticated && !globalView && Boolean(store);
+  const ads = useMetaAds(store, history, showAds);
   const historical = preset === 'custom';
   const valid = !historical || validRange(custom.from, custom.to);
   const from = historical ? custom.from : undefined;
@@ -189,10 +191,11 @@ function AnalyticsPage({ store, globalView }) {
       <div className="min-w-0 space-y-1.5">
         <p className="flex items-center gap-2 text-sm font-medium text-muted-foreground"><Store className="size-4 shrink-0" aria-hidden="true" /><span className="break-words">{globalView ? 'Recursos globales' : store.name}</span></p>
         <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{globalView ? 'Analíticas generales' : 'Analíticas'}</h1>
-        {globalView && <p className="text-sm leading-6 text-muted-foreground">Visitas y ventas de todas tus tiendas, con la facturación en la moneda original de cada pago.</p>}
+        {globalView && <p className="text-sm leading-6 text-muted-foreground">Personas y ventas de todas tus tiendas, con la facturación en la moneda original de cada pago.</p>}
       </div>
       <Button size="icon" variant="outline" disabled={!valid} onClick={() => setRefresh(value => value + 1)} aria-label="Actualizar período" title="Actualizar período"><RefreshCw aria-hidden="true" /></Button>
     </header>
+    {showAds && <MarketAdSummary ads={ads} history={history} />}
     {isAuthenticated && <LiveAnalytics storeId={globalView ? undefined : store._id} />}
     <section aria-label="Seleccionar período" className="space-y-2">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -213,6 +216,6 @@ function AnalyticsPage({ store, globalView }) {
     </section>
     {isAuthenticated && globalView && <RecentSales />}
     {valid && (isAuthenticated ? <PeriodReport key={[preset, from, to, refresh].join('/')} store={store} globalView={globalView} preset={preset} from={from} to={to} history={history} /> : <PageSkeleton label="Conectando con las analíticas" />)}
-    {isAuthenticated && !globalView && <MetaAdsSection store={store} history={history} />}
+    {showAds && <MetaAdsSection ads={ads} history={history} />}
   </div>;
 }

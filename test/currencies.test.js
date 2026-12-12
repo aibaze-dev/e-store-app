@@ -6,14 +6,14 @@ import { majorAmount, storefrontMoney } from '../src/lib/storefront-money.js';
 // Stripe's zero-decimal currencies (docs.stripe.com/currencies#zero-decimal). Every other
 // currency in our list is charged by Stripe in cents. A mismatch charges 100x more or less.
 const STRIPE_ZERO_DECIMAL = new Set(['BIF', 'CLP', 'DJF', 'GNF', 'JPY', 'KMF', 'KRW', 'MGA', 'PYG', 'RWF', 'UGX', 'VND', 'VUV', 'XAF', 'XOF', 'XPF']);
-// Stripe's special cases (ISK, HUF, TWD, UGX) need rules we do not implement.
-const STRIPE_SPECIAL = new Set(['ISK', 'HUF', 'TWD', 'UGX']);
+// Special cases still unsupported. HUF charges use two decimals and ISK is encoded at the API boundary.
+const STRIPE_SPECIAL = new Set(['TWD', 'UGX']);
 
 describe('currency decimals', () => {
   it('match how Stripe counts the minor unit of every listed currency', () => {
     for (const { code, digits } of CURRENCIES) {
       expect(STRIPE_SPECIAL.has(code), code).toBe(false);
-      expect(digits, code).toBe(STRIPE_ZERO_DECIMAL.has(code) ? 0 : 2);
+      expect(digits, code).toBe(STRIPE_ZERO_DECIMAL.has(code) || code === 'ISK' ? 0 : 2);
       expect(currencyDigits(code), code).toBe(digits);
     }
   });
@@ -47,7 +47,8 @@ describe('currency decimals', () => {
 
   it('format every listed currency with its full decimals', () => {
     for (const { code, digits } of CURRENCIES) {
-      const text = formatCurrency(123456, code);
+      // Bengali digits are intentional. Normalize glyphs only for the precision assertion.
+      const text = formatCurrency(123456, code).replace(/[০-৯]/g, digit => String(digit.charCodeAt(0) - 0x09e6));
       expect(text, code).toMatch(digits ? /1[.,\s  ]?234[.,]56/ : /123[.,\s  ]456(?![.,]\d)/);
     }
   });
@@ -70,9 +71,9 @@ describe('price formatting', () => {
     expect(formatMoney(2700, 'USD')).toBe('USD 27.00');
   });
 
-  it('keeps showing codes saved before the list existed', () => {
-    expect(isSupportedCurrency('JPY')).toBe(false);
-    expect(storefrontMoney(2700, 'JPY')).toBe('¥2,700');
+  it('charges whole yen without scaling', () => {
+    expect(isSupportedCurrency('JPY')).toBe(true);
+    expect(storefrontMoney(2700, 'JPY')).toMatch(/^[¥￥]2,700$/);
     expect(majorAmount(2700, 'JPY')).toBe(2700);
   });
 });

@@ -2,7 +2,7 @@ import { cleanContent } from '../landings';
 import { fail } from './validation';
 import { normalizeContent } from '../../src/templates/content.js';
 import { isCopyKey, placeholders } from '../../shared/translate.js';
-import { isStoreLanguage, STORE_LANGUAGE_CHOICES } from '../../shared/languages.js';
+import { isStoreLanguage, STORE_LANGUAGE_CHOICES, stripeLanguage } from '../../shared/languages.js';
 import { NOTICE_REGION_BY_LANGUAGE } from '../../shared/landing-copy.js';
 import { isDefaultText, moveContent, tieContent } from '../../shared/locales/index.js';
 import type { landingContent } from '../schema';
@@ -126,7 +126,7 @@ export function applyLandingJson(base: Content, raw: Fields, icons: string[], la
   }
   if (raw.language !== undefined) {
     if (typeof raw.language !== 'string' || !isStoreLanguage(raw.language)) fail(`Idioma no válido. Usá ${STORE_LANGUAGE_CHOICES}.`);
-    if (result.checkout.paymentLocale !== 'auto') result.checkout.paymentLocale = raw.language;
+    if (result.checkout.paymentLocale !== 'auto') result.checkout.paymentLocale = stripeLanguage(raw.language);
     result.activity.noticeRegion = NOTICE_REGION_BY_LANGUAGE[raw.language as keyof typeof NOTICE_REGION_BY_LANGUAGE];
     // What the chat was not asked to write, and what it left as it was, follows the new language.
     result = moveContent(result, language, raw.language);

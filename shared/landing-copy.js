@@ -1,5 +1,5 @@
 import { STORE_LANGUAGES } from './languages.js';
-import { ENGLISH, LOCALES, defaultTexts, translations, withValues } from './locales/index.js';
+import { ENGLISH, LOCALES, defaultTexts, byLanguage, withValues } from './locales/index.js';
 
 // English defaults, for content that has no store to follow. A store's own texts start in its
 // language (`sections` and `notice` in shared/locales) and stay tied to it: locales/index.js.
@@ -29,8 +29,8 @@ export const noticeRegion = value => Object.hasOwn(NOTICE_REGIONS, value ?? '') 
 
 // The verified seal and the purchase notice follow the store's language while their text is
 // still the English default; a text the seller rewrote or translated is shown as written.
-export const LOCALIZED_DEFAULTS = Object.fromEntries(Object.entries(translations('notice')).map(([code, notice]) => [code,
-  Object.fromEntries(Object.entries(ENGLISH.notice).map(([key, english]) => [english, notice[key]]))]));
+export const LOCALIZED_DEFAULTS = byLanguage(({ notice }) =>
+  Object.fromEntries(Object.entries(ENGLISH.notice).map(([key, english]) => [english, notice[key]])), false);
 export const localizedDefault = (text, language) => LOCALIZED_DEFAULTS[language]?.[text] ?? text;
 // A store saved before languages existed falls back to the language chosen for the payment form.
 export const viewLanguage = view => view?.store?.language ?? view?.content?.checkout?.paymentLocale;

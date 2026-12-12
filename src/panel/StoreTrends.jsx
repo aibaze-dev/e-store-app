@@ -62,7 +62,7 @@ export default function StoreTrends({ stores, data }) {
   return <section className="dashboard-card space-y-5 p-5 sm:p-6" aria-labelledby="store-trends-heading">
     <div className="space-y-1">
       <h2 id="store-trends-heading" className="flex items-center gap-2 text-lg font-semibold tracking-tight"><TrendingUp size={19} aria-hidden="true" />Tiendas día a día</h2>
-      <p className="max-w-2xl text-sm leading-6 text-muted-foreground">Elegí hasta {MAX_COMPARED_STORES} tiendas para seguir sus visitas y compras pagas por día.{rest > 0 && ' El resto se suma en «Otras tiendas».'}{full && ' Para sumar otra, quitá una de las elegidas.'}</p>
+      <p className="max-w-2xl text-sm leading-6 text-muted-foreground">Elegí hasta {MAX_COMPARED_STORES} tiendas para seguir cuántas personas llegaron y sus compras pagas por día.{rest > 0 && ' El resto se suma en «Otras tiendas».'}{full && ' Para sumar otra, quitá una de las elegidas.'}</p>
     </div>
     <div role="group" aria-label="Tiendas en los gráficos" className="flex flex-wrap gap-2">
       {active.map(({ store }) => {
@@ -80,9 +80,9 @@ export default function StoreTrends({ stores, data }) {
       {rest > 0 && <span className="flex min-h-11 items-center gap-2 px-2 text-xs text-muted-foreground"><i aria-hidden="true" className="w-4 border-t-2 border-dashed" style={{ borderColor: OTHERS.color }} />Otras tiendas ({rest})</span>}
     </div>
     <div className="grid gap-6 lg:grid-cols-2">
-      <DailyChart title="Visitas por día" icon={Eye} series={series} points={storeDailyPoints(data.days, data.stores, ids, 'views')} />
+      <DailyChart title="Personas por día" icon={Eye} series={series} points={storeDailyPoints(data.days, data.stores, ids, 'people')} />
       <DailyChart title="Compras pagas por día" icon={ShoppingBag} series={series} points={storeDailyPoints(data.days, data.stores, ids, 'purchases')} />
     </div>
-    <p className="border-t pt-3 text-xs leading-5 text-muted-foreground">Las visitas suman landing, quiz y checkout. Las compras se cuentan por fecha de pago e incluyen las ofertas post-compra. Tocá un día o pasá el mouse para ver el valor de cada tienda; los totales del período están en «Comparar tiendas».</p>
+    <p className="border-t pt-3 text-xs leading-5 text-muted-foreground">Las personas son únicas por tienda y por día, entre landing, quiz y checkout. Las compras se cuentan por fecha de pago e incluyen las ofertas post-compra. Tocá un día o pasá el mouse para ver el valor de cada tienda; los totales del período están en «Comparar tiendas».</p>
   </section>;
 }

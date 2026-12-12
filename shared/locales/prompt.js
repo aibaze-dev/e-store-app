@@ -49,7 +49,7 @@ export function addLanguagePrompt(input) {
 
 Datos del idioma
 - Nombre en español: ${name}
-- Código: ${code} (ISO 639-1; también es el \`locale\` que recibe el formulario de pago de Stripe)
+- Código del idioma de tienda (ISO 639-1) ${code}
 - País o variante: ${variant || 'la más usada en comercio electrónico; decime cuál elegís'}
 - Trato al lector: ${address}
 - Moneda sugerida para sus tiendas: ${currency || 'la del país principal; decime cuál elegís'}${notes ? `\n- Notas: ${notes}` : ''}
@@ -58,7 +58,7 @@ Qué hacer
 1. Leé «Agregar un idioma de tienda» en README.md y el encabezado de \`shared/locales/index.js\`.
 2. Creá \`shared/locales/${code}.js\` con la misma estructura que \`shared/locales/en.js\`: las mismas secciones, en el mismo orden, con las mismas claves. Empezá con un comentario que diga la variante, el trato y las reglas de gramática que seguiste.
 3. Completá \`meta\`: \`name\` (en español), \`flag\`, \`nativeName\`, \`locale\` (BCP 47), \`currency\`, \`variant\` (variante y trato, en español, como lo lee el prompt del traductor), \`translationNote\` si el idioma tiene una regla que el traductor no puede adivinar, y \`noticeRegion\` con \`code\`, \`label\`, 12 nombres de persona y 12 ciudades reales de donde se habla.
-4. Registralo en \`LOCALES\` de \`shared/locales/index.js\` (import y entrada). No hay ninguna otra lista de idiomas que tocar.
+4. Registralo en \`LOCALES\` de \`shared/locales/index.js\` (import y entrada). El idioma de pago se verifica por separado.
 5. Traducí las ${TEXT_SECTIONS.length} secciones de textos (${TEXT_COUNT} textos):
 ${TEXT_SECTIONS.map(({ name: section, texts, note }) => `   - \`${section}\` (${texts})${note ? `: ${note}` : ''}`).join('\n')}
 
@@ -73,7 +73,7 @@ Reglas de traducción
 
 Antes de terminar
 - Moneda: si ${currency || 'la moneda elegida'} no está en \`shared/currencies.js\`, agregala con los decimales que usa Stripe y el \`locale\` con el que se escriben sus precios, y su test.
-- Stripe: confirmá que acepta \`${code}\` como \`locale\` del formulario de pago. Si no lo acepta, avisame antes de seguir.
+- Stripe: confirmá que acepta \`${code}\` como \`locale\` del formulario de pago. Si también lo acepta Stripe.js, sumalo a STRIPE_CODES en shared/languages.js. En caso contrario, mantené el pago en inglés.
 - Corré \`pnpm test\`: \`test/languages.test.js\` nombra cada texto que falte o que tenga marcadores distintos. Después corré \`pnpm build\`.
 - Sumá el idioma a la lista de «Idiomas de tienda» del README.
 - No despliegues ni hagas commit sin que te lo pida.

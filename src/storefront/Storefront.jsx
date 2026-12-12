@@ -89,6 +89,10 @@ function LandingRoutes({ subdomain, via }) {
   // checkout. The campaign parameters travel along.
   const location = useLocation();
   const { search, hash } = location;
+  const quizRoute = /\/quiz(?:\/|$)/.test(location.pathname);
+  useEffect(() => {
+    if (!quizRoute && store) document.documentElement.lang = storeLocale(store.language);
+  }, [quizRoute, store?.language, Boolean(store)]);
   const fallback = view?.home === 'quiz' || view?.home === 'checkout' ? <Navigate to={{ pathname: view.home, search, hash }} replace /> : unavailable;
   // Recordings of the funnel of a store that exists: landing, quiz, checkout and offer.
   const exists = Boolean(landing || view);

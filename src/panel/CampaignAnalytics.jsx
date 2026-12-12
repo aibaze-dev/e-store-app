@@ -11,13 +11,13 @@ import { SOURCE_DIMENSIONS, filterByCampaign, groupSources, sortSources, topSour
 const number = new Intl.NumberFormat(business.locale);
 const percent = new Intl.NumberFormat('es-AR', { style: 'percent', maximumFractionDigits: 1 });
 const COLUMNS = [
-  ['landingViews', 'Visitas a la landing'], ['checkoutViews', 'Visitas al checkout'], ['purchases', 'Compras'],
+  ['landingPeople', 'Personas en la landing'], ['checkoutPeople', 'Personas en el checkout'], ['purchases', 'Compras'],
   ['conversion', 'Conversión'], ['revenue', 'Facturación'],
 ];
 // The question this report answers first: which one brings more of each.
-const LEADERS = [['landingViews', 'Más visitas a la landing'], ['checkoutViews', 'Más visitas al checkout'], ['purchases', 'Más compras']];
+const LEADERS = [['landingPeople', 'Más personas en la landing'], ['checkoutPeople', 'Más personas en el checkout'], ['purchases', 'Más compras']];
 
-// Visits, purchases and revenue of the period by the campaign parameters of the ad link.
+// People, purchases and revenue of the period by the campaign parameters of the ad link.
 export default function CampaignAnalytics({ sources = [], currency }) {
   const selectId = useId();
   const [dimension, setDimension] = useState('ad');
@@ -78,14 +78,14 @@ export default function CampaignAnalytics({ sources = [], currency }) {
               {parents(row).length > 0 && <span className="block text-xs text-muted-foreground">{parents(row).join(' › ')}</span>}
               {row.id && row.id !== row.name && <span className="block text-xs tabular-nums text-muted-foreground">ID {row.id}</span>}</>
             : <span className="text-muted-foreground">Sin campaña</span>}</TableCell>
-          <TableCell className="text-right tabular-nums">{number.format(row.landingViews)}</TableCell>
-          <TableCell className="text-right tabular-nums">{number.format(row.checkoutViews)}</TableCell>
+          <TableCell className="text-right tabular-nums">{number.format(row.landingPeople)}</TableCell>
+          <TableCell className="text-right tabular-nums">{number.format(row.checkoutPeople)}</TableCell>
           <TableCell className="text-right font-semibold tabular-nums text-[var(--order-paid)]">{number.format(row.purchases)}</TableCell>
-          <TableCell className="text-right tabular-nums">{row.landingViews > 0 ? percent.format(row.purchases / row.landingViews) : '—'}</TableCell>
+          <TableCell className="text-right tabular-nums">{row.landingPeople > 0 ? percent.format(row.purchases / row.landingPeople) : '—'}</TableCell>
           <TableCell className="text-right whitespace-nowrap tabular-nums">{revenue(row)}</TableCell>
         </TableRow>)}</TableBody>
       </Table></div>
-      <p className="border-t pt-3 text-xs leading-5 text-muted-foreground">El nombre del anuncio llega en <code>utm_content</code> y su ID en <code>ad_id</code>; los anuncios se distinguen por ID y se muestran por nombre. Cada visita y cada compra se asignan al último enlace de anuncio que abrió esa persona en los últimos 7 días. «Sin campaña» reúne los accesos directos y los enlaces sin parámetros. Las compras son pedidos principales pagados; la facturación incluye las ofertas post-compra. La conversión compara compras con visitas a la landing del período.</p>
+      <p className="border-t pt-3 text-xs leading-5 text-muted-foreground">El nombre del anuncio llega en <code>utm_content</code> y su ID en <code>ad_id</code>; los anuncios se distinguen por ID y se muestran por nombre. Cada persona cuenta una sola vez en el período, en el enlace de su primera visita; las visitas y las compras llevan el último enlace de anuncio que abrió en los últimos 7 días. «Sin campaña» reúne los accesos directos y los enlaces sin parámetros. Las compras son pedidos principales pagados; la facturación incluye las ofertas post-compra. La conversión compara compras con personas que vieron la landing en el período.</p>
     </>}
   </section>;
 }

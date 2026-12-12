@@ -6,7 +6,7 @@
 // Keys whose string values are structure, not copy.
 const SKIP_KEYS = new Set([
   'id', 'type', 'template', 'layout', 'imageLayout', 'mode', 'ref', 'operator', 'op', 'tone', 'display',
-  'format', 'timerMode', 'paymentLocale', 'noticeRegion', 'color', 'background', 'textColor', 'accentColor',
+  'format', 'timerMode', 'paymentLocale', 'compareAtCurrency', 'noticeRegion', 'color', 'background', 'textColor', 'accentColor',
   'icon', 'unitIcon', 'exitEmoji', 'supportEmail', 'stepId', 'optionId', 'resultId', 'language',
 ]);
 const STRUCTURAL = /(url|Id|Ids)$/i;

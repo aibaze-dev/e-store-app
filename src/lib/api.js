@@ -2,6 +2,7 @@ import { makeFunctionReference as ref } from 'convex/server';
 
 // Function references by name, so the build does not depend on generated bindings.
 export const api = {
+  currencies: { status: ref('currencies:status'), refresh: ref('currencies:refresh') },
   projectBrief: { open: ref('project_brief:open'), submit: ref('project_brief:submit') },
   media: { uploadUrl: ref('media:uploadUrl'), finalize: ref('media:finalize'), videoLibrary: ref('media:videoLibrary'), logoLibrary: ref('media:logoLibrary') },
   quizzes: Object.fromEntries(['get','save','publish','publicConfig','start','recover','saveAnswer','sessions','detail','remove','funnel','resultArrival','checkoutArrival','checkoutContact','imageUploadUrl','imageUrl','cloneSources','cloneProposal'].map(name=>[name,ref(`quizzes:${name}`)])),

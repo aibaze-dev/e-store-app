@@ -1,5 +1,6 @@
 import { lazy, Suspense, useLayoutEffect } from 'react';
 import { BrowserRouter, Link, Route, Routes, useLocation, useParams } from 'react-router-dom';
+import { loadPanelLanguages } from './lib/lazy-locale.js';
 import Storefront from './storefront/Storefront.jsx';
 import { resolveSubdomain } from './lib/site.js';
 import { Button } from './components/ui/button';
@@ -12,7 +13,11 @@ reloadOnStaleBuild();
 // Public landings ship in the first download; the panel, the access page and the artifacts
 // are fetched only when their route is opened.
 const AccessPage = lazy(() => import('./pages/AccessPage.jsx'));
-const Panel = lazy(() => import('./panel/Panel.jsx'));
+const Panel = lazy(async () => {
+  // Panel actions can read any language outside render (translation, import, previews).
+  const [panel] = await Promise.all([import('./panel/Panel.jsx'), loadPanelLanguages()]);
+  return panel;
+});
 const ArtifactPage = lazy(() => import('./artifacts/ArtifactPage.jsx'));
 const routeFallback = <main className="mx-auto max-w-2xl px-5 py-10 sm:px-6"><PageSkeleton /></main>;
 
@@ -45,7 +50,7 @@ export default function App() {
   return <InternalThemeProvider><BrowserRouter>
     <DocumentLanguage subdomain={subdomain} />
     {subdomain
-      ? <Routes><Route path="/*" element={<Storefront subdomain={subdomain} via="subdomain" />} /></Routes>
+      ? <Suspense fallback={<PageSkeleton label={null} />}><Routes><Route path="/*" element={<Storefront subdomain={subdomain} via="subdomain" />} /></Routes></Suspense>
       : <Suspense fallback={routeFallback}><Routes>
         <Route path="/" element={<AccessPage />} />
         <Route path="/panel/*" element={<Panel />} />

@@ -61,6 +61,19 @@ describe('starting a landing from another store', () => {
     expect(to.purchaseDraft).toEqual(published);
     expect(to).toMatchObject({ name: 'Nueva', subdomain: 'nueva', tracking: { metaPixelIds: [] } });
     expect(to.purchasePublished).toBeUndefined();
+
+    await t.run(ctx => ctx.db.insert('stripeCurrencies', { country: 'US', codes: ['JPY'], checkedAt: Date.now() }));
+    await admin.mutation(api.stores.update, {
+      id: target, name: to.name, status: to.status, language: 'ja', currency: 'JPY', tracking: { metaPixelIds: to.tracking.metaPixelIds },
+      offer: { ...to.offer, price: 2990, compareAtPrice: 4990, bonuses: [{ productId: bonus, referenceValue: 500 }],
+        upsells: [{ productId: extra, price: 790, displayOrder: 0 }] },
+      postPurchase: { ...to.postPurchase, price: 1400 },
+    });
+    expect(await t.run(ctx => ctx.db.get(target))).toMatchObject({
+      language: 'ja', currency: 'JPY', offer: { price: 2990, upsells: [{ price: 790 }] },
+      postPurchase: { price: 1400 }, checkout: { upsellReferences: [] },
+    });
+    expect(await t.run(ctx => ctx.db.get(source))).toEqual(from);
   });
 
   it('copies the whole published buyer journey, including inherited copy and store-specific product text', async () => {

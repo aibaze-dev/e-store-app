@@ -102,7 +102,8 @@ describe('browser memory of the last ad link', () => {
 
 describe('campaign report', () => {
   const day = '2026-11-20';
-  const view = (page, attribution) => ({ _id: crypto.randomUUID(), _creationTime: 1, day, page, ipHash: 'ip', ...(attribution ? { attribution } : {}) });
+  // Each view is a different person unless it says whose it is.
+  const view = (page, attribution, ipHash = crypto.randomUUID()) => ({ _id: crypto.randomUUID(), _creationTime: 1, day, page, ipHash, ...(attribution ? { attribution } : {}) });
   const sale = (amount, attribution, postPurchase = false) => ({ day, amount, currency: 'USD', postPurchase, ...(attribution ? { attribution } : {}) });
   function sources() {
     const report = createReport(day, day);
@@ -115,11 +116,11 @@ describe('campaign report', () => {
     const rows = sources();
     expect(rows).toHaveLength(3);
     expect(groupSources(rows, 'campaign')).toEqual([
-      { key: '["120210000000001"]', id: '120210000000001', name: 'Ventas 🔥 Noviembre', parents: [], landingViews: 3, checkoutViews: 1, purchases: 2, revenue: { USD: 10100 } },
-      { key: '', id: '', name: '', parents: [], landingViews: 1, checkoutViews: 1, purchases: 1, revenue: { USD: 2700 } },
+      { key: '["120210000000001"]', id: '120210000000001', name: 'Ventas 🔥 Noviembre', parents: [], landingViews: 3, checkoutViews: 1, landingPeople: 3, checkoutPeople: 1, purchases: 2, revenue: { USD: 10100 } },
+      { key: '', id: '', name: '', parents: [], landingViews: 1, checkoutViews: 1, landingPeople: 1, checkoutPeople: 1, purchases: 1, revenue: { USD: 2700 } },
     ]);
     const ads = groupSources(rows, 'ad');
-    expect(ads.map(row => [row.name, row.landingViews, row.checkoutViews, row.purchases, row.revenue.USD])).toEqual([
+    expect(ads.map(row => [row.name, row.landingPeople, row.checkoutPeople, row.purchases, row.revenue.USD])).toEqual([
       ['Video testimonio', 2, 1, 1, 7400], ['Carrusel', 1, 0, 1, 2700], ['', 1, 1, 1, 2700],
     ]);
     expect(ads[0].parents).toEqual(['Ventas 🔥 Noviembre', 'Conjunto Mujeres 25-34']);
@@ -147,12 +148,12 @@ describe('campaign report', () => {
     expect(campaigns.map(row => [row.name, row.id])).toEqual([['Ventas 🔥 Noviembre', AD.campaignId], ['Remarketing', REMARKETING.campaignId], ['', '']]);
     const ads = groupSources(filterByCampaign(rows, campaigns[0].key), 'ad');
     // Each ad keeps its name and its ID; other campaigns and visits without campaign stay out.
-    expect(ads.map(row => [row.name, row.id, row.landingViews, row.checkoutViews, row.purchases])).toEqual([
+    expect(ads.map(row => [row.name, row.id, row.landingPeople, row.checkoutPeople, row.purchases])).toEqual([
       ['Video testimonio', AD.adId, 2, 1, 2], ['Carrusel', OTHER_AD.adId, 3, 2, 1], ['Imagen estática', '', 1, 0, 0],
     ]);
-    expect(['landingViews', 'checkoutViews', 'purchases'].map(metric => topSource(ads, metric).name)).toEqual(['Carrusel', 'Carrusel', 'Video testimonio']);
-    expect(sortSources(ads, 'landingViews').map(row => row.name)).toEqual(['Carrusel', 'Video testimonio', 'Imagen estática']);
-    expect(sortSources(ads, 'landingViews', false).map(row => row.name)).toEqual(['Imagen estática', 'Video testimonio', 'Carrusel']);
+    expect(['landingPeople', 'checkoutPeople', 'purchases'].map(metric => topSource(ads, metric).name)).toEqual(['Carrusel', 'Carrusel', 'Video testimonio']);
+    expect(sortSources(ads, 'landingPeople').map(row => row.name)).toEqual(['Carrusel', 'Video testimonio', 'Imagen estática']);
+    expect(sortSources(ads, 'landingPeople', false).map(row => row.name)).toEqual(['Imagen estática', 'Video testimonio', 'Carrusel']);
     expect(sortSources(ads, 'conversion').map(row => row.name)).toEqual(['Video testimonio', 'Carrusel', 'Imagen estática']);
     expect(sortSources(ads, 'revenue').map(row => row.name)).toEqual(['Video testimonio', 'Carrusel', 'Imagen estática']);
     expect(ads.map(row => row.name)).toEqual(['Video testimonio', 'Carrusel', 'Imagen estática']);
@@ -160,12 +161,29 @@ describe('campaign report', () => {
     // Without the filter, ads of the same name in different campaigns are different ads.
     const all = groupSources(rows, 'ad');
     expect(all.filter(row => row.name === 'Carrusel').map(row => [row.id, row.parents[0]])).toEqual([[OTHER_AD.adId, 'Ventas 🔥 Noviembre'], [SAME_NAME.adId, 'Remarketing']]);
-    expect(topSource(all, 'landingViews').name).toBe('Oferta final');
+    expect(topSource(all, 'landingPeople').name).toBe('Oferta final');
     // Visits without campaign never lead, and an empty report has no leader.
-    expect(topSource(groupSources(filterByCampaign(rows, ''), 'ad'), 'landingViews')).toBeNull();
+    expect(topSource(groupSources(filterByCampaign(rows, ''), 'ad'), 'landingPeople')).toBeNull();
     expect(topSource(ads, 'revenue').name).toBe('Video testimonio');
-    expect(topSource(groupSources(filterByCampaign(rows, campaigns[1].key), 'ad'), 'checkoutViews')).toBeNull();
+    expect(topSource(groupSources(filterByCampaign(rows, campaigns[1].key), 'ad'), 'checkoutPeople')).toBeNull();
     expect(filterByCampaign(rows, '["no existe"]')).toEqual([]);
+  });
+
+  it('counts each person once, in the link of their first visit', () => {
+    const report = createReport(day, day);
+    report.add([
+      view('landing', AD, 'ana'), view('landing', AD, 'ana'), view('landing', OTHER_AD, 'ana'), view('checkout', OTHER_AD, 'ana'),
+      view('landing', OTHER_AD, 'beto'), view('landing', undefined, 'beto'), view('landing', AD, null),
+    ].map(({ ipHash, ...row }) => ipHash ? { ...row, ipHash } : row));
+    const { sources: rows, total } = report.finish();
+    const ads = groupSources(rows, 'ad');
+    // Ana reloaded and came back through another ad: one person, counted in the first ad.
+    expect(ads.map(row => [row.name, row.landingViews, row.landingPeople, row.checkoutPeople])).toEqual([
+      ['Carrusel', 2, 1, 1], ['Video testimonio', 3, 1, 0], ['', 1, 0, 0],
+    ]);
+    // People of the links add up to the people of the period; a view without IP is nobody's.
+    expect(total).toMatchObject({ landingViews: 6, landingUniques: 2, checkoutUniques: 1, unknownIpViews: 1 });
+    expect(groupSources(rows, 'campaign').reduce((sum, row) => sum + row.landingPeople, 0)).toBe(total.landingUniques);
   });
 
   it('adds up links beyond the limit in one row instead of growing without bound', () => {
@@ -187,8 +205,8 @@ describe('campaign report', () => {
     const report = createReport(day, day);
     report.add([view('landing', { source: 'newsletter' }), view('landing', { campaign: 'Solo nombre' }), view('landing', { campaign: 'Solo nombre' })]);
     const rows = report.finish().sources;
-    expect(groupSources(rows, 'campaign').map(row => [row.name, row.landingViews])).toEqual([['Solo nombre', 2], ['', 1]]);
-    expect(groupSources(rows, 'source').map(row => [row.name, row.landingViews])).toEqual([['', 2], ['newsletter', 1]]);
+    expect(groupSources(rows, 'campaign').map(row => [row.name, row.landingPeople])).toEqual([['Solo nombre', 2], ['', 1]]);
+    expect(groupSources(rows, 'source').map(row => [row.name, row.landingPeople])).toEqual([['', 2], ['newsletter', 1]]);
     expect(groupSources(rows, 'ad').map(row => [row.name, row.parents])).toEqual([['—', ['Solo nombre', '—']], ['', []]]);
   });
 });
@@ -266,8 +284,9 @@ describe('campaign stored with visits, quiz sessions and orders', () => {
     const today = dateKey(Date.now(), business.timeZone);
     for (const report of [await admin.action(api.analytics.report, { storeId, from: today, to: today }), await admin.action(api.analytics.rollingActivity, { storeId })]) {
       expect(groupSources(report.sources, 'ad')).toEqual([
-        { key: '["120210000000001","120210000000002","120210000000003"]', id: '120210000000003', name: 'Video testimonio', parents: ['Ventas 🔥 Noviembre', 'Conjunto Mujeres 25-34'], landingViews: 1, checkoutViews: 1, purchases: 1, revenue: { USD: 7400 } },
-        { key: '', id: '', name: '', parents: [], landingViews: 1, checkoutViews: 0, purchases: 1, revenue: { USD: 2700 } },
+        { key: '["120210000000001","120210000000002","120210000000003"]', id: '120210000000003', name: 'Video testimonio', parents: ['Ventas 🔥 Noviembre', 'Conjunto Mujeres 25-34'], landingViews: 1, checkoutViews: 1, landingPeople: 1, checkoutPeople: 1, purchases: 1, revenue: { USD: 7400 } },
+        // The same visitor came back without campaign: the visit is counted, the person is not counted twice.
+        { key: '', id: '', name: '', parents: [], landingViews: 1, checkoutViews: 0, landingPeople: 0, checkoutPeople: 0, purchases: 1, revenue: { USD: 2700 } },
       ]);
     }
     const listed = await admin.query(api.orders.list, { storeId });

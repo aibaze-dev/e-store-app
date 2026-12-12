@@ -17,7 +17,7 @@ export async function buildPostPurchaseView(ctx: QueryCtx, store: Doc<'stores'>,
   if (!product) return null;
   const { name, description } = storeProductCopy(product, store.language);
   return {
-    name, description, coverUrl: product.coverUrl, price: config.price,
+    name, description, coverUrl: product.coverUrl, price: config.price, currency: store.currency,
     content: { ...postPurchaseContent(content, store.language), language: store.language ?? '', postLabels: content?.postLabels ?? {}, postOptions: content?.postOptions ?? {}, popupOptions: content?.popupOptions ?? {}, checkout: content?.checkout ?? {} },
     ...(config.downsellPercent ? { downsellPercent: config.downsellPercent, downsellPrice: discounted(config.price, config.downsellPercent) } : {}),
     finalPercent: finalPostPurchasePercent(config), finalPrice: discounted(config.price, finalPostPurchasePercent(config)),

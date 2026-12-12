@@ -7,19 +7,21 @@ export const STORE_LANGUAGE_CODES = /** @type {(keyof typeof LOCALES)[]} */ (Obj
 // { code, name, flag, nativeName, locale, currency, variant, translationNote?, noticeRegion }:
 // the `meta` of each language, with the code of its region of purchase notices.
 export const STORE_LANGUAGES = STORE_LANGUAGE_CODES.map(code => ({ code, ...LOCALES[code].meta, noticeRegion: LOCALES[code].meta.noticeRegion.code }));
-// Languages a catalogue product (ebook or app) can be written in: the store languages and these,
-// which only label a product. Products store the `code`; the flag labels it in the panel.
-export const LANGUAGES = [
-  ...STORE_LANGUAGES.map(({ code, name, flag }) => ({ code, name, flag })),
-  { code: 'fr', name: 'Francés', flag: '🇫🇷' },
-  { code: 'it', name: 'Italiano', flag: '🇮🇹' },
-  { code: 'de', name: 'Alemán', flag: '🇩🇪' },
-];
+// All catalog languages now have storefronts. Keep one entry per code.
+export const LANGUAGES = STORE_LANGUAGES.map(({ code, name, flag }) => ({ code, name, flag }));
 // Languages the public artifacts are written in (src/artifacts/i18n.js). A store in another
 // language links its artifacts without `?lang=`, so the artifact asks the buyer.
 export const ARTIFACT_LANGUAGE_CODES = /** @type {const} */ (['es', 'en', 'pt']);
-// Payment form language (Stripe `locale`): a store language or the buyer's browser.
-export const PAYMENT_LOCALES = /** @type {const} */ ([...STORE_LANGUAGE_CODES, 'auto']);
+// Only send locales supported by BOTH Checkout Sessions and Stripe.js. A new
+// storefront language defaults to English in Stripe until explicitly verified.
+const STRIPE_CODES = new Set('es en pt lt pl fr ja it de nl fi hr sk el bg sl lv et sv da nb tr ro hu cs ru ko id ms vi th'.split(' '));
+export const PAYMENT_LOCALES = /** @type {const} */ ([...STORE_LANGUAGE_CODES.filter(code => STRIPE_CODES.has(code)), 'auto']);
+export const stripeLanguage = code => STRIPE_CODES.has(code) && isStoreLanguage(code) ? code : 'en';
+
+export function writingLanguage(code) {
+  const language = STORE_LANGUAGES.find(entry => entry.code === code) ?? STORE_LANGUAGES.find(entry => entry.code === 'en');
+  return language.variant + ('translationNote' in language ? '. ' + language.translationNote : '');
+}
 
 export function findLanguage(code) {
   return LANGUAGES.find(language => language.code === code) ?? null;
@@ -35,5 +37,6 @@ export const STORE_LANGUAGE_CHOICES = `${STORE_LANGUAGE_CODES.slice(0, -1).join(
 // browser language picks between the store languages, English otherwise.
 export function browserLanguage() {
   const code = typeof navigator === 'undefined' ? '' : (navigator.language || '').slice(0, 2).toLowerCase();
+  if (code === 'no') return 'nb';
   return isStoreLanguage(code) ? code : 'en';
 }

@@ -2,6 +2,8 @@
 // the Convex runtime, and pins the API version these parameters were written against.
 import type { PAYMENT_LOCALES } from '../../shared/languages.js';
 
+import { LOCAL_CURRENCIES, stripeAmount } from '../../shared/currencies.js';
+
 const API = 'https://api.stripe.com/v1';
 const API_VERSION = '2026-10-28.endive';
 
@@ -40,7 +42,7 @@ export async function createEmbeddedCheckoutSession(secretKey: string, input: {
   input.lineItems.forEach((item, index) => {
     body.set(`line_items[${index}][quantity]`, '1');
     body.set(`line_items[${index}][price_data][currency]`, input.currency.toLowerCase());
-    body.set(`line_items[${index}][price_data][unit_amount]`, String(item.amount));
+    body.set(`line_items[${index}][price_data][unit_amount]`, String(stripeAmount(item.amount, input.currency)));
     body.set(`line_items[${index}][price_data][product_data][name]`, item.name);
   });
   const response = await fetch(`${API}/checkout/sessions`, {
@@ -69,4 +71,22 @@ export function timingSafeEqual(a: string, b: string) {
   let diff = 0;
   for (let i = 0; i < a.length; i += 1) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
   return diff === 0;
+}
+
+// The account country, not the buyer's language, determines presentment support.
+// Return only the candidate codes, never the account object or any credentials.
+export async function readStripeCurrencies(secret: string) {
+  const read = async (path: string) => {
+    const result = await fetch(API + path, {
+      headers: { Authorization: `Bearer ${secret}`, 'Stripe-Version': API_VERSION },
+    });
+    if (!result.ok) throw new Error('Stripe configuration unavailable');
+    return result.json();
+  };
+  const { country } = await read('/account');
+  if (typeof country !== 'string' || !/^[A-Z]{2}$/.test(country)) throw new Error('Invalid country');
+  const spec = await read('/country_specs/' + country);
+  if (spec.id !== country || !Array.isArray(spec.supported_payment_currencies)) throw new Error('Invalid currency list');
+  const supported = new Set(spec.supported_payment_currencies.map((code: string) => code.toUpperCase()));
+  return { country, codes: LOCAL_CURRENCIES.map(row => row.code).filter(code => supported.has(code)) };
 }

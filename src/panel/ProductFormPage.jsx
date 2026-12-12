@@ -179,11 +179,13 @@ function ProductForm({ artifactMode, productId, artifactSlug }) {
               const text = form.texts?.[code] ?? {};
               const setText = patch => set({ texts: { ...form.texts, [code]: { ...text, ...patch } } });
               const baseName = artifactMode ? artifact.names?.[code] || form.name : form.name;
-              return <div key={code} className="grid gap-3 rounded-lg border p-3">
-                <p className="text-sm font-medium">{flag} {name}</p>
+              return <details key={code} className="rounded-lg border px-3">
+                <summary className="cursor-pointer py-3 text-sm font-medium">{flag} {name}{text.name || text.description ? ' · Con textos' : ''}</summary>
+                <div className="grid gap-3 pb-3">
                 <Field label="Nombre">{props => <Input {...props} value={text.name ?? ''} placeholder={baseName} onChange={event => setText({ name: event.target.value })} maxLength={120} disabled={busy} />}</Field>
                 <Field label="Descripción en la compra">{props => <Textarea {...props} value={text.description ?? ''} placeholder={form.shortDescription || form.description} onChange={event => setText({ description: event.target.value })} maxLength={2000} disabled={busy} />}</Field>
-              </div>;
+                </div>
+              </details>;
             })}
           </fieldset>
           <fieldset className="grid gap-3">

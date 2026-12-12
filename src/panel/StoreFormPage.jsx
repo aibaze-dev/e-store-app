@@ -8,8 +8,8 @@ import { ArrowLeft, BookOpen, Check, Gift, LoaderCircle, Plus, Tag, Trash2 } fro
 import business from '@/config/businessData.json';
 import { api } from '@/lib/api.js';
 import { amountHint, errorText, formatMoney, fromMinor, toMinor } from '@/lib/format.js';
-import { STORE_LANGUAGES, browserLanguage, findLanguage } from '../../shared/languages.js';
-import { currencyDigits, isSupportedCurrency } from '../../shared/currencies.js';
+import { STORE_LANGUAGES, browserLanguage, findLanguage, stripeLanguage } from '../../shared/languages.js';
+import { currencyDigits, storeCurrencies } from '../../shared/currencies.js';
 import { DOWNSELL_DEFAULTS, discountedPrice } from '@/storefront/downsell.js';
 import { tieTexts } from '../../shared/locales/index.js';
 import { MAX_PIXELS, pixelIds } from '../../shared/pixels.js';
@@ -89,7 +89,7 @@ function toArgs(form) {
     postPurchase: {
       enabled: form.postEnabled,
       productId: form.postProductId || undefined,
-      price: form.postEnabled ? amount(form.postPrice, 'Precio post-compra') : Math.max(0, toMinor(form.postPrice, currency) || 0),
+      price: form.postEnabled || form.postPrice.trim() ? amount(form.postPrice, 'Precio post-compra') : 0,
       downsellPercent: form.postEnabled && form.postDownPercent.trim() ? percent(form.postDownPercent, 'Descuento del downsell post-compra') : undefined,
     },
     downsell: {
@@ -118,8 +118,10 @@ export default function StoreFormPage({ section }) {
   // confirms it first, and its suggested currency comes with it.
   const stores = useQuery(api.stores.list, storeId ? 'skip' : {});
   const [form, setForm] = useState(null);
+  const verification = useQuery(api.currencies.status, {});
+  const currencies = storeCurrencies(verification?.codes);
   const [currencyChosen, setCurrencyChosen] = useState(false);
-  const suggestedCurrency = code => { const currency = STORE_LANGUAGES.find(language => language.code === code)?.currency; return isSupportedCurrency(currency) ? currency : null; };
+  const suggestedCurrency = code => { const currency = STORE_LANGUAGES.find(language => language.code === code)?.currency; return currencies.some(row => row.code === currency) ? currency : EMPTY.currency; };
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
@@ -127,10 +129,10 @@ export default function StoreFormPage({ section }) {
 
   useEffect(() => { if (existing && !form) setForm(fromStore(existing)); }, [existing, form]);
   useEffect(() => {
-    if (storeId || form || stores === undefined) return;
+    if (storeId || form || stores === undefined || verification === undefined) return;
     const language = stores.find(store => store.language)?.language || browserLanguage();
     setForm({ ...EMPTY, language, currency: suggestedCurrency(language) ?? EMPTY.currency });
-  }, [storeId, form, stores]);
+  }, [storeId, form, stores, verification]);
   // In a new store the currency follows the language until the seller picks one.
   const chooseLanguage = language => setForm(current => ({ ...current, language, ...(!storeId && !currencyChosen && suggestedCurrency(language) ? { currency: suggestedCurrency(language) } : {}) }));
 
@@ -211,23 +213,38 @@ export default function StoreFormPage({ section }) {
       <CardHeader><CardTitle>Campaña</CardTitle><CardDescription>Solo las tiendas activas reciben visitas y ventas: con la landing o el quiz publicados, o con el checkout abierto por separado.</CardDescription></CardHeader>
       <CardContent className="grid gap-5 sm:grid-cols-2">
         <Field label="Idioma de la tienda" className="sm:col-span-2" hint={!storeId
-          ? 'Es lo primero que define la tienda: la landing, el checkout, los pop-ups, /gracias, el soporte, los emails, el quiz, el formulario de Stripe y los avisos de compra nacen en este idioma, sin traducir nada.'
+          ? 'Es lo primero que define la tienda: la landing, el checkout, los pop-ups, /gracias, el soporte, los emails, el quiz y los avisos de compra nacen en este idioma, sin traducir nada.'
           : existing?.language && form.language !== existing.language
-            ? <>Al guardar, los textos que nunca cambiaste pasan a {findLanguage(form.language)?.name.toLowerCase()}, junto con los emails, el soporte, Stripe y los nombres de los productos. Los que escribiste vos quedan como están: traducilos con <Link className="underline" to={`/panel/tiendas/${storeId}/landing`}>«Traducir» en el editor de landing</Link>.</>
-            : 'Los textos que nunca cambiaste, los emails, el soporte y el formulario de Stripe siguen este idioma.'}>{props =>
+            ? <>Al guardar, los textos que nunca cambiaste pasan a {findLanguage(form.language)?.name.toLowerCase()}, junto con los emails, el soporte y los nombres de los productos. Los que escribiste vos quedan como están: traducilos con <Link className="underline" to={`/panel/tiendas/${storeId}/landing`}>«Traducir» en el editor de landing</Link>.</>
+            : 'Los textos que nunca cambiaste, los emails y el soporte siguen este idioma.'}>{props =>
           <NativeSelect {...props} value={form.language} onChange={event => chooseLanguage(event.target.value)} disabled={busy} required>
             {!existing?.language && storeId && <option value="">Sin idioma (se muestra en inglés)</option>}
             {STORE_LANGUAGES.map(({ code, name, flag, nativeName }) => <option key={code} value={code}>{flag} {name}{nativeName !== name ? ` · ${nativeName}` : ''}</option>)}
           </NativeSelect>}
         </Field>
+        {form.language && stripeLanguage(form.language) !== form.language && <p className="text-sm text-muted-foreground sm:col-span-2">Los campos de Stripe se muestran en inglés. El resto del checkout sigue el idioma de la tienda.</p>}
         <Field label="Nombre" className="sm:col-span-2">{props => <Input {...props} value={form.name} onChange={event => set({ name: event.target.value })} maxLength={120} required disabled={busy} />}</Field>
         <Field label="Subdominio" hint="Letras sin acentos, números y guiones: el espacio escribe un guion y los acentos se quitan solos. Es la dirección pública de la landing clásica y del quiz; guardar un cambio lo aplica de inmediato. Solo se edita acá." className="sm:col-span-2">{props => <Input {...props} value={form.subdomain} onChange={event => set({ subdomain: typedSubdomain(event.target.value) })} maxLength={63} autoCapitalize="none" spellCheck={false} disabled={busy} />}</Field>
         <Field label="Estado">{props => <NativeSelect {...props} value={form.status} onChange={event => set({ status: event.target.value })} disabled={busy}>
           <option value="draft">Borrador</option><option value="active">Activa</option>
         </NativeSelect>}</Field>
         <Field label="Moneda" hint={existing && form.currency !== existing.currency
-          ? `Los importes no se convierten: cada precio cargado pasa a cobrarse en ${form.currency} con el mismo número. Revisá todos los precios antes de guardar.`
-          : 'Los precios de esta tienda se muestran y se cobran en Stripe en esta moneda.'}>{props => <CurrencySelect {...props} value={form.currency} onChange={currency => { setCurrencyChosen(true); set({ currency }); }} required disabled={busy} />}</Field>
+          ? `Cambio de ${existing.currency} a ${form.currency}. No se convierten los importes. Revisá los precios y descuentos antes de guardar.`
+          : 'Los precios de esta tienda se muestran y se cobran en Stripe en esta moneda.'}>{props => <CurrencySelect {...props} currencies={currencies.some(row => row.code === existing?.currency) || !existing ? currencies : [...currencies, { code: existing.currency, name: 'Moneda actual' }]} value={form.currency} onChange={currency => { setCurrencyChosen(true); set({ currency }); }} required disabled={busy} />}</Field>
+        {!currencies.some(row => row.code === STORE_LANGUAGES.find(item => item.code === form.language)?.currency) &&
+          <p className="text-sm text-muted-foreground sm:col-span-2">La moneda local aún no está habilitada. Podés elegir otra o <Link className="underline" to="/panel/idiomas">consultar las monedas de Stripe</Link>.</p>}
+        {existing && form.currency !== existing.currency && <fieldset className="grid gap-4 sm:col-span-2 sm:grid-cols-2">
+          <legend className="mb-3 font-medium">Revisá los importes en {form.currency}</legend>
+          <p className="text-sm text-muted-foreground sm:col-span-2">En el quiz solo se mostrarán precios tachados de {form.currency}. Podés cargarlos en el quiz o en el catálogo.</p>
+          <Field label="Producto principal" hint={formatMoney(existing.offer.price, existing.currency)}>{props => priceInput(props, form.price, price => set({ price }))}</Field>
+          {existing.checkout?.upsellReferences?.length > 0 && <p className="text-sm sm:col-span-2">Al guardar se quitan los precios tachados de extras en {existing.currency}. Se usarán los del catálogo en {form.currency} si están cargados.</p>}
+          {existing.offer.compareAtPrice && <Field label="Precio de referencia" hint={formatMoney(existing.offer.compareAtPrice, existing.currency)}>{props => priceInput(props, form.compareAtPrice, compareAtPrice => set({ compareAtPrice }))}</Field>}
+          {form.upsells.map((extra, i) => <Field key={extra.productId} label={`Extra ${i+1} · ${products.find(p => p._id === extra.productId)?.name ?? ''}`} hint={formatMoney(existing.offer.upsells.find(item => item.productId === extra.productId)?.price, existing.currency)}>
+            {props => priceInput(props, extra.price, price => set({ upsells: form.upsells.map((row, j) => i === j ? { ...row, price } : row) }))}
+          </Field>)}
+          {form.bonuses.filter(id => existing.offer.bonuses.some(item => item.productId === id && item.referenceValue)).map(id => <Field key={id} label={`Bono · ${products.find(p => p._id === id)?.name ?? ''}`} hint={formatMoney(existing.offer.bonuses.find(item => item.productId === id).referenceValue, existing.currency)}>{props => priceInput(props, form.bonusValues[id], value => set({ bonusValues: { ...form.bonusValues, [id]: value } }))}</Field>)}
+          {(form.postEnabled || existing.postPurchase.price > 0) && <Field label="Postcompra" hint={formatMoney(existing.postPurchase.price, existing.currency)}>{props => priceInput(props, form.postPrice, postPrice => set({ postPrice }))}</Field>}
+        </fieldset>}
       </CardContent>
     </Card>}
 

@@ -77,7 +77,7 @@ export const MAX_SOURCE_ROWS = 5000;
 export const OTHER_SOURCES = Object.fromEntries(['source', 'medium', 'campaign', 'content', 'term'].map(field => [field, 'Otros enlaces']));
 
 export function createSourceRow(attribution) {
-  return { attribution: attribution ?? null, landingViews: 0, checkoutViews: 0, purchases: 0, revenue: {} };
+  return { attribution: attribution ?? null, landingViews: 0, checkoutViews: 0, landingPeople: 0, checkoutPeople: 0, purchases: 0, revenue: {} };
 }
 
 const groupKey = (attribution, levels) => attribution && levels.some(level => levelKey(attribution, level))
@@ -102,26 +102,29 @@ export function groupSources(rows, dimension) {
     let group = groups.get(key);
     if (!group) {
       const names = key ? levels.map(level => levelName(row.attribution, level) || '—') : [];
-      group = { key, id: (key && last.id && row.attribution[last.id]) || '', name: names.at(-1) ?? '', parents: names.slice(0, -1), landingViews: 0, checkoutViews: 0, purchases: 0, revenue: {} };
+      group = { key, id: (key && last.id && row.attribution[last.id]) || '', name: names.at(-1) ?? '', parents: names.slice(0, -1), landingViews: 0, checkoutViews: 0, landingPeople: 0, checkoutPeople: 0, purchases: 0, revenue: {} };
       groups.set(key, group);
     }
     group.landingViews += row.landingViews;
     group.checkoutViews += row.checkoutViews;
+    // Each person is in one row only (the link of their first visit), so these add up.
+    group.landingPeople += row.landingPeople ?? 0;
+    group.checkoutPeople += row.checkoutPeople ?? 0;
     group.purchases += row.purchases;
     for (const [currency, amount] of Object.entries(row.revenue)) group.revenue[currency] = (group.revenue[currency] ?? 0) + amount;
   }
-  return [...groups.values()].sort((a, b) => money(b) - money(a) || b.purchases - a.purchases || b.landingViews - a.landingViews
+  return [...groups.values()].sort((a, b) => money(b) - money(a) || b.purchases - a.purchases || b.landingPeople - a.landingPeople
     // On a tie, visits without campaign go last.
     || (a.key === '') - (b.key === '') || a.name.localeCompare(b.name));
 }
 
-// Columns the report can be ordered by. Conversion compares purchases with landing visits;
-// a group without visits has none and goes last.
+// Columns the report can be ordered by. Conversion compares purchases with the people who
+// saw the landing; a group without any has none and goes last.
 export const SOURCE_METRICS = {
-  landingViews: group => group.landingViews,
-  checkoutViews: group => group.checkoutViews,
+  landingPeople: group => group.landingPeople,
+  checkoutPeople: group => group.checkoutPeople,
   purchases: group => group.purchases,
-  conversion: group => group.landingViews > 0 ? group.purchases / group.landingViews : -1,
+  conversion: group => group.landingPeople > 0 ? group.purchases / group.landingPeople : -1,
   revenue: money,
 };
 

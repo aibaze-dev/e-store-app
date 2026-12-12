@@ -1,6 +1,6 @@
 import { makeFunctionReference } from 'convex/server';
 import { hashIp, normalizeIp, requestIp } from './lib/analytics_ip';
-import { saveQuizDraft, publishQuiz } from './lib/quiz_records';
+import { saveQuizDraft, publishQuiz, storedQuiz } from './lib/quiz_records';
 import { v } from 'convex/values';
 import { action, internalQuery, mutation, query, type QueryCtx, type Id } from './lib/functions';
 import { requireAdmin } from './lib/permissions';
@@ -28,13 +28,15 @@ export async function authorizedSession(ctx: QueryCtx, token: string) {
 async function response(ctx: QueryCtx, session: any) {
  const publication=await ctx.db.get(session.publicationId);
  // The store's language: the fixed texts of a quiz that names no language of its own follow it.
- const language=(await ctx.db.get(session.storeId as Id<'stores'>))?.language;
- return {quiz:publication!.content,...(language?{language}:{}),session:{revision:session.revision,lastCommand:session.lastCommand,currentStep:session.currentStep,history:session.history,answers:session.answers,calculations:session.calculations,...(session.resultId?{resultId:session.resultId}:{}),...(session.completedAt?{completedAt:session.completedAt}:{})}};
+ const store=await ctx.db.get(session.storeId as Id<'stores'>);
+ if(!store)fail('This quiz is not available.');
+ const language=store.language;
+ return {quiz:storedQuiz(publication!.content,store),...(language?{language}:{}),session:{revision:session.revision,lastCommand:session.lastCommand,currentStep:session.currentStep,history:session.history,answers:session.answers,calculations:session.calculations,...(session.resultId?{resultId:session.resultId}:{}),...(session.completedAt?{completedAt:session.completedAt}:{})}};
 }
 export const get = query({args:{storeId:v.id('stores')},handler:async(ctx,{storeId})=>{
  await requireAdmin(ctx); const store=await ctx.db.get(storeId); if(!store)return null;
  const landing=await forStore(ctx,storeId,'quiz'); const product=await ctx.db.get(store.offer.mainProductId);
- return {landing,quiz:landing?.quizDraft ?? createQuizTemplate(storeProductName(product,store.language)),subdomain:store.subdomain ?? (await forStore(ctx,storeId))?.subdomain ?? '',view:await buildLandingView(ctx,store,landing ?? {_id:'',storeId,subdomain:'',template:'quiz'} as any,await purchaseContent(ctx,store,true))};
+ return {landing,quiz:storedQuiz(landing?.quizDraft,store) ?? createQuizTemplate(storeProductName(product,store.language)),subdomain:store.subdomain ?? (await forStore(ctx,storeId))?.subdomain ?? '',view:await buildLandingView(ctx,store,landing ?? {_id:'',storeId,subdomain:'',template:'quiz'} as any,await purchaseContent(ctx,store,true))};
 }});
 // Starting a quiz from another store: lists the other stores with a published quiz, and hands
 // back a copy of one adapted to this store. The copy is only a proposal; the editor saves it
@@ -61,7 +63,9 @@ export const cloneProposal = query({args:{storeId:v.id('stores'),sourceStoreId:v
  // A store that has no logo yet keeps the one of the quiz it copies, instead of losing it.
  const current=await forStore(ctx,storeId,'quiz'),product=await ctx.db.get(store.offer.mainProductId);
  const own=(current?.quizDraft ?? createQuizTemplate(storeProductName(product,store.language))).identity ?? {};
- const quiz=structuredClone(publication.content);
+ const sourceStore=await ctx.db.get(sourceStoreId);
+ if(!sourceStore)fail('La tienda de origen ya no existe.');
+ const quiz=storedQuiz(publication.content,sourceStore);
  quiz.identity={...quiz.identity,name:own.name ?? quiz.identity?.name,logoUrl:own.logoUrl||quiz.identity?.logoUrl||''};
  return assertQuiz(quiz);
 }});
@@ -85,7 +89,7 @@ export const publish = mutation({args:{storeId:v.id('stores')},handler:async(ctx
 export const publicConfig = query({args:{subdomain:v.string()},handler:async(ctx,{subdomain})=>{
  const store=await publicStore(ctx,subdomain);if(!store || store.status!=='active')return null;
  const landing=await forStore(ctx,store._id,'quiz');if(!landing?.publicationId)return null;
- return (await ctx.db.get(landing.publicationId))!.content;
+ return storedQuiz((await ctx.db.get(landing.publicationId))!.content,store);
 }});
 export const start = mutation({args:{subdomain:v.string(),token:v.string(),attribution:v.optional(attributionArg)},handler:async(ctx,{subdomain,token,attribution})=>{
  const hash=await tokenHash(token);const store=await publicStore(ctx,subdomain);
@@ -159,7 +163,7 @@ export const checkoutArrival = mutation({args:{token:v.string()},handler:async(c
  if(!session.checkoutAt)await ctx.db.patch(session._id,{checkoutAt:Date.now()});
 }});
 type Screen = { id: string; title: string };
-const emptyFunnel = () => ({ started: 0, contacts: 0, finalPage: 0, estimatedFinal: 0, checkout: 0 });
+type FunnelRow = { person: string; contact: string | null; final: boolean; measured: boolean; checkout: boolean; steps: string[] };
 
 // The screens shown are those of the latest publication, counted over every session of
 // every version: republishing keeps the ids of the screens, so the history carries over.
@@ -176,6 +180,8 @@ export const funnelPublication = internalQuery({
   },
 });
 
+// What each session adds to the funnel. `person` is the same identity the analytics use
+// (the store-scoped IP hash); a session without one counts as a person of its own.
 export const funnelPage = internalQuery({
   args: { storeId: v.id('stores'), cursor: v.union(v.string(), v.null()), before: v.number() },
   handler: async (ctx, { storeId, cursor, before }) => {
@@ -183,25 +189,27 @@ export const funnelPage = internalQuery({
     const page = await ctx.db.query('quizSessions')
       .withIndex('by_store', q => q.eq('storeId', storeId).lte('_creationTime', before))
       .paginate({ cursor, numItems: 20 });
-    const totals = emptyFunnel();
-    const steps = new Map<string, number>();
-    for (const session of page.page) {
-      totals.started++;
-      if (session.contactCapturedAt || session.contact?.email || session.contact?.name) totals.contacts++;
+    const rows: FunnelRow[] = page.page.map(session => {
+      const person = session.ipHash ?? session._id;
+      const email = typeof session.contact?.email === 'string' ? session.contact.email.trim().toLowerCase() : '';
+      const captured = session.contactCapturedAt || session.contact?.email || session.contact?.name;
+      const measured = session.resultViewedAt != null || session.checkoutAt != null;
       // Older sessions did not distinguish finishing the quiz from rendering the result.
-      if (session.resultViewedAt != null || session.checkoutAt != null) totals.finalPage++;
-      else if (session.resultViewedAt === undefined && (session.firstCompletedAt || session.completedAt)) {
-        totals.finalPage++;
-        totals.estimatedFinal++;
-      }
-      if (session.checkoutAt != null) totals.checkout++;
-      const completed = new Set([...session.history, ...(session.stepEvents ?? []).map(event => event.stepId)]);
-      for (const id of completed) steps.set(id, (steps.get(id) ?? 0) + 1);
-    }
-    return { totals, steps: [...steps], cursor: page.continueCursor, done: page.isDone };
+      const estimated = session.resultViewedAt === undefined && Boolean(session.firstCompletedAt || session.completedAt);
+      return {
+        person,
+        // The same email in two sessions is one contact, whatever the connection.
+        contact: captured ? email || `${person}:${session.contact?.name ?? ''}` : null,
+        final: measured || estimated, measured, checkout: session.checkoutAt != null,
+        steps: [...new Set([...session.history, ...(session.stepEvents ?? []).map(event => event.stepId)])],
+      };
+    });
+    return { rows, cursor: page.continueCursor, done: page.isDone };
   },
 });
 
+// Every figure is a number of people, not of sessions: someone who opens the quiz again in
+// another browser starts a new session but is still the same person.
 export const funnel = action({
   args: { storeId: v.id('stores') },
   handler: async (ctx, { storeId }) => {
@@ -209,16 +217,33 @@ export const funnel = action({
     const asOf = Date.now();
     const publication: { id: Id<'quizPublications'>; screens: Screen[] } | null = await ctx.runQuery(
       makeFunctionReference<'query'>('quizzes:funnelPublication'), { storeId });
-    const totals = emptyFunnel();
-    const counts = new Map<string, number>();
+    const people = new Map<string, { final: boolean; measured: boolean; checkout: boolean; steps: Set<string> }>();
+    const contacts = new Set<string>();
+    let sessions = 0;
     let cursor: string | null = null;
     for (;;) {
-      const page: { totals: typeof totals; steps: [string, number][]; cursor: string; done: boolean } = await ctx.runQuery(
+      const page: { rows: FunnelRow[]; cursor: string; done: boolean } = await ctx.runQuery(
         makeFunctionReference<'query'>('quizzes:funnelPage'), { storeId, cursor, before: asOf });
-      for (const key of Object.keys(totals) as (keyof typeof totals)[]) totals[key] += page.totals[key];
-      for (const [id, count] of page.steps) counts.set(id, (counts.get(id) ?? 0) + count);
+      for (const row of page.rows) {
+        sessions++;
+        if (row.contact) contacts.add(row.contact);
+        let person = people.get(row.person);
+        if (!person) people.set(row.person, person = { final: false, measured: false, checkout: false, steps: new Set() });
+        person.final ||= row.final;
+        person.measured ||= row.measured;
+        person.checkout ||= row.checkout;
+        for (const id of row.steps) person.steps.add(id);
+      }
       if (page.done) break;
       cursor = page.cursor;
+    }
+    const totals = { started: people.size, contacts: contacts.size, finalPage: 0, estimatedFinal: 0, checkout: 0, sessions };
+    const counts = new Map<string, number>();
+    for (const person of people.values()) {
+      if (person.final) totals.finalPage++;
+      if (person.final && !person.measured) totals.estimatedFinal++;
+      if (person.checkout) totals.checkout++;
+      for (const id of person.steps) counts.set(id, (counts.get(id) ?? 0) + 1);
     }
     const screens = (publication?.screens ?? []).map(screen => ({ ...screen, count: counts.get(screen.id) ?? 0 }));
     return { ...totals, screens, asOf };

@@ -46,38 +46,38 @@ export default function StoreComparison({ stores, data }) {
   const active = rows.filter(row => row.views || row.purchases);
   const idle = rows.length - active.length;
   const shown = showIdle ? rows : active;
-  const maxViews = Math.max(1, ...rows.map(row => row.views));
+  const maxPeople = Math.max(1, ...rows.map(row => row.people));
   const maxPurchases = Math.max(1, ...rows.map(row => row.purchases));
 
   return <section className="dashboard-card p-5 sm:p-6" aria-labelledby="stores-heading">
     <div className="mb-4 flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
       <div className="space-y-1">
         <h2 id="stores-heading" className="flex items-center gap-2 text-lg font-semibold tracking-tight"><Scale size={19} aria-hidden="true" />Comparar tiendas</h2>
-        <p className="max-w-2xl text-sm leading-6 text-muted-foreground">Visitas y compras pagas de cada tienda en el período. Tocá el título de una columna para ordenar por ese dato.</p>
+        <p className="max-w-2xl text-sm leading-6 text-muted-foreground">Personas únicas y compras pagas de cada tienda en el período. Tocá el título de una columna para ordenar por ese dato.</p>
       </div>
       <p className="text-xs text-muted-foreground">{active.length} de {rows.length} {rows.length === 1 ? 'tienda' : 'tiendas'} con actividad</p>
     </div>
     <Table aria-labelledby="stores-heading">
       <TableHeader><TableRow className="hover:bg-transparent">
         <TableHead>Tienda</TableHead>
-        <SortHead id="views" sort={sort} onSort={setSort}><i aria-hidden="true" className="size-2 rounded-full" style={{ background: VISITS }} />Visitas</SortHead>
+        <SortHead id="people" sort={sort} onSort={setSort}><i aria-hidden="true" className="size-2 rounded-full" style={{ background: VISITS }} />Personas</SortHead>
         <SortHead id="purchases" sort={sort} onSort={setSort}><i aria-hidden="true" className="size-2 rounded-full" style={{ background: PURCHASES }} />Compras pagas</SortHead>
         <SortHead id="conversion" sort={sort} onSort={setSort}>Conversión</SortHead>
         <TableHead className="text-right">Facturación</TableHead>
       </TableRow></TableHeader>
-      <TableBody>{shown.map(({ store, views, landingViews, checkoutViews, purchases, checkoutPurchases, revenue, conversion }) => {
+      <TableBody>{shown.map(({ store, people, landingPeople, checkoutPeople, purchases, checkoutPurchases, revenue, conversion }) => {
         const flag = findLanguage(store.language)?.flag;
         return <TableRow key={store._id}>
           <TableHead scope="row" className="h-auto min-w-28 py-3 align-top sm:min-w-44 text-sm whitespace-normal text-foreground">
             <Link to={storePath(store._id) + '/analiticas'} className="font-medium underline underline-offset-4">{store.name}</Link>
             {(flag || store.subdomain) && <span className="mt-0.5 block text-xs font-normal text-muted-foreground">{flag && <span aria-hidden="true" className="me-1.5">{flag}</span>}{store.subdomain}</span>}
           </TableHead>
-          <Measure value={views} max={maxViews} total={data.total.views} color={VISITS}
-            detail={`Landing y quiz: ${number.format(landingViews)} · Checkout: ${number.format(checkoutViews)}`} />
+          <Measure value={people} max={maxPeople} total={data.total.uniques} color={VISITS}
+            detail={`Landing y quiz: ${number.format(landingPeople)} · Checkout: ${number.format(checkoutPeople)}`} />
           <Measure value={purchases} max={maxPurchases} total={data.total.purchases} color={PURCHASES}
             detail={`Principales: ${number.format(checkoutPurchases)} · Post-compra: ${number.format(purchases - checkoutPurchases)}`} />
           <TableCell className="text-base font-semibold tabular-nums"
-            title={`Compras principales (${number.format(checkoutPurchases)}) ÷ visitas a la landing (${number.format(landingViews)})`}>
+            title={`Compras principales (${number.format(checkoutPurchases)}) ÷ personas que vieron la landing (${number.format(landingPeople)})`}>
             {conversion == null ? <span className="font-normal text-muted-foreground">—</span> : conversionPercent.format(conversion)}
           </TableCell>
           <TableCell className="text-right whitespace-nowrap tabular-nums">{purchases
@@ -89,6 +89,6 @@ export default function StoreComparison({ stores, data }) {
     {idle > 0 && <Button variant="ghost" className="mt-2 h-11 px-3 text-xs" aria-expanded={showIdle} onClick={() => setShowIdle(value => !value)}>
       {showIdle ? 'Ocultar' : 'Mostrar'} {idle} {idle === 1 ? 'tienda' : 'tiendas'} sin actividad
     </Button>}
-    <p className="mt-4 border-t pt-3 text-xs leading-5 text-muted-foreground">Cada barra compara la tienda con la que más tuvo en esa columna, y el porcentaje es su parte del total de todas las tiendas. Las visitas suman landing, quiz y checkout; las compras incluyen las ofertas post-compra. La conversión divide las compras principales por las visitas a la landing, y queda en «—» si la tienda no tuvo visitas a la landing. La facturación se agrupa por fecha de pago y moneda del cobro.</p>
+    <p className="mt-4 border-t pt-3 text-xs leading-5 text-muted-foreground">Cada barra compara la tienda con la que más tuvo en esa columna, y el porcentaje es su parte del total de todas las tiendas. Las personas son únicas por tienda entre landing, quiz y checkout: quien entra a dos tiendas cuenta en las dos. Las compras incluyen las ofertas post-compra. La conversión divide las compras principales por las personas que vieron la landing, y queda en «—» si nadie la vio. La facturación se agrupa por fecha de pago y moneda del cobro.</p>
   </section>;
 }

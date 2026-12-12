@@ -2,7 +2,7 @@ import { funnelMetrics } from './funnel-metrics.js';
 
 const SORTS = {
   purchases: row => row.purchases,
-  views: row => row.views,
+  people: row => row.people,
   // A store without landing visits has no conversion; it goes after the ones that do.
   conversion: row => row.conversion ?? -1,
 };
@@ -12,18 +12,19 @@ const SORTS = {
 export function compareStores(stores, metrics, sort = 'purchases') {
   const byStore = new Map(metrics.map(row => [row.storeId, row]));
   const rows = stores.map(store => {
-    const { views = 0, landingViews = 0, checkoutViews = 0, purchases = 0, checkoutPurchases = 0, revenue = {} } = byStore.get(store._id) ?? {};
-    // Same formula as «Conversión de visita a compra» in each store's own report.
-    const { conversion } = funnelMetrics({ landingViews, checkoutViews, purchases: checkoutPurchases });
-    return { store, views, landingViews, checkoutViews, purchases, checkoutPurchases, revenue, conversion };
+    // `views` only tells whether the store had any activity; what is shown is people.
+    const { views = 0, uniques: people = 0, landingUniques: landingPeople = 0, checkoutUniques: checkoutPeople = 0, purchases = 0, checkoutPurchases = 0, revenue = {} } = byStore.get(store._id) ?? {};
+    // Same formula as «Conversión a compra» in each store's own report.
+    const { conversion } = funnelMetrics({ landingPeople, checkoutPeople, purchases: checkoutPurchases });
+    return { store, views, people, landingPeople, checkoutPeople, purchases, checkoutPurchases, revenue, conversion };
   });
   const value = SORTS[sort] ?? SORTS.purchases;
-  return rows.sort((a, b) => value(b) - value(a) || b.purchases - a.purchases || b.views - a.views || a.store.name.localeCompare(b.store.name));
+  return rows.sort((a, b) => value(b) - value(a) || b.purchases - a.purchases || b.people - a.people || a.store.name.localeCompare(b.store.name));
 }
 
 export const MAX_COMPARED_STORES = 5;
 
-// The stores the daily charts start with: the ones that lead in purchases, then visits.
+// The stores the daily charts start with: the ones that lead in purchases, then people.
 export function defaultComparedStores(rows) {
   return rows.filter(row => row.views || row.purchases).slice(0, MAX_COMPARED_STORES).map(row => row.store._id);
 }
@@ -42,7 +43,7 @@ export function toggleComparedStore(slots, storeId) {
   return next;
 }
 
-// One point per day of the report for `measure` ('views' or 'purchases'): a value per
+// One point per day of the report for `measure` ('people' or 'purchases'): a value per
 // compared store, plus `others` with the sum of the remaining stores.
 export function storeDailyPoints(days, metrics, compared, measure) {
   return days.map(({ day }, index) => {

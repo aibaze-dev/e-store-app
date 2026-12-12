@@ -4,7 +4,7 @@ import { backend, signedIn, product, content } from './helpers';
 import { checkoutConfig, checkoutDefaults, paymentLocale } from '../shared/checkout-copy.js';
 import { backPopupConfig, landingExitConfig, postLabels } from '../shared/purchase-copy.js';
 import { postPurchaseContent } from '../shared/post-purchase.js';
-import { STORE_LANGUAGE_CODES } from '../shared/languages.js';
+import { STORE_LANGUAGE_CODES, stripeLanguage } from '../shared/languages.js';
 import { ENGLISH, LOCALES, TEXT_PARTS, defaultTexts, editedTexts, isDefaultText, moveContent, tieContent, tieTexts } from '../shared/locales/index.js';
 import { EMPTY_CONTENT, normalizeContent } from '../src/templates/content.js';
 import { deliveryEmail } from '../convex/emails';
@@ -143,6 +143,17 @@ describe('one store, one language', () => {
     return { t, admin, storeId, store: () => t.run(ctx => ctx.db.get(storeId)), live: () => t.query(api.storefront.getCheckout, { subdomain: 'tienda' }) };
   }
 
+  it.each(STORE_LANGUAGE_CODES)('saves and publishes localized defaults for %s', async code => {
+    const f = await fixture(code);
+    const form = normalizeContent({ ...content, checkout: checkoutConfig(view(code)), postLabels: postLabels({}, code) }, code);
+    await f.admin.mutation(api.landings.saveDraft, { storeId: f.storeId, subdomain: 'tienda', template: 'classic', draft: form });
+    await f.admin.mutation(api.landings.publish, { storeId: f.storeId });
+    const published = await f.live();
+    expect(published.store.language).toBe(code);
+    expect(checkoutConfig(published)).toMatchObject({ secure: LOCALES[code].checkout.secure, paymentLocale: stripeLanguage(code) });
+    expect(postLabels(published.content, code).paidTitle).toBe(LOCALES[code].post.paidTitle);
+  });
+
   it('saves unedited texts in English whatever language the editor showed them in', async () => {
     const f = await fixture('es');
     // What the editor sends for a Spanish store: every default in Spanish, plus what the seller wrote.
@@ -226,7 +237,7 @@ describe('a store is born in its language', () => {
     const live = await t.query(api.storefront.getCheckout, { subdomain: 'tienda' });
     expect(live.store.language).toBe(code);
     const locale = LOCALES[code];
-    expect(checkoutConfig(live)).toMatchObject({ title: locale.checkout.title, pay: locale.checkout.pay, exitTitle: locale.checkout.exitTitle, noticeAge: locale.notice.noticeAge, paymentLocale: code });
+    expect(checkoutConfig(live)).toMatchObject({ title: locale.checkout.title, pay: locale.checkout.pay, exitTitle: locale.checkout.exitTitle, noticeAge: locale.notice.noticeAge, paymentLocale: stripeLanguage(code) });
     expect(landingExitConfig(live)).toMatchObject({ exitTitle: locale.landingExit.exitTitle, exitButton: locale.sections.hero.ctaText });
     expect(backPopupConfig(live)).toMatchObject({ modalTitle: locale.backPopup.modalTitle, finalDiscountText: locale.finalDiscount });
     expect(postLabels(live.content, live.store.language)).toMatchObject({ paidTitle: locale.post.paidTitle, supportTitle: locale.post.supportTitle });

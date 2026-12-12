@@ -9,6 +9,13 @@ export const QUESTION_TYPES = ['single', 'multiple', 'text', 'number', 'measure'
 export const OPS = ['add', 'subtract', 'multiply', 'divide', 'power', 'min', 'max', 'round', 'days'];
 export const clone = value => JSON.parse(JSON.stringify(value));
 const finite = value => typeof value === 'number' && Number.isFinite(value) ? value : null;
+// A quiz may outlive its store's currency or be copied to a different market.
+// Never treat the same number of minor units as a price in another currency.
+export function quizReferencePrice(config, currency) {
+  if (config.compareAtCurrency !== currency.toUpperCase()) return undefined;
+  return Number.isFinite(config.compareAtPrice) && config.compareAtPrice > 0 ? config.compareAtPrice : undefined;
+}
+
 export function answerValue(step, value) {
   if (value == null || value === '') return null;
   if (step?.type === 'measure') return finite(value.value) == null ? null : value.value * (step.units?.find(u => u.id === value.unit)?.factor ?? 1);

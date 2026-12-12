@@ -29,7 +29,8 @@ describe('the store languages', () => {
   it('reach the server validators, Stripe’s form and the messages that list them', () => {
     expect(storeLanguage.members.map(member => member.value)).toEqual(STORE_LANGUAGE_CODES);
     expect(Object.keys(productTexts.fields)).toEqual(STORE_LANGUAGE_CODES);
-    expect(PAYMENT_LOCALES).toEqual([...STORE_LANGUAGE_CODES, 'auto']);
+    const englishOnly = ['ca','sr','uk','mk','sq','is','hy','ka','kk','hi','bn'];
+    expect(PAYMENT_LOCALES).toEqual([...STORE_LANGUAGE_CODES.filter(code => !englishOnly.includes(code)), 'auto']);
     // "es, en, pt o lt": every code, as the panel's messages and the JSON prompt list them.
     expect(STORE_LANGUAGE_CHOICES.split(/, | o /)).toEqual(STORE_LANGUAGE_CODES);
     expect(STORE_LANGUAGE_CHOICES).toContain(` o ${STORE_LANGUAGE_CODES.at(-1)}`);
@@ -45,6 +46,16 @@ describe('the fixed buyer texts', () => {
   it.each(STORE_LANGUAGE_CODES)('are complete in %s: same sections, keys and {marcadores} as English', code => {
     expect(languageStatus(code)).toEqual({ code, texts: TEXT_COUNT, missing: [] });
     expect(Object.keys(LOCALES[code])).toEqual(Object.keys(ENGLISH));
+  });
+
+  it.each([
+    ['bn', 'আপনার অ্যাকাউন্ট থেকে কোনো টাকা কাটা হয়নি।'],
+    ['hy', 'Ձեր հաշվից գումար չի գանձվել։'],
+  ])('uses the financial sense of “not charged” for expired and declined payments in %s', (code, phrase) => {
+    const { checkout, post } = LOCALES[code];
+    for (const message of [checkout.expiredError, post.expiredText, post.failedText]) {
+      expect(message).toContain(phrase);
+    }
   });
 
   it('names what a language lacks, text by text', () => {

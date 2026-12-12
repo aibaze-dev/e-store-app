@@ -1,9 +1,23 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
-import { fileURLToPath, URL } from 'node:url';
+import { fileURLToPath, pathToFileURL, URL } from 'node:url';
+
+// Keep metadata synchronous for menus and formatting. English is the reference
+// dictionary and remains eager. A query suffix bypasses this transform for the
+// real module, so Vite can split each other language into a separate chunk.
+const splitLocales = {
+  name: 'ateneo-store-locales',
+  apply: 'build',
+  async load(id) {
+    if (!/\/shared\/locales\/[a-z]{2}\.js$/.test(id) || id.endsWith('/en.js')) return;
+    const { default: { meta } } = await import(pathToFileURL(id).href);
+    return `import { lazyLocale } from '@/lib/lazy-locale.js';
+      export default lazyLocale(${JSON.stringify(meta)}, () => import('./${id.split('/').pop()}?copy'));`;
+  },
+};
 
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), splitLocales],
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
 });

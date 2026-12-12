@@ -44,7 +44,7 @@ export function createReport(from, to) {
 }
 
 export function createDeviceCounts() {
-  const counts = () => ({ views: 0, purchases: 0 });
+  const counts = () => ({ views: 0, people: 0, purchases: 0 });
   return { mobile: counts(), desktop: counts(), tablet: counts(), unknown: counts() };
 }
 
@@ -63,6 +63,13 @@ export function createIntervalReport(keys, viewKey, paymentKey) {
     if (!sources.has(key)) sources.set(key, createSourceRow(attribution));
     return sources.get(key);
   };
+  // A person counts once in the range: in the device and the ad link of their first visit.
+  // The people of the devices, or of the links, then add up to the people of the range.
+  const addPerson = (row, source) => {
+    if (!row.ipHash) return;
+    if (!total.ips.has(row.ipHash)) devices[row.deviceType ?? 'unknown'].people++;
+    if (!total[`${row.page}Ips`].has(row.ipHash)) source[`${row.page}People`]++;
+  };
   const addTo = (target, row) => {
     target.views++;
     target[`${row.page}Views`]++;
@@ -77,8 +84,10 @@ export function createIntervalReport(keys, viewKey, paymentKey) {
         const interval = buckets.get(viewKey(row));
         if (!interval) continue;
         devices[row.deviceType ?? 'unknown'].views++;
+        const source = sourceOf(row);
+        addPerson(row, source);
         addTo(total, row); addTo(interval, row);
-        sourceOf(row)[`${row.page}Views`]++;
+        source[`${row.page}Views`]++;
         recent.push({ id: row._id, at: row._creationTime, page: row.page, ipCode: row.ipHash?.slice(0, 12) ?? null });
       }
       recent.sort((a, b) => b.at - a.at);

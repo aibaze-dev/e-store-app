@@ -15,6 +15,20 @@ describe('Checkout confirmation', () => {
     expect(stripe.confirm).toHaveBeenCalledWith({ email: 'ana@example.com' });
     expect(initiate).toHaveBeenCalledOnce();
   });
+  it('confirms whole ISK in Stripe units and rejects a mismatch, including post-purchase', async () => {
+    for (const contact of [buyer, null]) {
+      const stripe = { ...checkout(), currency: 'isk', email: buyer.email };
+      const expected = { total: 500, currency: 'ISK' };
+      for (const amount of [500, 49999, 50001]) {
+        stripe.total.total.minorUnitsAmount = amount;
+        expect((await confirmCheckout(stripe, contact, expected, vi.fn())).type).toBe('error');
+      }
+      expect(stripe.confirm).not.toHaveBeenCalled();
+      stripe.total.total.minorUnitsAmount = 50000;
+      expect((await confirmCheckout(stripe, contact, expected, vi.fn())).type).toBe('success');
+      expect(stripe.confirm).toHaveBeenCalledOnce();
+    }
+  });
   it('blocks payment if the server price or currency changed', async () => {
     for (const expected of [{ total: 1, currency: 'ARS' }, { total: 1699000, currency: 'USD' }]) {
       const stripe = checkout();

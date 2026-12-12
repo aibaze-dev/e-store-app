@@ -32,7 +32,7 @@ function QuizFunnel({ funnel }) {
   return <>
     <section className="qe-card qe-stack" aria-labelledby="quiz-funnel">
       <div><h2 id="quiz-funnel">Embudo del quiz</h2>
-        <p className="text-sm text-muted-foreground">Sesiones de todas las versiones · Porcentaje sobre los inicios</p>
+        <p className="text-sm text-muted-foreground">Personas únicas de todas las versiones · Porcentaje sobre quienes iniciaron</p>
       </div>
       {started > 0 ? <>
         <ol className="grid gap-5">
@@ -41,19 +41,20 @@ function QuizFunnel({ funnel }) {
           <Stage label="Pasaron al checkout" count={checkout} total={started} />
         </ol>
         {finalPage > 0 && <p className="border-t pt-4 text-sm">
-          El <strong>{percent.format(checkout / finalPage)}</strong> de las sesiones que llegaron a la página final pasó al checkout.
+          El <strong>{percent.format(checkout / finalPage)}</strong> de las personas que llegaron a la página final pasó al checkout.
         </p>}
-        {estimatedFinal > 0 && <p className="qe-hint">El total de la página final incluye {number.format(estimatedFinal)} {estimatedFinal === 1 ? 'sesión anterior estimada' : 'sesiones anteriores estimadas'} a partir de la última respuesta.</p>}
+        {estimatedFinal > 0 && <p className="qe-hint">El total de la página final incluye {number.format(estimatedFinal)} {estimatedFinal === 1 ? 'persona anterior estimada' : 'personas anteriores estimadas'} a partir de la última respuesta.</p>}
+        <p className="qe-hint">Contamos una persona por conexión (IP), igual que en Analíticas: quien abre el quiz varias veces cuenta una sola vez.</p>
       </> : <p className="text-sm text-muted-foreground">El embudo aparecerá cuando alguien inicie el quiz.</p>}
     </section>
     {screens.length > 0 && <section className="qe-card qe-stack" aria-labelledby="quiz-screens">
       <div><h2 id="quiz-screens">Avance por pantalla</h2>
-        <p className="text-sm text-muted-foreground">Sesiones de todas las versiones que completaron cada pantalla · Porcentaje sobre
-          los inicios. Las respuestas pueden llevar a distintas pantallas.</p>
+        <p className="text-sm text-muted-foreground">Personas de todas las versiones que completaron cada pantalla · Porcentaje sobre
+          quienes iniciaron. Las respuestas pueden llevar a distintas pantallas.</p>
       </div>
       {started ? <ol className="grid gap-4">
         {screens.map((screen, i) => <Stage key={screen.id} label={`${i + 1}. ${screen.title}`} count={screen.count} total={started} color="var(--chart-2)" />)}
-      </ol> : <p className="qe-hint">Todavía no hay sesiones.</p>}
+      </ol> : <p className="qe-hint">Todavía no entró nadie al quiz.</p>}
     </section>}
   </>;
 }
@@ -89,7 +90,8 @@ function StoreContacts({ storeId }) {
     {id ? <Detail key={id} id={id} onClose={() => setId(null)} /> :
       <section className="qe-card qe-stack">
         <div><h2>Historial de sesiones</h2>
-          {funnel && <p className="text-sm text-muted-foreground">Sesiones con datos de contacto · {number.format(funnel.contacts)}</p>}
+          {funnel && <p className="text-sm text-muted-foreground">Personas que dejaron sus datos · {number.format(funnel.contacts)}</p>}
+          {funnel && funnel.sessions > funnel.started && <p className="qe-hint">Esta lista tiene {number.format(funnel.sessions)} sesiones de {number.format(funnel.started)} personas: cada vez que alguien abre el quiz en otro navegador queda una sesión aparte.</p>}
         </div>
         {!list ? <PageSkeleton label="Cargando sesiones" /> : <>
           {list.page.length === 0 && <p>Todavía no hay respuestas.</p>}

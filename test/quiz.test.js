@@ -49,7 +49,7 @@ describe('subdomain is edited only from the store settings', () => {
 });
 describe('simplified quiz authoring and shared presentation', () => {
  it('generates a replacement proposal without accumulating questions or touching the published version', async () => {
-  const f=await fixture();const q=createQuizTemplate('Guía');await publish(f,q);
+  const f=await fixture();const q=createQuizTemplate('Guía');q.identity={...q.identity,name:'Mi marca',backText:'Volver',skipText:'Pasar'};await publish(f,q);
   vi.stubEnv('ANTHROPIC_API_KEY','test');
   const output={title:'Encontrá tu camino',description:'Respondé unas preguntas',steps:Array.from({length:5},(_,i)=>({type:'single',title:`Pregunta ${i+1}`,description:'Elegí una opción',options:[{label:'A',description:''},{label:'B',description:''}]})),results:[{id:'general',title:'Tu propuesta',description:'Conocé el contenido'}]};
   vi.stubGlobal('fetch',async()=>claudeReply(JSON.stringify(output)));
@@ -104,7 +104,8 @@ describe('simplified quiz authoring and shared presentation', () => {
   const legacy = token();
   await complete(f, legacy);
   const [row] = (await f.admin.query(api.quizzes.sessions, { storeId: f.storeId, cursor: null })).page;
-  await f.t.run(ctx => ctx.db.patch(row._id, { resultViewedAt: undefined, stepEvents: undefined }));
+  // The funnel counts people: these sessions come from other connections, so each is someone else.
+  await f.t.run(ctx => ctx.db.patch(row._id, { ipHash: 'legacy', resultViewedAt: undefined, stepEvents: undefined }));
   expect(await report()).toMatchObject({ finalPage: 2, estimatedFinal: 1, screens: [{ count: 2 }, { count: 2 }] });
   const quiz = tiny();
   quiz.steps.splice(1, 0, newStep('text', 'optional'));
@@ -112,6 +113,7 @@ describe('simplified quiz authoring and shared presentation', () => {
   await publish(f, quiz);
   const other = token();
   const start = await f.t.mutation(api.quizzes.start, { subdomain: 'guide', token: other });
+  await f.t.run(async ctx => ctx.db.patch((await ctx.db.query('quizSessions').order('desc').first())._id, { ipHash: 'other' }));
   await expect(f.t.mutation(api.quizzes.resultArrival, { token: other })).rejects.toThrow();
   await f.t.mutation(api.quizzes.saveAnswer, { token: other, ...command(start.session, 'option1') });
   await f.t.mutation(api.quizzes.checkoutArrival, { token: key });
@@ -124,6 +126,11 @@ describe('simplified quiz authoring and shared presentation', () => {
   fresh.steps.unshift(newStep('text', 'welcome'));
   await publish(f, fresh);
   expect(await report()).toMatchObject({ started: 3, screens: [{ id: 'welcome', count: 0 }, { id: 'choice', count: 3 }, { id: 'contact', count: 2 }] });
+  // The first visitor opens the quiz in another browser and goes through it again: a new
+  // session, the same person. Two sessions left the same email: one contact.
+  const again = token();
+  await f.t.mutation(api.quizzes.start, { subdomain: 'guide', token: again });
+  expect(await report()).toMatchObject({ started: 3, sessions: 4, contacts: 1, finalPage: 2, checkout: 1, screens: [{ count: 0 }, { count: 3 }, { count: 2 }] });
  });
  it('retains bonuses, extras, downsell, post-purchase attribution and delivery after webhooks',async()=>{
   const f=await fixture();const extra=await f.admin.mutation(api.products.create,product('Extra','extra'));

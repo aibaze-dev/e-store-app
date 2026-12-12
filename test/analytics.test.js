@@ -382,7 +382,9 @@ describe('global analytics', () => {
     await t.run(async ctx => {
       const landing = await ctx.db.query('landings').withIndex('by_store', q => q.eq('storeId', storeId)).first();
       for (let i = 0; i < 252; i++) {
-        await ctx.db.insert('pageViews', { storeId: i < 250 ? storeId : secondStore, page: i < 250 ? 'landing' : 'checkout', deviceType: i < 250 ? 'mobile' : 'desktop', day: today, eventId: String(i) });
+        await ctx.db.insert('pageViews', { storeId: i < 250 ? storeId : secondStore, page: i < 250 ? 'landing' : 'checkout', deviceType: i < 250 ? 'mobile' : 'desktop', day: today, eventId: String(i),
+          // 100 people in the first store; one in the second, who shares a hash with one of the first.
+          ipHash: i < 250 ? 'p' + i % 100 : 'p0' });
       }
       const pay = async (owner, at, amount, currency, extra = {}, status = 'paid') => {
         const orderId = await ctx.db.insert('orders', { landingId: landing._id, attemptId: crypto.randomUUID(), storeId: owner, status, total: amount, currency, items: [], ...extra });
@@ -401,17 +403,18 @@ describe('global analytics', () => {
     vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 1000);
     const report = await admin.action(api.analytics.globalReport, range);
     expect(report.devices).toEqual({
-      mobile: { views: 250, purchases: 1 }, desktop: { views: 2, purchases: 0 },
-      tablet: { views: 0, purchases: 1 }, unknown: { views: 0, purchases: 2 },
+      mobile: { views: 250, people: 100, purchases: 1 }, desktop: { views: 2, people: 1, purchases: 0 },
+      tablet: { views: 0, people: 0, purchases: 1 }, unknown: { views: 0, people: 0, purchases: 2 },
     });
-    expect(report.total).toEqual({ views: 252, landingViews: 250, checkoutViews: 2, purchases: 4, checkoutPurchases: 3, revenue: { USD: 1300, CLP: 2000 } });
+    // People are counted per store: the visitor of the second store is not one of the first.
+    expect(report.total).toEqual({ views: 252, landingViews: 250, checkoutViews: 2, uniques: 101, landingUniques: 100, checkoutUniques: 1, purchases: 4, checkoutPurchases: 3, revenue: { USD: 1300, CLP: 2000 } });
     expect(report.days).toEqual([
       expect.objectContaining({ day: yesterday, views: 0, purchases: 1, revenue: { USD: 1050 } }),
-      expect.objectContaining({ day: today, views: 252, purchases: 3, revenue: { USD: 250, CLP: 2000 } }),
+      expect.objectContaining({ day: today, views: 252, uniques: 101, purchases: 3, revenue: { USD: 250, CLP: 2000 } }),
     ]);
     expect(report.stores).toEqual(expect.arrayContaining([
-      expect.objectContaining({ storeId, views: 250, purchases: 2, revenue: { USD: 1100 }, daily: { views: [0, 250], purchases: [1, 1] } }),
-      expect.objectContaining({ storeId: secondStore, views: 2, purchases: 2, revenue: { CLP: 2000, USD: 200 }, daily: { views: [0, 2], purchases: [0, 2] } }),
+      expect.objectContaining({ storeId, views: 250, uniques: 100, landingUniques: 100, purchases: 2, revenue: { USD: 1100 }, daily: { views: [0, 250], people: [0, 100], purchases: [1, 1] } }),
+      expect.objectContaining({ storeId: secondStore, views: 2, uniques: 1, checkoutUniques: 1, purchases: 2, revenue: { CLP: 2000, USD: 200 }, daily: { views: [0, 2], people: [0, 1], purchases: [0, 2] } }),
     ]));
   });
 });

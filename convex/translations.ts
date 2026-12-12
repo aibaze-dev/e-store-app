@@ -7,7 +7,7 @@ import { fail } from './lib/validation';
 import { landingContent, storeLanguage as language } from './schema';
 import { assertQuiz } from '../shared/quiz.js';
 import { applyTexts, collectTexts } from '../shared/translate.js';
-import { STORE_LANGUAGES } from '../shared/languages.js';
+import { STORE_LANGUAGES, stripeLanguage } from '../shared/languages.js';
 import { isDefaultText, moveContent } from '../shared/locales/index.js';
 import { NOTICE_REGION_BY_LANGUAGE } from '../shared/landing-copy.js';
 import { prepareLandingCopy, readOfferSources } from './lib/landing_copy';
@@ -79,7 +79,7 @@ export const landing = action({
     const moved = moveContent(prepareLandingCopy(content, sources), sources.language, target) as ReturnType<typeof prepareLandingCopy>;
     const { document, kept } = await translateDocument(moved, target, (path, text) => path.length === 2 && isDefaultText(String(path[0]), String(path[1]), text, target));
     // Stripe's payment form follows the landing, unless it was left to the buyer's browser.
-    if (document.checkout && document.checkout.paymentLocale !== 'auto') document.checkout.paymentLocale = target;
+    if (document.checkout && document.checkout.paymentLocale !== 'auto') document.checkout.paymentLocale = stripeLanguage(target);
     // The example purchase notices come from people who speak the new language.
     if (document.activity) document.activity.noticeRegion = NOTICE_REGION_BY_LANGUAGE[target];
     return { content: document, kept };

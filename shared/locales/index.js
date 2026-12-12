@@ -18,20 +18,71 @@
 //                   texts a store starts with and its seller may rewrite: the checkout, the exit
 //                   pop-up of the landing, the discount pop-ups, the labels of the landing and the
 //                   headings of each of its sections.
+import fr from './fr.js';
+import ja from './ja.js';
+import ca from './ca.js';
+import it from './it.js';
+import de from './de.js';
+import nl from './nl.js';
+import fi from './fi.js';
+import hr from './hr.js';
+import sk from './sk.js';
+import el from './el.js';
+import bg from './bg.js';
+import sl from './sl.js';
+import lv from './lv.js';
+import et from './et.js';
+import sv from './sv.js';
+import da from './da.js';
+import nb from './nb.js';
+import tr from './tr.js';
+import ro from './ro.js';
+import hu from './hu.js';
+import cs from './cs.js';
+import ru from './ru.js';
+import sr from './sr.js';
+import uk from './uk.js';
+import mk from './mk.js';
+import sq from './sq.js';
+import is from './is.js';
+import hy from './hy.js';
+import ka from './ka.js';
+import kk from './kk.js';
+import ko from './ko.js';
+import hi from './hi.js';
+import bn from './bn.js';
+import id from './id.js';
+import ms from './ms.js';
+import vi from './vi.js';
+import th from './th.js';
 import en from './en.js';
 import es from './es.js';
 import lt from './lt.js';
 import pl from './pl.js';
 import pt from './pt.js';
 
-// In the order the panel lists them. The code is also Stripe's `locale` for the payment form.
-export const LOCALES = { es, en, pt, lt, pl };
+// In the order the panel lists them. Stripe field languages are mapped separately in shared/languages.js.
+export const LOCALES = { es, en, pt, lt, pl, fr, ja, ca, it, de, nl, fi, hr, sk, el, bg, sl, lv, et, sv, da, nb, tr, ro, hu, cs, ru, sr, uk, mk, sq, is, hy, ka, kk, ko, hi, bn, id, ms, vi, th };
 export const ENGLISH = en;
 
 // One section in every language ({ es: …, en: … }); `translations` leaves English out, for the
 // sections whose English lives in the editable defaults.
-export const section = name => Object.fromEntries(Object.entries(LOCALES).map(([code, locale]) => [code, locale[name]]));
-export const translations = name => Object.fromEntries(Object.entries(LOCALES).filter(([, locale]) => locale !== en).map(([code, locale]) => [code, locale[name]]));
+// Avoid touching every dictionary at module initialization. In browser builds
+// Vite loads the actual copy on demand. Convex uses the same synchronous API.
+export function byLanguage(select, includeEnglish = true) {
+  const entries = {};
+  for (const [code, locale] of Object.entries(LOCALES)) {
+    if (!includeEnglish && code === 'en') continue;
+    let cached;
+    Object.defineProperty(entries, code, {
+      enumerable: true,
+      get: () => cached ??= select(locale, code),
+    });
+  }
+  return entries;
+}
+export const section = name => byLanguage(locale => locale[name]);
+export const translations = name => byLanguage(locale => locale[name], false);
 
 // ---- Default texts follow the store's language ----
 // A store's content names its parts (checkout, postLabels, labels, hero, benefits…). These are
@@ -48,11 +99,11 @@ const contentTexts = locale => ({
 });
 const ENGLISH_TEXTS = contentTexts(en);
 // English fills in what a language has not written yet.
-const TEXTS = Object.fromEntries(Object.entries(LOCALES).map(([code, locale]) => {
+const TEXTS = byLanguage(locale => {
   const own = contentTexts(locale);
-  return [code, Object.fromEntries(Object.entries(ENGLISH_TEXTS).map(([part, texts]) => [part,
-    Object.fromEntries(Object.entries(texts).map(([key, text]) => [key, typeof own[part]?.[key] === 'string' ? own[part][key] : text]))]))];
-}));
+  return Object.fromEntries(Object.entries(ENGLISH_TEXTS).map(([part, texts]) => [part,
+    Object.fromEntries(Object.entries(texts).map(([key, text]) => [key, typeof own[part]?.[key] === 'string' ? own[part][key] : text]))]));
+});
 // Defaults these fields had before. Content saved back then still holds them.
 const previousNotice = { purchaseText: ['{nombre} compró el e-book'], purchaseLocationText: ['desde {ciudad}'], noticeAge: ['hace {minutos} min'], noticeExample: ['Aviso de ejemplo'], noticeClose: ['Cerrar aviso de compra'] };
 const RETIRED = {

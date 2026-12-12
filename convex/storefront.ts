@@ -1,3 +1,4 @@
+import { hasPreviousCurrencySession } from './lib/post_purchase';
 import { forStore, publicStore, checkoutRecord, purchaseContent } from './lib/landing_records';
 import { PRESENCE_WINDOW_MS } from '../shared/analytics.js';
 import { pixelIds } from '../shared/pixels.js';
@@ -152,7 +153,8 @@ export const getDelivery = query({
     let postPurchaseOffer = null;
     if (paid && !order.parentOrderId && store?.status === 'active' && store.postPurchase.enabled && store.postPurchase.productId) {
       const children = await ctx.db.query('orders').withIndex('by_parent', q => q.eq('parentOrderId', order._id)).collect();
-      if (!children.some(child => child.status === 'paid' || child.status === 'refunded')) {
+      if (!children.some(child => child.status === 'paid' || child.status === 'refunded' || child.status === 'needs_review')
+          && !await hasPreviousCurrencySession(ctx, children, store.currency)) {
         postPurchaseOffer = await buildPostPurchaseView(ctx, store, content ?? undefined);
       }
     }

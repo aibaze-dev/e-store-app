@@ -1,6 +1,6 @@
 import { POST_LABEL_FIELDS, LANDING_EXIT_FIELDS, BACK_POPUP_FIELDS, POST_OPTIONAL_FIELDS, BACK_POPUP_OPTIONAL_FIELDS, LANDING_EXIT_OPTIONAL_FIELDS } from '../shared/purchase-copy.js';
 import { CHECKOUT_BOOST_COLORS, CHECKOUT_BOOST_NUMBERS, CHECKOUT_FIELDS, isBoostColor, CHECKOUT_OPTIONAL_FIELDS } from '../shared/checkout-copy.js';
-import { saveQuizDraft, publishQuiz } from './lib/quiz_records';
+import { saveQuizDraft, publishQuiz, preserveQuizCurrency, storedQuiz } from './lib/quiz_records';
 import { draftLanguage, forStore, isClassic, publishedLanguage, purchaseContent, replaceOtherSales, resolveAddress, storedPurchase, takeDownSales } from './lib/landing_records';
 import { withPurchase } from '../shared/purchase-content.js';
 import { moveContent } from '../shared/locales/index.js';
@@ -10,7 +10,7 @@ import { v } from 'convex/values';
 import { mutation, query, type Id } from './lib/functions';
 import { requireAdmin } from './lib/permissions';
 import { buildLandingView, buildPostPurchaseView } from './lib/landing_view';
-import { cleanSubdomain, cleanText, cleanUrl, fail } from './lib/validation';
+import { checkNewCurrency, cleanSubdomain, cleanText, cleanUrl, fail } from './lib/validation';
 import { landingContent, purchaseFields, storeLanguage } from './schema';
 import { saveOfferProductTexts } from './lib/product_texts';
 import { CLASSIC_STORY } from '../shared/classic-design.js';
@@ -267,7 +267,7 @@ export const preview = query({
     const store = await ctx.db.get(storeId);
     const landing = await forStore(ctx, storeId, type);
     if (!store || !landing) return null;
-    if (type === 'quiz') return { quiz: landing.quizDraft, view: await buildLandingView(ctx, store, landing, await purchaseContent(ctx, store, true)) };
+    if (type === 'quiz') return { quiz: storedQuiz(landing.quizDraft, store), view: await buildLandingView(ctx, store, landing, await purchaseContent(ctx, store, true)) };
     // The draft is shown in its own language, the one the store will have once it is published.
     const drafted = { ...store, language: draftLanguage(store) };
     // Checkout, popups and post-purchase are the ones saved from Checkout.
@@ -366,6 +366,7 @@ export const cloneFrom = mutation({
     const landing = await forStore(ctx, sourceStoreId);
     if (!source || !landing?.published) fail('Esa tienda no tiene una landing publicada.');
     const { offer, postPurchase, downsell, checkout, currency, language } = source;
+    if (currency.toUpperCase() !== target.currency.toUpperCase()) await checkNewCurrency(ctx, currency);
     const productIds = [offer.mainProductId, ...offer.bonuses.map(item => item.productId), ...offer.upsells.map(item => item.productId), ...(postPurchase.productId ? [postPurchase.productId] : [])];
     for (const id of productIds) if (!(await ctx.db.get(id))) fail('Uno de los productos de esa tienda ya no existe. Corregí su oferta antes de copiarla.');
     // Same rule as saving the store: an active store sells a product that has something to deliver.
@@ -383,7 +384,7 @@ export const cloneFrom = mutation({
       else Object.assign(draft, { [key]: purchase[key] });
     }
     // The copied draft is in the language the store now has: no translation is left pending.
-    await ctx.db.patch(storeId, { currency, language, draftLanguage: undefined, offer, postPurchase, downsell, checkout, purchaseDraft: draft });
+    await ctx.db.patch(storeId, { ...preserveQuizCurrency(target, currency), currency, language, draftLanguage: undefined, offer, postPurchase, downsell, checkout, purchaseDraft: draft });
     const existing = await forStore(ctx, storeId);
     if (existing) await ctx.db.patch(existing._id, { subdomain, template: landing.template, draft });
     else await ctx.db.insert('landings', { storeId, subdomain, template: landing.template, draft });

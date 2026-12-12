@@ -17,22 +17,23 @@ function Count({ value, total, color }) {
 
 export default function DeviceBreakdown({ devices, total }) {
   return <section className="dashboard-card p-5 sm:p-6" aria-labelledby="devices-heading">
-    <h2 id="devices-heading" className="mb-3 text-lg font-semibold tracking-tight">Visitas y compras por dispositivo</h2>
+    <h2 id="devices-heading" className="mb-3 text-lg font-semibold tracking-tight">Personas y compras por dispositivo</h2>
     {total.views || total.purchases ? <Table aria-labelledby="devices-heading">
       <TableHeader><TableRow>
         <TableHead>Dispositivo</TableHead>
-        <TableHead className="text-right">Visitas</TableHead>
+        <TableHead className="text-right">Personas</TableHead>
         <TableHead className="whitespace-normal text-right">Compras pagas</TableHead>
       </TableRow></TableHeader>
       <TableBody>{Object.entries(labels).map(([key, label]) => {
-        const { views, purchases } = devices[key];
+        const { views, people, purchases } = devices[key];
         if (key === 'unknown' && !views && !purchases) return null;
         return <TableRow key={key}>
           <TableHead scope="row" className="whitespace-normal text-sm text-foreground">{label}</TableHead>
-          <Count value={views} total={total.views} color="var(--chart-2)" />
+          <Count value={people} total={total.uniques} color="var(--chart-2)" />
           <Count value={purchases} total={total.purchases} color="var(--order-paid)" />
         </TableRow>;
       })}</TableBody>
     </Table> : <p className="text-sm text-muted-foreground">Sin visitas ni compras en este período.</p>}
+    {total.uniques > 0 && <p className="mt-3 border-t pt-3 text-xs leading-5 text-muted-foreground">Cada persona cuenta una sola vez, en el dispositivo de su primera visita del período.</p>}
   </section>;
 }

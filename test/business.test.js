@@ -1,3 +1,6 @@
+import { confirmCheckout } from '../src/storefront/confirmCheckout.js';
+import { storefrontMoney } from '../src/lib/storefront-money.js';
+import { STORE_LANGUAGES } from '../shared/languages.js';
 import { CHECKOUT_DEFAULTS, checkoutConfig } from '../shared/checkout-copy.js';
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { api } from './api';
@@ -1741,5 +1744,103 @@ describe('sale alerts on Discord and Pushover', () => {
     expect(discord.messages).toHaveLength(1);
     expect(pushes).toHaveLength(1);
     expect(await t.query(api.storefront.getDelivery, { sessionId: 'cs_test_2' })).toMatchObject({ status: 'paid' });
+  });
+});
+
+describe('new storefront languages and merchant currencies', () => {
+  it('only an admin can refresh, only supported codes are enabled, and failures preserve the last check', async () => {
+    const { t, admin, store, storeId } = await campaign();
+    const fetch = vi.fn(async url => {
+      if (url === 'https://api.stripe.com/v1/account') return Response.json({ country: 'US', id: 'private' });
+      if (url === 'https://api.stripe.com/v1/country_specs/US') return Response.json({ id: 'US', supported_payment_currencies: ['usd','jpy','vnd','xyz'] });
+      throw Error('unexpected request');
+    });
+    vi.stubGlobal('fetch', fetch);
+    await expect(t.action(api.currencies.refresh, {})).rejects.toThrow();
+    expect(fetch).not.toHaveBeenCalled();
+    await admin.action(api.currencies.refresh, {});
+    const saved = await admin.query(api.currencies.status, {});
+    expect(saved.codes.sort()).toEqual(['JPY', 'VND']);
+    expect(JSON.stringify(saved)).not.toContain('private');
+    await expect(admin.mutation(api.stores.update, { ...store, id: storeId, currency: 'ISK' })).rejects.toThrow('Moneda');
+    await admin.mutation(api.stores.update, { ...store, id: storeId, language: 'ja', currency: 'JPY' });
+    fetch.mockResolvedValueOnce(new Response(null, { status: 403 }));
+    await expect(admin.action(api.currencies.refresh, {})).rejects.toThrow('Stripe');
+    expect((await admin.query(api.currencies.status, {})).checkedAt).toBe(saved.checkedAt);
+  });
+
+  it('keeps the receipt in USD while displaying and paying the current post-purchase offer in JPY', async () => {
+    const { t, admin, storeId, store } = await campaign();
+    const stripe = mockStripe();
+    await start(t);
+    await sendWebhook(t, paidSession('cs_test_1', 2700));
+    await t.run(ctx => ctx.db.insert('stripeCurrencies', { country: 'US', codes: ['JPY'], checkedAt: Date.now() }));
+    await admin.mutation(api.stores.update, {
+      ...store, id: storeId, currency: 'JPY', postPurchase: { ...store.postPurchase, price: 2990, downsellPercent: 20 },
+    });
+    const delivery = await t.query(api.storefront.getDelivery, { sessionId: 'cs_test_1' });
+    expect(delivery).toMatchObject({ currency: 'USD', total: 2700 });
+    const offer = delivery.postPurchaseOffer;
+    expect(offer).toMatchObject({ currency: 'JPY', price: 2990, downsellPrice: 2392, finalPrice: 2093 });
+    expect(storefrontMoney(offer.price, offer.currency)).toMatch(/^[¥￥]2,990$/);
+    await t.action(api.checkout.startPostPurchase, { parentSessionId: 'cs_test_1', attemptId: attempt(), via: 'path', elements: true });
+    const body = stripe.requests[1].body;
+    const checkout = {
+      currency: body['line_items[0][price_data][currency]'], email: 'buyer@example.com',
+      total: { total: { minorUnitsAmount: Number(body['line_items[0][price_data][unit_amount]']) } },
+      confirm: vi.fn().mockResolvedValue({ type: 'success' }),
+    };
+    expect((await confirmCheckout(checkout, null, { total: offer.price, currency: offer.currency }, vi.fn())).type).toBe('success');
+    await sendWebhook(t, paidSession('cs_test_2', 2990, { currency: 'jpy' }));
+    expect((await rows(t, 'orders')).at(-1)).toMatchObject({ status: 'paid', total: 2990, currency: 'JPY' });
+  });
+
+  it('does not reuse an active post-purchase session in the previous currency', async () => {
+    const { t, admin, storeId, store } = await campaign();
+    const stripe = mockStripe();
+    await start(t);
+    await sendWebhook(t, paidSession('cs_test_1', 2700));
+    const show = () => t.query(api.storefront.getDelivery, { sessionId: 'cs_test_1' });
+    const buy = () => t.action(api.checkout.startPostPurchase, { parentSessionId: 'cs_test_1', attemptId: attempt(), via: 'path' });
+    await buy();
+    await admin.mutation(api.stores.update, { ...store, id: storeId, currency: 'EUR' });
+    expect((await show()).postPurchaseOffer).toBeNull();
+    await expect(buy()).rejects.toThrow();
+    expect(stripe.requests).toHaveLength(2);
+    await sendWebhook(t, stripeEvent('checkout.session.expired', { id: 'cs_test_2' }));
+    expect((await show()).postPurchaseOffer.currency).toBe('EUR');
+    await buy();
+    expect(stripe.requests.at(-1).body['line_items[0][price_data][currency]']).toBe('eur');
+  });
+
+  it('checks the encoded maximum for the basket and the independent post-purchase offer', async () => {
+    const { t, admin, storeId, store } = await campaign();
+    await t.run(ctx => ctx.db.insert('stripeCurrencies', { country: 'US', codes: ['ISK'], checkedAt: Date.now() }));
+    const save = (price, postPrice) => admin.mutation(api.stores.update, {
+      ...store, id: storeId, currency: 'ISK', offer: { ...store.offer, price }, postPurchase: { ...store.postPurchase, price: postPrice },
+    });
+    await expect(save(998600, 1000)).rejects.toThrow('máximo');
+    await expect(save(998599, 1000000)).rejects.toThrow('máximo');
+    await save(998599, 999999);
+  });
+
+  const fallback = new Set(['ca','sr','uk','mk','sq','is','hy','ka','kk','hi','bn']);
+  it.each(STORE_LANGUAGES.map(({code, currency}) => [code, currency, fallback.has(code) ? 'en' : code, currency === 'ISK' ? 100 : 1]))('%s keeps its own copy through payment, extras, delivery and the follow-up order', async (language, currency, locale, scale) => {
+    const { t, admin, storeId, store, ids } = await campaign();
+    await t.run(ctx => ctx.db.insert('stripeCurrencies', { country: 'US', codes: [currency], checkedAt: Date.now() }));
+    await admin.mutation(api.stores.update, { ...store, id: storeId, language, currency });
+    const stripe = mockStripe();
+    const args = { subdomain: 'inversion', upsellProductIds: [ids.upsellB], attemptId: attempt(), via: 'path', elements: true };
+    await t.action(api.checkout.start, args);
+    expect(stripe.requests[0].body).toMatchObject({ locale, 'line_items[0][price_data][currency]': currency.toLowerCase(),
+      'line_items[0][price_data][unit_amount]': String(2700 * scale), 'line_items[1][price_data][unit_amount]': String(500 * scale) });
+    await sendWebhook(t, paidSession('cs_test_1', 3200 * scale, { currency: currency.toLowerCase() }));
+    expect((await rows(t, 'orders'))[0]).toMatchObject({ total: 3200, currency, status: 'paid', storeLanguage: language });
+    const delivered = await t.query(api.storefront.getDelivery, { sessionId: 'cs_test_1' });
+    expect(delivered.presentation.language).toBe(language);
+    await t.action(api.checkout.startPostPurchase, { parentSessionId: 'cs_test_1', attemptId: attempt(), via: 'path' });
+    expect(stripe.requests.at(-1).body).toMatchObject({ locale, 'line_items[0][price_data][unit_amount]': String(4700 * scale) });
+    await sendWebhook(t, paidSession('cs_test_2', 4700 * scale + 1, { currency: currency.toLowerCase() }));
+    expect((await rows(t, 'orders')).at(-1).status).toBe('needs_review');
   });
 });

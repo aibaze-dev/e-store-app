@@ -1,13 +1,14 @@
+import { preserveQuizCurrency } from './lib/quiz_records';
 import { forStore, setAddress, resolveAddress, storedPurchase, publishPurchase } from './lib/landing_records';
 import { v } from 'convex/values';
 import { mutation, query, type MutationCtx } from './lib/functions';
 import { requireAdmin } from './lib/permissions';
-import { cleanAmount, cleanCurrency, cleanPercent, cleanText, fail } from './lib/validation';
+import { checkNewCurrency, cleanAmount, cleanCurrency, cleanPercent, cleanText, fail } from './lib/validation';
 import { storeCheckout, storeDownsell, storeLanguage, storeOffer, storePostPurchase } from './schema';
 import { storeProductName } from '../shared/artifact-registry.js';
 import { videoSource } from '../shared/post-purchase.js';
 import { MAX_PIXELS } from '../shared/pixels.js';
-import { currencyDigits } from '../shared/currencies.js';
+import { currencyDigits, stripeAmount } from '../shared/currencies.js';
 import { moveContent } from '../shared/locales/index.js';
 
 const DOWNSELL_TEXT_KEYS = ['modalTitle', 'modalSubtitle', 'acceptText', 'declineText', 'pageTitle', 'pageSubtitle'] as const;
@@ -49,6 +50,14 @@ async function clean(ctx: MutationCtx, args: {
   if (!main) fail('Producto principal: elegí un producto del catálogo.');
   if (offer.bonuses.length > 20 || offer.upsells.length > 10) fail('Usá hasta 20 bonos y 10 extras por tienda.');
 
+  // Check each potential payment independently, including the basket with all extras.
+  const currency = cleanCurrency(args.currency);
+  const limit = currency === 'IDR' ? 999_999_999_999 : currency === 'COP' ? 9_999_999_999 : currency === 'INR' ? 999_999_999 : 99_999_999;
+  const basket = offer.upsells.reduce((sum, item) => sum + item.price, offer.price);
+  if (stripeAmount(basket, currency) > limit || (postPurchase.enabled && stripeAmount(postPurchase.price, currency) > limit)) {
+    fail('El total con extras o la oferta post-compra supera el máximo de cobro en ' + currency + '.');
+  }
+
   const bonusIds = offer.bonuses.map(bonus => bonus.productId);
   const upsellIds = offer.upsells.map(upsell => upsell.productId);
   if (new Set(bonusIds).size !== bonusIds.length) fail('Bonos: hay un producto repetido.');
@@ -71,7 +80,7 @@ async function clean(ctx: MutationCtx, args: {
   return {
     name: cleanText(args.name, 'Nombre', 120, true),
     status: args.status,
-    currency: cleanCurrency(args.currency),
+    currency,
     ...(args.language ? { language: args.language } : {}),
     offer: {
       mainProductId: offer.mainProductId,
@@ -158,6 +167,7 @@ export const create = mutation({
     // A store is born in a language: every text it starts with, Stripe's form and its purchase
     // notices follow it. Stores saved before this rule have none and read as English.
     if (!args.language) fail('Idioma: elegí en qué idioma vende la tienda.');
+    await checkNewCurrency(ctx, args.currency);
     let defaultOffer = offer;
     if (!defaultOffer) {
       const mainProductId = ctx.db.normalizeId('products', DEFAULT_MAIN_PRODUCT_ID);
@@ -192,15 +202,17 @@ export const update = mutation({
     await requireAdmin(ctx);
     const existing = await ctx.db.get(id);
     if (!existing) fail('La tienda ya no existe.');
+    if (existing.currency.toUpperCase() !== args.currency.trim().toUpperCase()) await checkNewCurrency(ctx, args.currency);
     const next = await clean(ctx, args, existing.language);
     // Checkout settings are edited on their own screen; keep them, minus extras that left the offer.
     const checkout = existing.checkout && {
       ...existing.checkout,
-      upsellReferences: existing.checkout.upsellReferences.filter(reference => next.offer.upsells.some(upsell => upsell.productId === reference.productId)),
+      // Old per-store reference prices have no currency tag. The catalog keeps its own per currency.
+      upsellReferences: next.currency !== existing.currency.toUpperCase() ? [] : existing.checkout.upsellReferences.filter(reference => next.offer.upsells.some(upsell => upsell.productId === reference.productId)),
     };
     // A patch: the address and the purchase pages are saved by the landing editor and stay as they are,
     // and so does the downsell when the caller does not send it.
-    await ctx.db.patch(id, { ...next, ...(checkout ? { checkout } : {}) });
+    await ctx.db.patch(id, { ...next, ...preserveQuizCurrency(existing, next.currency), ...(checkout ? { checkout } : {}) });
     return id;
   },
 });

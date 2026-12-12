@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
-import { createElement } from 'react';
+import { createElement, Fragment } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import MetaAdsSection from '../src/panel/MetaAdsSection.jsx';
+import MetaAdsSection, { MarketAdSummary, useMetaAds } from '../src/panel/MetaAdsSection.jsx';
 import { formatMoney } from '../src/lib/format.js';
 
 vi.mock('convex/react', () => ({
@@ -9,13 +9,26 @@ vi.mock('convex/react', () => ({
   useQuery: () => [{ campaign: '', spend: { amount: 5000, currency: 'USD' }, clicks: 20, impressions: 200, updatedAt: 1 }],
 }));
 
-const render = data => renderToStaticMarkup(createElement(MetaAdsSection, {
-  store: { _id: 'store', currency: 'USD' }, history: { data },
-}));
+function AdSections({ data }) {
+  const history = { data };
+  const ads = useMetaAds({ _id: 'store', currency: 'USD' }, history, true);
+  return createElement(Fragment, null,
+    createElement(MarketAdSummary, { ads, history }),
+    createElement(MetaAdsSection, { ads, history }));
+}
 
-it('shows saved totals, save action and historical costs together without a period selection', () => {
-  const html = render({ sources: [], total: { landingViews: 100, checkoutViews: 20, checkoutPurchases: 2, revenue: { USD: 15000 } } });
-  expect(html.match(/<section\b/g)).toHaveLength(1);
+const render = data => renderToStaticMarkup(createElement(AdSections, { data }));
+
+it('shows the historical CPA and ROAS with one market spend input inside the ROAS card', () => {
+  const html = render({ sources: [], total: { landingUniques: 100, checkoutUniques: 20, checkoutPurchases: 2, revenue: { USD: 15000, EUR: 40000 } } });
+  const [summary, details] = html.split('<section aria-label="Meta Ads"');
+  const [cpa, roas] = summary.split('ROAS estimado</h2>');
+  expect(cpa).toContain('Costo por compra (CPA)');
+  expect(cpa).toContain(formatMoney(2500, 'USD'));
+  expect(roas).toContain('3×');
+  expect(roas).toContain('Gasto total de la oferta en este mercado (USD)');
+  expect(roas).toContain('value="50.00"');
+  expect(details).not.toContain('value="50.00"');
   expect(html).not.toContain('<details');
   expect(html).toContain('value="50.00"');
   expect(html).toContain('>Guardar</button>');
@@ -28,6 +41,8 @@ it('keeps saved inputs and CTR visible while historical orders and visits load',
   const html = render(null);
   expect(html).toContain('value="50.00"');
   expect(html).toContain('CTR del enlace');
-  expect(html).not.toContain('Costo por compra (CPA)');
-  expect(html).not.toContain('ROAS estimado');
+  expect(html).toContain('Costo por compra (CPA)');
+  expect(html).toContain('ROAS estimado');
+  expect(html).toContain('Cargando las compras y la facturación');
+  expect(html).not.toContain('0×');
 });
